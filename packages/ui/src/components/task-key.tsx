@@ -2,7 +2,7 @@ import type { ComponentProps, ReactElement } from "react";
 
 import { cn } from "@kyren/ui/lib/utils";
 
-/** A task key such as ZEN-9. Always mono, always after the state dot. */
+/** A task key such as KYR-9. Always mono, always after the state dot. */
 export function TaskKey({
   className,
   ...props

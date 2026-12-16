@@ -132,6 +132,18 @@ describe("project visibility", () => {
     );
   });
 
+  it("an assigned project role without projects.view does not grant visibility", () => {
+    const user = snapshot({
+      baseRole: null,
+      extraRoles: [customRole("no-view", ["tasks.view"], "project")],
+      assignments: [assign("no-view", "project", PROJECT)],
+    });
+
+    expect(checkProjectVisibility(user, project("private")).allowed).toBe(
+      false,
+    );
+  });
+
   it("tasks and docs without a project follow organization-level permissions", () => {
     expect(can(snapshot(), "tasks.view")).toBe(true);
     expect(can(snapshot({ baseRole: null }), "tasks.view")).toBe(false);

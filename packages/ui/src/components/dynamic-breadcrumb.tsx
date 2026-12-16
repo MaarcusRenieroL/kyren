@@ -1,6 +1,6 @@
 "use client";
 
-import { ComponentType, FC, ReactNode } from "react";
+import { ComponentType, FC, Fragment, ReactNode } from "react";
 import { EllipsisIcon } from "lucide-react";
 
 import { useSidebar } from "./shadcn/sidebar";
@@ -91,22 +91,21 @@ export const DynamicBreadcrumb: FC<Props> = ({
 
           if (item === "ellipsis") {
             return (
-              <div key="ellipsis" className="flex shrink-0 items-center gap-2">
-                <BreadcrumbItem>
+              <Fragment key="ellipsis">
+                <BreadcrumbItem className="shrink-0">
                   <EllipsisIcon className="size-4" />
                 </BreadcrumbItem>
 
-                {showSeparator && <BreadcrumbSeparator />}
-              </div>
+                {showSeparator && <BreadcrumbSeparator className="shrink-0" />}
+              </Fragment>
             );
           }
 
           return (
-            <div
-              key={item.href}
-              className="flex min-w-0 shrink-0 items-center gap-2 last:shrink"
-            >
-              <BreadcrumbItem className="min-w-0">
+            <Fragment key={item.href}>
+              <BreadcrumbItem
+                className={isLast ? "min-w-0 shrink" : "min-w-0 shrink-0"}
+              >
                 {isLast ? (
                   <BreadcrumbPage className="block truncate">
                     {item.label}
@@ -120,8 +119,8 @@ export const DynamicBreadcrumb: FC<Props> = ({
                 )}
               </BreadcrumbItem>
 
-              {showSeparator && <BreadcrumbSeparator />}
-            </div>
+              {showSeparator && <BreadcrumbSeparator className="shrink-0" />}
+            </Fragment>
           );
         })}
       </BreadcrumbList>

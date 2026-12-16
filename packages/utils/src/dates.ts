@@ -10,16 +10,25 @@ export type FormattedDue = {
 
 const day = 86_400_000;
 
-function startOfDay(date: Date) {
-  const copy = new Date(date);
+function calendarDayUtc(date: Date, timeZone?: string): number {
+  if (timeZone) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const get = (type: string) =>
+      Number(parts.find((part) => part.type === type)?.value ?? 0);
 
-  copy.setHours(0, 0, 0, 0);
+    return Date.UTC(get("year"), get("month") - 1, get("day"));
+  }
 
-  return copy;
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
-const month = (date: Date) =>
-  date.toLocaleDateString("en-US", { month: "short" });
+const month = (date: Date, timeZone?: string) =>
+  date.toLocaleDateString("en-US", { month: "short", timeZone });
 
 /**
  * How a due date reads in a list: relative for the days around today, short
@@ -28,6 +37,7 @@ const month = (date: Date) =>
 export function formatDueDate(
   value: Date | string | null | undefined,
   now: Date = new Date(),
+  timeZone?: string,
 ): FormattedDue {
   if (!value) return { text: "No date", tone: "none", full: "No due date" };
 
@@ -42,19 +52,24 @@ export function formatDueDate(
     month: "long",
     day: "numeric",
     year: "numeric",
+    timeZone,
   });
   const diff = Math.round(
-    (startOfDay(date).getTime() - startOfDay(now).getTime()) / day,
+    (calendarDayUtc(date, timeZone) - calendarDayUtc(now, timeZone)) / day,
   );
 
   if (diff === 0) return { text: "Today", tone: "soon", full };
   if (diff === 1) return { text: "Tomorrow", tone: "soon", full };
   if (diff === -1) return { text: "Yesterday", tone: "overdue", full };
 
-  const text =
-    date.getFullYear() === now.getFullYear()
-      ? `${month(date)} ${date.getDate()}`
-      : `${month(date)} ${date.getDate()}, ${date.getFullYear()}`;
+  const sameYear =
+    new Date(calendarDayUtc(date, timeZone)).getUTCFullYear() ===
+    new Date(calendarDayUtc(now, timeZone)).getUTCFullYear();
+  const dayNum = new Date(calendarDayUtc(date, timeZone)).getUTCDate();
+  const yearNum = new Date(calendarDayUtc(date, timeZone)).getUTCFullYear();
+  const text = sameYear
+    ? `${month(date, timeZone)} ${dayNum}`
+    : `${month(date, timeZone)} ${dayNum}, ${yearNum}`;
 
   if (diff < 0) return { text, tone: "overdue", full };
   if (diff <= 3) return { text, tone: "soon", full };
@@ -63,20 +78,32 @@ export function formatDueDate(
 }
 
 /** A timestamp for an event list: "Oct 14, 11:40 AM". */
-export function formatEventTime(value: Date | string, now: Date = new Date()) {
+export function formatEventTime(
+  value: Date | string,
+  now: Date = new Date(),
+  timeZone?: string,
+) {
   const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
   const time = date.toLocaleTimeString("en-US", {
     hour: "numeric",
     minute: "2-digit",
+    timeZone,
   });
   const diff = Math.round(
-    (startOfDay(now).getTime() - startOfDay(date).getTime()) / day,
+    (calendarDayUtc(now, timeZone) - calendarDayUtc(date, timeZone)) / day,
   );
 
   if (diff === 0) return `Today, ${time}`;
   if (diff === 1) return `Yesterday, ${time}`;
 
-  const sameYear = date.getFullYear() === now.getFullYear();
+  const dateUtc = new Date(calendarDayUtc(date, timeZone));
+  const nowUtc = new Date(calendarDayUtc(now, timeZone));
+  const sameYear = dateUtc.getUTCFullYear() === nowUtc.getUTCFullYear();
 
-  return `${month(date)} ${date.getDate()}${sameYear ? "" : `, ${date.getFullYear()}`}, ${time}`;
+  return `${month(date, timeZone)} ${dateUtc.getUTCDate()}${sameYear ? "" : `, ${dateUtc.getUTCFullYear()}`}, ${time}`;
 }

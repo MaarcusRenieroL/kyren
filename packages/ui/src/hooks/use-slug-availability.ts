@@ -36,6 +36,13 @@ export function useSlugAvailability({ slug, checkSlug, delay = 300 }: Props) {
 
         setCheckedSlug(slug);
         setIsAvailable(available);
+      } catch {
+        if (cancelled) {
+          return;
+        }
+
+        setCheckedSlug("");
+        setIsAvailable(null);
       } finally {
         if (!cancelled) {
           setIsChecking(false);

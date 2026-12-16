@@ -1,6 +1,6 @@
 import { APIError } from "better-auth/api";
 import { db } from "@kyren/db";
-import { and, eq, sql } from "@kyren/db/drizzle";
+import { and, count, eq, gt, isNull, ne, or, sql } from "@kyren/db/drizzle";
 import * as schema from "@kyren/db/schema";
 
 /** How many organizations one person may own; `ORGANIZATIONS_PER_PERSON`, default 10. */
@@ -30,25 +30,57 @@ export async function ownsTooManyOrganizations(userId: string) {
   return owned.length >= organizationsPerPerson();
 }
 
-/** Throws when an operator's member limit for the organization is already reached. */
-export async function assertSeatAvailable(organizationId: string) {
-  const [row] = await db
-    .select({ limits: schema.organizations.limits })
-    .from(schema.organizations)
-    .where(eq(schema.organizations.id, organizationId))
-    .limit(1);
-  const seats = row?.limits.members;
+/**
+ * Throws when an operator's member limit for the organization is already reached.
+ * Serialized per organization and counts both current members and open
+ * non-expired invitations so concurrent accepts cannot exceed `limits.members`.
+ */
+export async function assertSeatAvailable(
+  organizationId: string,
+  options: { excludeInvitationId?: string } = {},
+) {
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`org-seats:${organizationId}`}))`,
+    );
 
-  if (!seats) return;
+    const [row] = await tx
+      .select({ limits: schema.organizations.limits })
+      .from(schema.organizations)
+      .where(eq(schema.organizations.id, organizationId))
+      .limit(1);
+    const seats = row?.limits.members;
 
-  const joined = await db
-    .select({ id: schema.members.id })
-    .from(schema.members)
-    .where(eq(schema.members.organizationId, organizationId));
+    if (!seats) return;
 
-  if (joined.length >= seats) {
-    throw new APIError("FORBIDDEN", {
-      message: `This organization has reached its limit of ${seats} members.`,
-    });
-  }
+    const [memberRow] = await tx
+      .select({ value: count() })
+      .from(schema.members)
+      .where(eq(schema.members.organizationId, organizationId));
+
+    const [inviteRow] = await tx
+      .select({ value: count() })
+      .from(schema.invitations)
+      .where(
+        and(
+          eq(schema.invitations.organizationId, organizationId),
+          eq(schema.invitations.status, "pending"),
+          or(
+            isNull(schema.invitations.expiresAt),
+            gt(schema.invitations.expiresAt, new Date()),
+          ),
+          options.excludeInvitationId
+            ? ne(schema.invitations.id, options.excludeInvitationId)
+            : undefined,
+        ),
+      );
+
+    const usedSeats = (memberRow?.value ?? 0) + (inviteRow?.value ?? 0);
+
+    if (usedSeats >= seats) {
+      throw new APIError("FORBIDDEN", {
+        message: `This organization has reached its limit of ${seats} members.`,
+      });
+    }
+  });
 }

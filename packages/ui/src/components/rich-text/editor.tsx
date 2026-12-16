@@ -142,7 +142,9 @@ export function RichTextEditor({
               </Button>
               <Button
                 size="sm"
-                disabled={disabled || isOverLimit || draft === value}
+                disabled={
+                  disabled || isOverLimit || clean(draft) === clean(value ?? "")
+                }
                 onClick={() => onSave(draft)}
               >
                 <SaveIcon className="size-4" />

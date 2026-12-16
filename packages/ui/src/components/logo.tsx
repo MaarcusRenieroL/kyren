@@ -3,9 +3,9 @@ import type { ComponentProps, ReactElement } from "react";
 import { cn } from "@kyren/ui/lib/utils";
 
 /**
- * The Kyren mark: a Z drawn as one continuous stroke with a node at each end,
- * "everything is connected" in a single gesture. It draws in `currentColor`,
- * so it works in one color on any surface.
+ * The Kyren mark: a K drawn with connected terminal nodes, "everything is
+ * connected" in a single mark. It draws in `currentColor`, so it works in one
+ * color on any surface.
  */
 export function LogoMark({
   className,
@@ -23,14 +23,14 @@ export function LogoMark({
       {...props}
     >
       <path
-        d="M7.5 8h17L7.5 24h17"
+        d="M9 7.5v17M23.5 7.5 9 17l14.5 7.5"
         stroke="currentColor"
         strokeWidth="3.2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="7.5" cy="8" r="3.1" fill="currentColor" />
-      <circle cx="24.5" cy="24" r="3.1" fill="currentColor" />
+      <circle cx="9" cy="7.5" r="3.1" fill="currentColor" />
+      <circle cx="23.5" cy="24.5" r="3.1" fill="currentColor" />
     </svg>
   );
 }

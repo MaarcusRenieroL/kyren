@@ -16,16 +16,23 @@ export async function handleAuthAfter(
   const body = (ctx.body ?? {}) as Record<string, unknown>;
 
   switch (ctx.path) {
-    case "/sign-in/email": {
+    case "/sign-in/email":
+    case "/two-factor/verify-totp":
+    case "/two-factor/verify-backup-code": {
       if (failed(returned)) {
         const user = await userByEmail(body.email);
         if (user) {
           await recordForUser(ctx, user.id, "auth.sign_in_failed");
+        } else {
+          const uid = await sessionUserId();
+          if (uid) {
+            await recordForUser(ctx, uid, "auth.sign_in_failed");
+          }
         }
         return;
       }
 
-      const userId = ctx.context.newSession?.user.id;
+      const userId = ctx.context.newSession?.user.id ?? (await sessionUserId());
       if (userId) {
         const request = requestContextFromHeaders(ctx.headers, randomUUID());
         const unfamiliar = await isNewDevice(userId, request.userAgent ?? null);
@@ -33,14 +40,23 @@ export async function handleAuthAfter(
         await recordForUser(ctx, userId, "auth.sign_in");
 
         if (unfamiliar) {
-          const user = await userByEmail(body.email);
-          void sendNewSignInEmail(user?.email ?? String(body.email), {
-            browser: request.userAgent ?? "unknown",
-            ip: request.ip ?? null,
-            when: new Date(),
-          }).catch((error) =>
-            console.error("[auth] could not send the sign-in alert", error),
-          );
+          const [person] = await db
+            .select({ email: users.email })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1);
+          const recipient =
+            person?.email ??
+            (typeof body.email === "string" ? body.email : null);
+          if (recipient) {
+            void sendNewSignInEmail(recipient, {
+              browser: request.userAgent ?? "unknown",
+              ip: request.ip ?? null,
+              when: new Date(),
+            }).catch((error) =>
+              console.error("[auth] could not send the sign-in alert", error),
+            );
+          }
         }
       }
       return;

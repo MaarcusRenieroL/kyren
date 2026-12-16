@@ -30,11 +30,11 @@ export function meetingIcs(meeting: {
     `DTSTAMP:${stamp(meeting.now ?? new Date())}`,
     `DTSTART:${stamp(meeting.startsAt)}`,
     `DTEND:${stamp(end)}`,
-    `ORGANIZER;CN=${param(meeting.organizer)}:mailto:${meeting.organizerEmail}`,
-    `ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=FALSE:mailto:${meeting.attendeeEmail}`,
+    `ORGANIZER;CN=${param(meeting.organizer)}:mailto:${stripControl(meeting.organizerEmail)}`,
+    `ATTENDEE;ROLE=REQ-PARTICIPANT;RSVP=FALSE:mailto:${stripControl(meeting.attendeeEmail)}`,
     `SUMMARY:${text(meeting.title)}`,
     `DESCRIPTION:${text(`Organizer: ${meeting.organizer}\nOpen in Kyren: ${meeting.url}`)}`,
-    `URL:${meeting.url}`,
+    `URL:${stripControl(meeting.url)}`,
     // A cancellation must outrank the invite it replaces.
     `SEQUENCE:${meeting.method === "CANCEL" ? 1 : 0}`,
     `STATUS:${meeting.method === "CANCEL" ? "CANCELLED" : "CONFIRMED"}`,
@@ -45,9 +45,14 @@ export function meetingIcs(meeting: {
   return `${lines.map(fold).join("\r\n")}\r\n`;
 }
 
-/** A parameter value is quoted, and quotes cannot appear inside it. */
+/** Strips CR/LF and NUL bytes so raw properties cannot inject extra ICS lines. */
+function stripControl(value: string) {
+  return value.replace(/[\r\n\0]+/g, "");
+}
+
+/** A parameter value is quoted, and quotes or newlines cannot appear inside it. */
 function param(value: string) {
-  return `"${value.replace(/"/g, "'")}"`;
+  return `"${stripControl(value).replace(/"/g, "'")}"`;
 }
 
 /** 20261118T143000Z */

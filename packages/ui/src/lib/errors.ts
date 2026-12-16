@@ -3,7 +3,10 @@ export type AppErrorShape = {
   description: string;
 };
 
-export function getErrorMessage(error: unknown): string {
+export function getErrorMessage(
+  error: unknown,
+  fallback = "Something went wrong. Please try again.",
+): string {
   if (error instanceof Error && error.message) {
     return error.message;
   }
@@ -12,7 +15,7 @@ export function getErrorMessage(error: unknown): string {
     return error;
   }
 
-  return "Something went wrong. Please try again.";
+  return fallback;
 }
 
 export function toAppError(
@@ -21,6 +24,6 @@ export function toAppError(
 ): AppErrorShape {
   return {
     title: "Error",
-    description: getErrorMessage(error) || fallback,
+    description: getErrorMessage(error, fallback),
   };
 }

@@ -184,25 +184,25 @@ describe("describeEvent", () => {
         {
           ...base,
           action: "task.status_changed",
-          targetLabel: "ZEN-12",
+          targetLabel: "KYR-12",
           metadata: {
             changes: [{ field: "status", from: "todo", to: "in-progress" }],
           },
         },
         "Priya",
       ),
-    ).toBe("Priya moved ZEN-12 from To do to In progress");
+    ).toBe("Priya moved KYR-12 from To do to In progress");
   });
 
   it("describes assignment changes", () => {
     const event = {
       ...base,
       action: "task.assigned",
-      targetLabel: "ZEN-1",
+      targetLabel: "KYR-1",
       metadata: { changes: [{ field: "assignee", from: null, to: "Sam" }] },
     };
 
-    expect(describeEvent(event, "Priya")).toBe("Priya assigned ZEN-1 to Sam");
+    expect(describeEvent(event, "Priya")).toBe("Priya assigned KYR-1 to Sam");
     expect(
       describeEvent(
         {
@@ -211,7 +211,7 @@ describe("describeEvent", () => {
         },
         "Priya",
       ),
-    ).toBe("Priya unassigned ZEN-1 from Sam");
+    ).toBe("Priya unassigned KYR-1 from Sam");
   });
 
   it("lists field changes for updates", () => {
@@ -220,14 +220,14 @@ describe("describeEvent", () => {
         {
           ...base,
           action: "task.updated",
-          targetLabel: "ZEN-1",
+          targetLabel: "KYR-1",
           metadata: {
             changes: [{ field: "priority", from: "low", to: "high" }],
           },
         },
         "Priya",
       ),
-    ).toBe("Priya updated ZEN-1: priority from low to high");
+    ).toBe("Priya updated KYR-1: priority from low to high");
   });
 
   it("uses the catalog phrase and the snapshot label", () => {
@@ -281,9 +281,29 @@ describe("csv", () => {
   });
 
   it("defuses spreadsheet formulas", () => {
-    for (const value of ["=SUM(A1)", "+1", "-1+2", "@cmd"]) {
+    for (const value of ["=SUM(A1)", "+1", "-1+2", "@cmd", " =1+1", "\t=1+1"]) {
       expect(csvCell(value).startsWith("'")).toBe(true);
     }
+  });
+
+  it("redacts secrets without stripping benign *Code fields", () => {
+    const cleaned = redactSecrets({
+      statusCode: 200,
+      errorCode: "E_NONE",
+      postalCode: "12345",
+      apiKey: "zk_live_123",
+      privateKey: "pem",
+      passphrase: "shh",
+      credential: "cred",
+      code: "123456",
+      backupCodes: ["abc"],
+    });
+
+    expect(cleaned).toEqual({
+      statusCode: 200,
+      errorCode: "E_NONE",
+      postalCode: "12345",
+    });
   });
 
   it("builds rows with a header", () => {

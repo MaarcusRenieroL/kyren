@@ -70,7 +70,7 @@ function RichTextToolbar({ editor, disabled }: RichTextToolbarProps) {
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="flex items-center gap-0.5 border-b border-hairline px-1.5 py-1 text-ink-2"
+      className="flex flex-wrap items-center gap-0.5 border-b border-hairline px-1.5 py-1 text-ink-2"
     >
       <ToolbarButton
         label="Bold"
@@ -112,7 +112,20 @@ function RichTextToolbar({ editor, disabled }: RichTextToolbarProps) {
       >
         <CodeIcon className="size-4" />
       </ToolbarButton>
-      <Popover open={linkOpen} onOpenChange={setLinkOpen}>
+      <Popover
+        open={linkOpen}
+        onOpenChange={(nextOpen) => {
+          setLinkOpen(nextOpen);
+
+          if (nextOpen) {
+            const existingHref = editor.getAttributes("link").href;
+            setUrl(typeof existingHref === "string" ? existingHref : "");
+            setUrlError(null);
+          } else {
+            setUrlError(null);
+          }
+        }}
+      >
         <PopoverTrigger asChild>
           <Button
             type="button"

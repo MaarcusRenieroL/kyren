@@ -10,7 +10,7 @@ export type PulseItem = {
   id: string;
   actor: string;
   verb: PulseVerb;
-  /** The task key, such as ZEN-9. */
+  /** The task key, such as KYR-9. */
   taskKey?: string;
   title: string;
   href?: string;

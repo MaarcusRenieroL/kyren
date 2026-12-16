@@ -39,6 +39,9 @@
   --color-tint-chip: var(--tint-chip);
   --color-selected: var(--selected);
   --color-hairline: var(--hairline);
+  --color-line: var(--hairline);
+  --color-hairline-strong: var(--line-strong);
+  --color-surface-subtle: var(--sunken);
   --color-border-default: var(--border-default);
   --color-border-strong: var(--border-strong);
   --color-ink: var(--ink);

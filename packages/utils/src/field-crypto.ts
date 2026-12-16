@@ -63,6 +63,11 @@ export function decryptField(stored: string | null) {
   }
 
   const bytes = Buffer.from(stored.slice(PREFIX.length), "base64");
+
+  if (bytes.length < 28) {
+    throw new Error("Malformed encrypted field value.");
+  }
+
   const decipher = createDecipheriv(
     "aes-256-gcm",
     secret,

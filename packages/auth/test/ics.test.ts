@@ -48,4 +48,21 @@ describe("meeting calendar file", () => {
     expect(lines.every((line) => line.length <= 75)).toBe(true);
     expect(ics.replace(/\r\n /g, "")).toContain(`SUMMARY:${"x".repeat(300)}`);
   });
+
+  it("strips CRLF sequences from organizer, emails, and URL to prevent injection", () => {
+    const ics = meetingIcs({
+      ...base,
+      method: "REQUEST",
+      organizer: "Priya\r\nATTENDEE:mailto:evil@example.test",
+      organizerEmail: "meet@kyren.example\r\nMETHOD:CANCEL",
+      attendeeEmail: "ana@example.test\nSTATUS:CANCELLED",
+      url: "https://kyren.example/calendar/meetings/1\r\nSUMMARY:Hacked",
+    });
+    const unfolded = ics.replace(/\r\n /g, "");
+
+    expect(unfolded).not.toContain("\r\nMETHOD:CANCEL");
+    expect(unfolded).not.toContain("\nSTATUS:CANCELLED");
+    expect(unfolded).not.toContain("\r\nSUMMARY:Hacked");
+    expect(unfolded).not.toContain("\r\nATTENDEE:mailto:evil@example.test");
+  });
 });

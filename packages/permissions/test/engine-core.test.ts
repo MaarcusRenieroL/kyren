@@ -257,13 +257,22 @@ describe("own and any", () => {
     expect(can(user, "tasks.update_any")).toBe(true);
   });
 
-  it("denies both when update_any is denied", () => {
+  it("denying update_any blocks other users' items while keeping update_own on own items", () => {
     const user = snapshot({
       overrides: [override("tasks.update_any", "deny")],
     });
 
-    expect(can(user, "tasks.update_own", owned(USER))).toBe(false);
+    expect(can(user, "tasks.update_own", owned(USER))).toBe(true);
+    expect(can(user, "tasks.update_own", owned(OTHER_USER))).toBe(false);
     expect(can(user, "tasks.update_any")).toBe(false);
+  });
+
+  it("denies own items when update_own is explicitly denied", () => {
+    const user = snapshot({
+      overrides: [override("tasks.update_own", "deny")],
+    });
+
+    expect(can(user, "tasks.update_own", owned(USER))).toBe(false);
   });
 
   it("explains an own-only grant on someone else's item", () => {

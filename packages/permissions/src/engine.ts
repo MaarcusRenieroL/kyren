@@ -73,11 +73,11 @@ export function check(
     const own = evaluateKey(snapshot, key, resource);
     const any = evaluateKey(snapshot, anyKey, resource);
 
-    if (own.denied || any.denied) {
-      return { allowed: false, reasons: [...own.reasons, ...any.reasons] };
+    if (own.denied) {
+      return { allowed: false, reasons: own.reasons };
     }
 
-    if (any.has) {
+    if (!any.denied && any.has) {
       return { allowed: true, reasons: any.reasons };
     }
 

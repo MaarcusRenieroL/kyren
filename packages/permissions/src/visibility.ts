@@ -69,10 +69,20 @@ export function checkProjectVisibility(
   }
 
   if (assigned) {
-    return {
-      allowed: true,
-      reasons: [{ kind: "visibility", message: "Has a role on this project." }],
-    };
+    if (basic.has) {
+      return {
+        allowed: true,
+        reasons: [
+          { kind: "visibility", message: "Has a role on this project." },
+        ],
+      };
+    }
+
+    reasons.push({
+      kind: "none",
+      message: "Assigned project role does not grant projects.view.",
+    });
+    return { allowed: false, reasons };
   }
 
   if (project.visibility === "organization") {

@@ -25,7 +25,6 @@ import {
   TableHeader,
   TableRow,
 } from "../shadcn/table";
-import { cn } from "../../lib/utils";
 import { DataTablePagination } from "./pagination";
 import { DataTableToolbar } from "./toolbar";
 import {
@@ -165,28 +164,47 @@ export function DataTable<TData, TValue>({
           <TableHeader className="bg-secondary/50">
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead
-                    key={header.id}
-                    className={cn(
-                      header.column.getCanSort() &&
-                        "cursor-pointer select-none",
-                      getColumnClassName(header.column.columnDef),
-                    )}
-                    onClick={header.column.getToggleSortingHandler()}
-                  >
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
+                {headerGroup.headers.map((header) => {
+                  const canSort = header.column.getCanSort();
+                  const sorted = header.column.getIsSorted();
+                  const ariaSort = canSort
+                    ? sorted === "asc"
+                      ? "ascending"
+                      : sorted === "desc"
+                        ? "descending"
+                        : "none"
+                    : undefined;
+
+                  return (
+                    <TableHead
+                      key={header.id}
+                      aria-sort={ariaSort}
+                      className={getColumnClassName(header.column.columnDef)}
+                    >
+                      {header.isPlaceholder ? null : canSort ? (
+                        <button
+                          type="button"
+                          onClick={header.column.getToggleSortingHandler()}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-sm select-none outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )}
+                          {{
+                            asc: " ↑",
+                            desc: " ↓",
+                          }[sorted as string] ?? null}
+                        </button>
+                      ) : (
+                        flexRender(
                           header.column.columnDef.header,
                           header.getContext(),
-                        )}
-                    {{
-                      asc: " ↑",
-                      desc: " ↓",
-                    }[header.column.getIsSorted() as string] ?? null}
-                  </TableHead>
-                ))}
+                        )
+                      )}
+                    </TableHead>
+                  );
+                })}
               </TableRow>
             ))}
           </TableHeader>

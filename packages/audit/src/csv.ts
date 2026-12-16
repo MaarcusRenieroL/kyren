@@ -14,7 +14,7 @@ export function csvCell(value: unknown): string {
         ? JSON.stringify(value)
         : String(value);
 
-  if (/^[=+\-@\t\r]/.test(text)) {
+  if (/^\s*[=+\-@\t\r]/.test(text)) {
     text = `'${text}`;
   }
 

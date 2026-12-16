@@ -49,15 +49,27 @@ export function Combobox({
     [options, query],
   );
   const selected = options.find((option) => option.value === value);
+  const getOptionId = (index: number) => `${listId}-option-${index}`;
 
   const choose = (next: string) => {
     onValueChange(next);
     setOpen(false);
     setQuery("");
+    setCursor(0);
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+
+        if (!nextOpen) {
+          setQuery("");
+          setCursor(0);
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="custom"
@@ -90,6 +102,9 @@ export function Combobox({
           placeholder={searchPlaceholder}
           aria-label={searchPlaceholder}
           aria-controls={listId}
+          aria-activedescendant={
+            matches[cursor] ? getOptionId(cursor) : undefined
+          }
           onChange={(event) => {
             setQuery(event.target.value);
             setCursor(0);
@@ -97,7 +112,9 @@ export function Combobox({
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
               event.preventDefault();
-              setCursor((index) => Math.min(index + 1, matches.length - 1));
+              setCursor((index) =>
+                matches.length ? Math.min(index + 1, matches.length - 1) : 0,
+              );
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
               setCursor((index) => Math.max(index - 1, 0));
@@ -110,11 +127,14 @@ export function Combobox({
         />
         <ul id={listId} role="listbox" className="max-h-60 overflow-y-auto">
           {matches.length === 0 ? (
-            <li className="px-2.5 py-2 text-sm text-ink-2">{emptyText}</li>
+            <li role="presentation" className="px-2.5 py-2 text-sm text-ink-2">
+              {emptyText}
+            </li>
           ) : (
             matches.map((option, index) => (
               <li
                 key={option.value}
+                id={getOptionId(index)}
                 role="option"
                 aria-selected={option.value === value}
                 onMouseEnter={() => setCursor(index)}

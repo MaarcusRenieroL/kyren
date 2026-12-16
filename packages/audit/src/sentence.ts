@@ -46,7 +46,7 @@ export function describeChanges(changes: AuditChange[]) {
 }
 
 /**
- * A readable sentence, for example "Priya moved ZEN-12 from To do to In
+ * A readable sentence, for example "Priya moved KYR-12 from To do to In
  * progress". Unknown actions fall back to the raw action key.
  */
 export function describeEvent(event: AuditEventLike, actor: string): string {

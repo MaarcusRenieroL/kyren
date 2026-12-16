@@ -47,6 +47,12 @@ describe("encrypting a sensitive field", () => {
     expect(() => decryptField(stored)).toThrow();
   });
 
+  it("rejects truncated or malformed encrypted payloads cleanly", () => {
+    process.env.FIELD_ENCRYPTION_KEY = keyA;
+
+    expect(() => decryptField("enc:v1:AAAA")).toThrow(/Malformed/);
+  });
+
   it("stores plain text when no key is set, but cannot read encrypted text without one", () => {
     process.env.FIELD_ENCRYPTION_KEY = keyA;
 

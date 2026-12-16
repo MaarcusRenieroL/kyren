@@ -1,4 +1,5 @@
-const secretKey = /password|token|secret|otp|code|authorization|cookie/i;
+const secretKey =
+  /password|passphrase|token|secret|otp|authorization|cookie|api[_-]?key|private[_-]?key|credential|(?:^|[_-])(?:backup|verify|verification|totp|mfa|auth|invite|security)[_-]?codes?|^code$/i;
 
 export const redactedValue = "[redacted]";
 

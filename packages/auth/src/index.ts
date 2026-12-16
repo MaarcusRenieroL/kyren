@@ -15,7 +15,10 @@ import { auditAfter, auditBefore } from "./audit-hooks";
 import { emailOTP, organization, twoFactor } from "better-auth/plugins";
 import { betterAuthAc, betterAuthRoles } from "./access-control";
 import { sendOrgInviteEmail, sendVerificationEmail } from "./lib/email";
-import { assertSeatAvailable, ownsTooManyOrganizations } from "./organization-limits";
+import {
+  assertSeatAvailable,
+  ownsTooManyOrganizations,
+} from "./organization-limits";
 import { ensureSystemRoles } from "./seed";
 import { disabledCodePaths, disabledOrganizationPaths } from "./disabled-paths";
 import { sendForgotPasswordEmail } from "./lib/email";
@@ -221,8 +224,13 @@ export const auth = betterAuth({
         beforeAddMember: async ({ organization }) => {
           await assertSeatAvailable(organization.id);
         },
-        beforeAcceptInvitation: async ({ organization }) => {
+        beforeCreateInvitation: async ({ organization }) => {
           await assertSeatAvailable(organization.id);
+        },
+        beforeAcceptInvitation: async ({ organization, invitation }) => {
+          await assertSeatAvailable(organization.id, {
+            excludeInvitationId: invitation.id,
+          });
         },
         // Every organization starts with its system roles in place.
         afterCreateOrganization: async ({ organization }) => {

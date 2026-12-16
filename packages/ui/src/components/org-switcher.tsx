@@ -112,7 +112,7 @@ export const OrgSwitcher: FC<Props> = ({
           id={listId}
           role="listbox"
           aria-label="Organizations"
-          className="flex flex-col gap-0.5"
+          className="flex max-h-60 flex-col gap-0.5 overflow-y-auto"
         >
           {shown.map((organization) => {
             const isActive = organization.slug === active.slug;
@@ -148,12 +148,12 @@ export const OrgSwitcher: FC<Props> = ({
               </Button>
             );
           })}
-          {!shown.length ? (
-            <p className="px-2 py-3 text-center text-xs text-ink-3">
-              No organization matches.
-            </p>
-          ) : null}
         </div>
+        {!shown.length ? (
+          <p className="px-2 py-3 text-center text-xs text-ink-3">
+            No organization matches.
+          </p>
+        ) : null}
         {createOrganizationHref ? (
           <>
             <div className="my-1 h-px bg-hairline" />

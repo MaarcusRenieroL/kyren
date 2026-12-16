@@ -56,5 +56,13 @@ describe("formatEventTime", () => {
     expect(formatEventTime("2025-09-02T08:00:00", now)).toBe(
       "Sep 2, 2025, 8:00 AM",
     );
+    expect(formatEventTime("not-a-date", now)).toBe("");
+    expect(
+      formatEventTime(
+        "2026-10-14T09:05:00Z",
+        new Date("2026-10-14T10:00:00Z"),
+        "UTC",
+      ),
+    ).toBe("Today, 9:05 AM");
   });
 });

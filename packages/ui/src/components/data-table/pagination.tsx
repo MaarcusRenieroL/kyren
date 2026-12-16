@@ -36,7 +36,7 @@ export function DataTablePagination<TData>({
           value={`${table.getState().pagination.pageSize}`}
           onValueChange={(value) => table.setPageSize(Number(value))}
         >
-          <SelectTrigger size="sm" className="w-24">
+          <SelectTrigger size="sm" className="w-24" aria-label="Rows per page">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -55,6 +55,7 @@ export function DataTablePagination<TData>({
           <Button
             variant="outline"
             size="icon-sm"
+            aria-label="First page"
             onClick={() => table.setPageIndex(0)}
             disabled={!table.getCanPreviousPage()}
           >
@@ -63,6 +64,7 @@ export function DataTablePagination<TData>({
           <Button
             variant="outline"
             size="icon-sm"
+            aria-label="Previous page"
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
@@ -71,6 +73,7 @@ export function DataTablePagination<TData>({
           <Button
             variant="outline"
             size="icon-sm"
+            aria-label="Next page"
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
@@ -79,6 +82,7 @@ export function DataTablePagination<TData>({
           <Button
             variant="outline"
             size="icon-sm"
+            aria-label="Last page"
             onClick={() => table.setPageIndex(table.getPageCount() - 1)}
             disabled={!table.getCanNextPage()}
           >

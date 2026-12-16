@@ -55,6 +55,7 @@ export function DataTableToolbar<TData>({
             value={searchValue}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder={filterPlaceholder}
+            aria-label={filterPlaceholder}
             className="pl-9"
           />
         </div>
