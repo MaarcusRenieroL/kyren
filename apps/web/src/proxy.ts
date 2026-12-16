@@ -49,6 +49,7 @@ export const protectedPrefixes = [
   "/whiteboards",
   "/auth/create-organization",
   "/auth/join-organization",
+  "/auth/two-factor-required",
   "/auth/invite",
 ];
 
@@ -123,6 +124,9 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page, not API routes, Next's own files or files with an extension.
-  matcher: ["/((?!api/|_next/|.*\\.[a-zA-Z0-9]+$).*)"],
+  // Every page, not API routes, Next's own files, or static asset extensions.
+  // Dotted app slugs such as /docs/v1.2 still pass through proxy() for auth and CSP.
+  matcher: [
+    "/((?!api/|_next/|.*\\.(?:ico|png|jpg|jpeg|gif|webp|avif|svg|css|js|mjs|map|woff|woff2|ttf|otf|eot|txt|xml|json|webmanifest)$).*)",
+  ],
 };

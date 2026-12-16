@@ -43,15 +43,26 @@ export async function POST(request: Request) {
 
   if (reason) {
     const to = event.data?.to ?? [];
-    const addresses = (Array.isArray(to) ? to : [to])
-      .filter((address) => typeof address === "string" && address.includes("@"))
-      .map((address) => address.toLowerCase());
+    const addresses = Array.from(
+      new Set(
+        (Array.isArray(to) ? to : [to])
+          .filter((address): address is string => typeof address === "string")
+          .map((address) => {
+            const angled = /<([^>]+)>/.exec(address);
+            return (angled ? angled[1]! : address).trim().toLowerCase();
+          })
+          .filter((address) => address.includes("@")),
+      ),
+    );
 
     if (addresses.length) {
       await db
         .insert(emailSuppressions)
         .values(addresses.map((email) => ({ email, reason })))
-        .onConflictDoNothing();
+        .onConflictDoUpdate({
+          target: emailSuppressions.email,
+          set: { reason },
+        });
     }
   }
 

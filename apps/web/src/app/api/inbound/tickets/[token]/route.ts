@@ -1,5 +1,9 @@
+import { clientIpFrom } from "@kyren/audit/server";
 import { hit, receiveTicketMail } from "@kyren/api/server";
+import { eq } from "@kyren/db/drizzle";
+import { ticketInboxes } from "@kyren/db/schema";
 import { maintenanceResponse } from "~/src/lib/maintenance";
+import { BodyTooLargeError, readLimited } from "~/src/lib/read-limited";
 import { db } from "@kyren/db";
 
 export const runtime = "nodejs";
@@ -13,7 +17,7 @@ const text = (value: unknown, max: number) =>
 /** Crude but safe: tags out, so an HTML-only email still yields readable text. */
 const stripHtml = (html: string) =>
   html
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
     .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -43,6 +47,32 @@ export async function POST(
     return Response.json({ error: "Too large" }, { status: 413 });
   }
 
+  const ip = clientIpFrom(request.headers) ?? "unknown";
+  const ipLimit = await hit(db, `inbound-tickets-ip:${ip}`, {
+    max: 120,
+    windowMs: 60_000,
+  });
+
+  if (!ipLimit.allowed) {
+    return Response.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: { "retry-after": String(ipLimit.retryAfterSeconds) },
+      },
+    );
+  }
+
+  const [inbox] = await db
+    .select({ organizationId: ticketInboxes.organizationId })
+    .from(ticketInboxes)
+    .where(eq(ticketInboxes.token, token))
+    .limit(1);
+
+  if (!inbox) {
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
+
   const limit = await hit(db, `inbound-tickets:${token}`, {
     max: 120,
     windowMs: 60_000,
@@ -58,10 +88,14 @@ export async function POST(
     );
   }
 
-  const raw = await request.text();
-
-  if (raw.length > MAX_BODY_BYTES) {
-    return Response.json({ error: "Too large" }, { status: 413 });
+  let raw: string;
+  try {
+    raw = new TextDecoder().decode(await readLimited(request, MAX_BODY_BYTES));
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return Response.json({ error: "Too large" }, { status: 413 });
+    }
+    throw error;
   }
 
   let body: Record<string, unknown>;
@@ -73,6 +107,7 @@ export async function POST(
   }
 
   const html = text(body.html, 200_000);
+  const plainText = text(body.text, 100_000);
   const result = await receiveTicketMail(
     db as unknown as Parameters<typeof receiveTicketMail>[0],
     token,
@@ -80,7 +115,7 @@ export async function POST(
       from: text(body.from, 500),
       fromName: text(body.fromName, 200) || null,
       subject: text(body.subject, 1000),
-      text: text(body.text, 100_000) || (html ? stripHtml(html) : ""),
+      text: plainText.trim() ? plainText : html ? stripHtml(html) : "",
       messageId: text(body.messageId, 500) || null,
       autoSubmitted: text(body.autoSubmitted, 100) || null,
       precedence: text(body.precedence, 40) || null,

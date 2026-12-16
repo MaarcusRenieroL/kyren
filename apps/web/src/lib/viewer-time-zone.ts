@@ -1,8 +1,16 @@
 import { cookies } from "next/headers";
 
-import { safeTimeZone, timeZoneCookie } from "~/src/lib/time-zone";
+import {
+  legacyTimeZoneCookie,
+  safeTimeZone,
+  timeZoneCookie,
+} from "~/src/lib/time-zone";
 
 /** The viewer's time zone from the cookie their browser sets, or UTC. */
 export async function getViewerTimeZone() {
-  return safeTimeZone((await cookies()).get(timeZoneCookie)?.value);
+  const cookieStore = await cookies();
+  return safeTimeZone(
+    cookieStore.get(timeZoneCookie)?.value ??
+      cookieStore.get(legacyTimeZoneCookie)?.value,
+  );
 }

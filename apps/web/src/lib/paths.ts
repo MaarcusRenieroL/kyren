@@ -43,8 +43,8 @@ export const paths = {
   searchDocs: (query?: string) => withQuery("/docs/search", { q: query }),
 
   inbox: () => "/inbox",
-  statusPage: process.env.NEXT_PUBLIC_STATUS_URL || "https://status.zentro.app",
-  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@zentro.app",
+  statusPage: process.env.NEXT_PUBLIC_STATUS_URL || "/status",
+  supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@kyren.app",
   files: () => "/files",
   chat: () => "/chat",
   maintenance: () => "/maintenance",
@@ -53,6 +53,7 @@ export const paths = {
     withQuery("/module-disabled", { module: moduleId }),
 
   settings: () => "/settings",
+  accountNotifications: () => "/settings/account/notifications",
   organizationSettings: () => "/settings/organization",
   generalSettings: () => "/settings/organization/general",
   membersSettings: () => "/settings/organization/members",

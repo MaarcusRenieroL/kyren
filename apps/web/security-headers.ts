@@ -40,7 +40,7 @@ export const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(), geolocation=(), payment=()",
+    value: "camera=(self), microphone=(self), geolocation=(), payment=()",
   },
   // Other sites cannot hold a handle to this window or read its responses.
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },

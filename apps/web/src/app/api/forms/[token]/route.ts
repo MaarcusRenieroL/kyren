@@ -1,6 +1,7 @@
 import { clientIpFrom } from "@kyren/audit/server";
 import { hit, publicForm, submitIntake } from "@kyren/api/server";
 import { maintenanceResponse } from "~/src/lib/maintenance";
+import { BodyTooLargeError, readLimited } from "~/src/lib/read-limited";
 import { db } from "@kyren/db";
 
 export const runtime = "nodejs";
@@ -59,13 +60,17 @@ export async function POST(
 
   if (blocked) return blocked;
 
-  const raw = await request.text();
-
-  if (raw.length > 64 * 1024) {
-    return Response.json(
-      { error: "Too large" },
-      { status: 413, headers: noStore },
-    );
+  let raw: string;
+  try {
+    raw = new TextDecoder().decode(await readLimited(request, 64 * 1024));
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return Response.json(
+        { error: "Too large" },
+        { status: 413, headers: noStore },
+      );
+    }
+    throw error;
   }
 
   let body: { answers?: unknown; website?: unknown };

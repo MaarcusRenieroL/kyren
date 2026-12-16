@@ -12,7 +12,11 @@ export type AsyncState<T> =
  * request is never shown as an empty list. `reload` tries again; the previous
  * data stays on screen while it does.
  */
-export function useAsyncData<T>(load: () => Promise<T>, deps: unknown[]) {
+export function useAsyncData<T>(
+  load: () => Promise<T>,
+  deps: unknown[],
+  options: { keepPreviousData?: boolean } = {},
+) {
   const [state, setState] = useState<AsyncState<T>>({
     status: "loading",
     data: null,
@@ -21,6 +25,7 @@ export function useAsyncData<T>(load: () => Promise<T>, deps: unknown[]) {
   const [attempt, setAttempt] = useState(0);
   const loadRef = useRef(load);
   const lastAttempt = useRef(0);
+  const keepPreviousData = options.keepPreviousData ?? false;
 
   loadRef.current = load;
 
@@ -28,13 +33,12 @@ export function useAsyncData<T>(load: () => Promise<T>, deps: unknown[]) {
     let current = true;
 
     // A retry keeps what is on screen; a different request (new id, tab or
-    // search) must not show the previous one's data while it loads.
+    // search) clears previous data unless keepPreviousData is enabled.
     setState((previous) =>
-      previous.status === "ready" && lastAttempt.current === attempt
-        ? { status: "loading", data: null, error: null }
-        : previous.status === "ready"
-          ? previous
-          : { status: "loading", data: null, error: null },
+      previous.status === "ready" &&
+      (lastAttempt.current === attempt || keepPreviousData)
+        ? previous
+        : { status: "loading", data: null, error: null },
     );
     lastAttempt.current = attempt;
 

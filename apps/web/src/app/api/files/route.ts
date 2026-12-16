@@ -14,16 +14,17 @@ export const runtime = "nodejs";
 // Only what a browser can show or a person would reasonably share; nothing
 // is ever executed, and downloads are served with nosniff.
 function imageSize(bytes: Buffer, mime: string) {
+  let width: number | null = null;
+  let height: number | null = null;
+
   try {
     if (mime === "image/png" && bytes.length > 24) {
-      return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
-    }
-
-    if (mime === "image/gif" && bytes.length > 10) {
-      return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
-    }
-
-    if (mime === "image/jpeg") {
+      width = bytes.readUInt32BE(16);
+      height = bytes.readUInt32BE(20);
+    } else if (mime === "image/gif" && bytes.length > 10) {
+      width = bytes.readUInt16LE(6);
+      height = bytes.readUInt16LE(8);
+    } else if (mime === "image/jpeg") {
       let offset = 2;
 
       while (offset + 9 < bytes.length) {
@@ -32,10 +33,9 @@ function imageSize(bytes: Buffer, mime: string) {
         const marker = bytes[offset + 1]!;
 
         if (marker >= 0xc0 && marker <= 0xc3) {
-          return {
-            height: bytes.readUInt16BE(offset + 5),
-            width: bytes.readUInt16BE(offset + 7),
-          };
+          height = bytes.readUInt16BE(offset + 5);
+          width = bytes.readUInt16BE(offset + 7);
+          break;
         }
 
         offset += 2 + bytes.readUInt16BE(offset + 2);
@@ -43,6 +43,17 @@ function imageSize(bytes: Buffer, mime: string) {
     }
   } catch {
     // Layout hints are optional.
+  }
+
+  if (
+    width !== null &&
+    height !== null &&
+    width > 0 &&
+    width <= 100_000 &&
+    height > 0 &&
+    height <= 100_000
+  ) {
+    return { width, height };
   }
 
   return { width: null, height: null };
@@ -62,6 +73,19 @@ export async function POST(request: Request) {
     return Response.json(
       { error: "No active organization selected" },
       { status: 400 },
+    );
+  }
+
+  const canAnyUpload = await Promise.all([
+    ctx.permissions.can("files.upload"),
+    ctx.permissions.can("chat.post"),
+    ctx.permissions.can("mail.send"),
+  ]);
+
+  if (!canAnyUpload.some(Boolean)) {
+    return Response.json(
+      { error: "You do not have permission to upload files." },
+      { status: 403 },
     );
   }
 
@@ -116,6 +140,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const safeName = file.name.trim().slice(0, 255);
+
+  if (!safeName) {
+    return Response.json(
+      { error: "Choose a valid file name." },
+      { status: 400 },
+    );
+  }
+
   try {
     await (library
       ? caller.files.libraryAuthorize({ size: file.size || 1 })
@@ -125,7 +158,14 @@ export async function POST(request: Request) {
 
     const bytes = Buffer.from(await file.arrayBuffer());
 
-    if (!bytes.length || bytes.length > MAX_FILE_BYTES) {
+    if (bytes.length === 0) {
+      return Response.json(
+        { error: "Empty files cannot be uploaded." },
+        { status: 400 },
+      );
+    }
+
+    if (bytes.length > MAX_FILE_BYTES) {
       return Response.json(
         { error: "Files can be up to 25 MB." },
         { status: 413 },
@@ -134,7 +174,7 @@ export async function POST(request: Request) {
 
     // A claimed image or PDF must really be one before it is ever shown.
     const mimeType = verifiedMimeType(bytes, file.type);
-    const key = newStorageKey(ctx.activeOrganization.id, file.name);
+    const key = newStorageKey(ctx.activeOrganization.id, safeName);
     const { width, height } = imageSize(bytes, mimeType);
     const scan = await scanUpload(bytes).catch((error: unknown) => {
       console.error("Virus scan failed", error);
@@ -154,7 +194,7 @@ export async function POST(request: Request) {
 
     if (scan && !scan.clean) {
       console.warn(
-        `Upload refused: ${scan.signature} in "${file.name}" for organization ${ctx.activeOrganization.id}`,
+        `Upload refused: ${scan.signature} in "${safeName}" for organization ${ctx.activeOrganization.id}`,
       );
 
       return Response.json(
@@ -171,7 +211,7 @@ export async function POST(request: Request) {
         ? caller.files.mailRegister
         : caller.files.register;
     const saved = await register({
-      name: file.name.slice(0, 255) || "file",
+      name: safeName,
       mimeType,
       size: bytes.length,
       width,
@@ -189,7 +229,7 @@ export async function POST(request: Request) {
 
     return Response.json({
       id: saved.id,
-      name: file.name,
+      name: safeName,
       mimeType,
       size: bytes.length,
       width,

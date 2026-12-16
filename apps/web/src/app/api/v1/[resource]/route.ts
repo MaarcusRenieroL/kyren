@@ -46,7 +46,7 @@ export async function GET(
     });
   }
 
-  if (!(resource in readers)) {
+  if (!Object.hasOwn(readers, resource)) {
     return json({ error: "Unknown resource." }, 404);
   }
 

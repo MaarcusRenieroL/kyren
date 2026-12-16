@@ -1,5 +1,7 @@
+import { clientIpFrom } from "@kyren/audit/server";
 import { hit, portalReply, portalView } from "@kyren/api/server";
 import { maintenanceResponse } from "~/src/lib/maintenance";
+import { BodyTooLargeError, readLimited } from "~/src/lib/read-limited";
 import { db } from "@kyren/db";
 
 export const runtime = "nodejs";
@@ -7,8 +9,14 @@ export const dynamic = "force-dynamic";
 
 const noStore = { "cache-control": "no-store" };
 
-async function limited(token: string, scope: string, max: number) {
-  const result = await hit(db, `portal-${scope}:${token.slice(0, 16)}`, {
+async function limited(
+  request: Request,
+  token: string,
+  scope: string,
+  max: number,
+) {
+  const ip = clientIpFrom(request.headers) ?? "unknown";
+  const result = await hit(db, `portal-${scope}:${token.slice(0, 16)}:${ip}`, {
     max,
     windowMs: 60_000,
   });
@@ -29,11 +37,11 @@ async function limited(token: string, scope: string, max: number) {
 
 /** The requester's view of their ticket. Unknown links look the same as missing ones. */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
-  const blocked = await limited(token, "read", 60);
+  const blocked = await limited(request, token, "read", 60);
 
   if (blocked) return blocked;
 
@@ -53,14 +61,21 @@ export async function POST(
   const paused = await maintenanceResponse();
 
   if (paused) return paused;
-  const blocked = await limited(token, "write", 10);
+  const blocked = await limited(request, token, "write", 10);
 
   if (blocked) return blocked;
 
-  const raw = await request.text();
-
-  if (raw.length > 64 * 1024) {
-    return Response.json({ error: "Too large" }, { status: 413 });
+  let raw: string;
+  try {
+    raw = new TextDecoder().decode(await readLimited(request, 64 * 1024));
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return Response.json(
+        { error: "Too large" },
+        { status: 413, headers: noStore },
+      );
+    }
+    throw error;
   }
 
   let body = "";
@@ -70,7 +85,10 @@ export async function POST(
 
     body = typeof parsed.body === "string" ? parsed.body : "";
   } catch {
-    return Response.json({ error: "Expected JSON" }, { status: 400 });
+    return Response.json(
+      { error: "Expected JSON" },
+      { status: 400, headers: noStore },
+    );
   }
 
   const result = await portalReply(

@@ -19,14 +19,14 @@ export default function AppleIcon() {
     >
       <svg width="112" height="112" viewBox="0 0 32 32" fill="none">
         <path
-          d="M7.5 8h17L7.5 24h17"
+          d="M9 7.5v17M23.5 7.5 9 17l14.5 7.5"
           stroke={brandColors.onAccent}
           strokeWidth="3.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="7.5" cy="8" r="3.1" fill={brandColors.onAccent} />
-        <circle cx="24.5" cy="24" r="3.1" fill={brandColors.onAccent} />
+        <circle cx="9" cy="7.5" r="3.1" fill={brandColors.onAccent} />
+        <circle cx="23.5" cy="24.5" r="3.1" fill={brandColors.onAccent} />
       </svg>
     </div>,
     size,
