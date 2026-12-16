@@ -74,6 +74,7 @@ export const webhookDeliveries = pgTable(
     deliveredAt: timestamp("deliveredAt"),
   },
   (table) => [
+    index("webhook_delivery_org_idx").on(table.organizationId, table.createdAt),
     index("webhook_delivery_due_idx").on(table.status, table.nextAttemptAt),
     index("webhook_delivery_endpoint_idx").on(
       table.endpointId,

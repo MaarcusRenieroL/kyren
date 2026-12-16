@@ -2,6 +2,7 @@ import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 import { members, organizations } from "./auth";
 import { tasks } from "./task";
+import { taskComments } from "./task-comment";
 
 export const taskActivityEvents = pgTable(
   "taskActivityEvent",
@@ -24,7 +25,9 @@ export const taskActivityEvents = pgTable(
     field: text("field"),
     fromValue: text("fromValue"),
     toValue: text("toValue"),
-    commentId: uuid("commentId"),
+    commentId: uuid("commentId").references(() => taskComments.id, {
+      onDelete: "set null",
+    }),
 
     createdAt: timestamp("createdAt").notNull().defaultNow(),
   },

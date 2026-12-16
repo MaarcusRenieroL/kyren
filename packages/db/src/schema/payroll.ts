@@ -34,6 +34,7 @@ export const compensations = pgTable(
   },
   (table) => [
     uniqueIndex("compensation_employee_unique").on(table.employeeId),
+    index("compensation_organization_idx").on(table.organizationId),
     check("compensation_salary_check", sql`${table.annualSalary} >= 0`),
   ],
 );
@@ -64,6 +65,8 @@ export const compensationChanges = pgTable(
       table.employeeId,
       table.createdAt,
     ),
+    index("compensation_change_organization_idx").on(table.organizationId),
+    index("compensation_change_changed_by_idx").on(table.changedByMemberId),
   ],
 );
 
@@ -103,6 +106,8 @@ export const payRuns = pgTable(
   },
   (table) => [
     index("pay_run_organization_idx").on(table.organizationId),
+    index("pay_run_created_by_idx").on(table.createdByMemberId),
+    index("pay_run_approved_by_idx").on(table.approvedByMemberId),
     // One regular run per period, so a double click or retry cannot pay
     // salaries twice. Off-cycle runs (corrections, one-off payments) may share
     // a period with it.
@@ -155,7 +160,9 @@ export const payslips = pgTable(
   },
   (table) => [
     index("payslip_run_idx").on(table.payRunId),
+    index("payslip_organization_idx").on(table.organizationId),
     index("payslip_employee_idx").on(table.employeeId),
+    index("payslip_bonus_set_by_idx").on(table.bonusSetByMemberId),
     uniqueIndex("payslip_run_employee_unique").on(
       table.payRunId,
       table.employeeId,

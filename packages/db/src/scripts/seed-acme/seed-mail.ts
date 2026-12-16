@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "../../client/index";
 import * as schema from "../../schema";
 import { when, type SeedContext } from "./context";
@@ -10,7 +10,17 @@ export async function seedMail(ctx: SeedContext) {
 
   // 16. Mail Messages & Threads
   console.log("🌱 Seeding Mail conversations...");
-  await db.delete(schema.mailRecipients).where(sql`1 = 1`);
+  await db
+    .delete(schema.mailRecipients)
+    .where(
+      inArray(
+        schema.mailRecipients.messageId,
+        db
+          .select({ id: schema.mailMessages.id })
+          .from(schema.mailMessages)
+          .where(eq(schema.mailMessages.organizationId, orgId)),
+      ),
+    );
   await db
     .delete(schema.mailMessages)
     .where(eq(schema.mailMessages.organizationId, orgId));
@@ -102,6 +112,4 @@ export async function seedMail(ctx: SeedContext) {
     }
   }
   console.log("✅ Seeded Mail threads, messages, and recipient states");
-
-
 }

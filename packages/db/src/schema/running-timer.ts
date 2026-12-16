@@ -1,4 +1,10 @@
-import { pgTable, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  index,
+  pgTable,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import { organizations, users } from "./auth";
 import { tasks } from "./task";
@@ -32,5 +38,6 @@ export const runningTimers = pgTable(
       table.organizationId,
       table.userId,
     ),
+    index("running_timer_task_idx").on(table.taskId),
   ],
 );

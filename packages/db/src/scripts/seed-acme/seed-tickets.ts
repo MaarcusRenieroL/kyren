@@ -7,6 +7,16 @@ export async function seedTickets(ctx: SeedContext) {
   const { orgId, members } = ctx;
   const { priya, daniel, meilin, tomas, sofia, jamal, ravi, hannah } = members;
 
+  await db
+    .delete(schema.ticketInbound)
+    .where(eq(schema.ticketInbound.organizationId, orgId));
+  await db
+    .delete(schema.ticketMessages)
+    .where(eq(schema.ticketMessages.organizationId, orgId));
+  await db
+    .delete(schema.tickets)
+    .where(eq(schema.tickets.organizationId, orgId));
+
   // Support Tickets
   const ticketDefs = [
     {
@@ -200,6 +210,4 @@ export async function seedTickets(ctx: SeedContext) {
   console.log(
     "✅ Seeded Support inboxes, SLAs, KB articles, and 6 full support tickets with message histories",
   );
-
-
 }

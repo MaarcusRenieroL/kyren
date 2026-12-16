@@ -30,7 +30,10 @@ export const objectives = pgTable(
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },
-  (table) => [index("objective_organization_idx").on(table.organizationId)],
+  (table) => [
+    index("objective_organization_idx").on(table.organizationId),
+    index("objective_owner_idx").on(table.ownerMemberId),
+  ],
 );
 
 /** How an objective is measured: a number moving to a target, or tasks done. */
@@ -57,7 +60,11 @@ export const keyResults = pgTable(
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },
-  (table) => [index("keyResult_objective_idx").on(table.objectiveId)],
+  (table) => [
+    index("keyResult_objective_idx").on(table.objectiveId),
+    index("keyResult_organization_idx").on(table.organizationId),
+    index("keyResult_owner_idx").on(table.ownerMemberId),
+  ],
 );
 
 export const keyResultTasks = pgTable(
@@ -70,7 +77,10 @@ export const keyResultTasks = pgTable(
       .notNull()
       .references(() => tasks.id, { onDelete: "cascade" }),
   },
-  (table) => [primaryKey({ columns: [table.keyResultId, table.taskId] })],
+  (table) => [
+    primaryKey({ columns: [table.keyResultId, table.taskId] }),
+    index("keyResultTask_task_idx").on(table.taskId),
+  ],
 );
 
 /**

@@ -10,6 +10,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { members, organizations } from "../auth";
+import { files } from "../file";
 import { chatChannels, chatMessages } from "./core";
 
 /** A message saved for later, optionally with a reminder. */
@@ -75,7 +76,12 @@ export const chatScheduled = pgTable(
     canceledAt: timestamp("canceledAt"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
   },
-  (table) => [index("chat_scheduled_due_idx").on(table.sendAt)],
+  (table) => [
+    index("chat_scheduled_due_idx").on(table.sendAt),
+    index("chat_scheduled_org_idx").on(table.organizationId),
+    index("chat_scheduled_member_idx").on(table.memberId),
+    index("chat_scheduled_channel_idx").on(table.channelId),
+  ],
 );
 
 /** Whether someone follows a thread, and how far they have read it. */
@@ -205,7 +211,9 @@ export const chatEmojis = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    fileId: uuid("fileId").notNull(),
+    fileId: uuid("fileId")
+      .notNull()
+      .references(() => files.id, { onDelete: "cascade" }),
     createdByMemberId: uuid("createdByMemberId").references(() => members.id, {
       onDelete: "set null",
     }),
@@ -213,6 +221,7 @@ export const chatEmojis = pgTable(
   },
   (table) => [
     uniqueIndex("chat_emoji_unique_idx").on(table.organizationId, table.name),
+    index("chat_emoji_file_idx").on(table.fileId),
   ],
 );
 

@@ -8,6 +8,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 import { members, organizations } from "../auth";
@@ -113,14 +114,19 @@ export const chatMessages = pgTable(
     authorMemberId: uuid("authorMemberId").references(() => members.id, {
       onDelete: "set null",
     }),
-    parentId: uuid("parentId"),
+    parentId: uuid("parentId").references((): AnyPgColumn => chatMessages.id, {
+      onDelete: "cascade",
+    }),
     clientId: text("clientId"),
 
     body: text("body").notNull(),
     /** "message", "poll", "event" (an activity feed post) or "huddle". */
     kind: text("kind").notNull().default("message"),
     /** The message this one was forwarded from. */
-    forwardedFromId: uuid("forwardedFromId"),
+    forwardedFromId: uuid("forwardedFromId").references(
+      (): AnyPgColumn => chatMessages.id,
+      { onDelete: "set null" },
+    ),
     /** Structured data for non-text kinds, e.g. the task behind an event. */
     meta: jsonb("meta").$type<Record<string, unknown>>(),
 
@@ -133,11 +139,14 @@ export const chatMessages = pgTable(
     createdAt: timestamp("createdAt").notNull().defaultNow(),
   },
   (table) => [
+    index("chat_message_org_idx").on(table.organizationId),
+    index("chat_message_author_idx").on(table.authorMemberId),
     index("chat_message_channel_created_idx").on(
       table.channelId,
       table.createdAt,
     ),
     index("chat_message_parent_idx").on(table.parentId),
+    index("chat_message_forwarded_idx").on(table.forwardedFromId),
     uniqueIndex("chat_message_client_idx").on(
       table.authorMemberId,
       table.clientId,

@@ -66,6 +66,8 @@ export const tickets = pgTable(
     ),
     index("ticket_queue_idx").on(table.organizationId, table.status),
     index("ticket_assignee_idx").on(table.assigneeMemberId),
+    index("ticket_creator_idx").on(table.createdByMemberId),
+    index("ticket_linked_task_idx").on(table.linkedTaskId),
   ],
 );
 
@@ -91,7 +93,11 @@ export const ticketMessages = pgTable(
 
     createdAt: timestamp("createdAt").notNull().defaultNow(),
   },
-  (table) => [index("ticket_message_ticket_idx").on(table.ticketId)],
+  (table) => [
+    index("ticket_message_ticket_idx").on(table.ticketId),
+    index("ticket_message_org_idx").on(table.organizationId),
+    index("ticket_message_author_idx").on(table.authorMemberId),
+  ],
 );
 
 export type Ticket = typeof tickets.$inferSelect;
@@ -155,6 +161,7 @@ export const ticketInbound = pgTable(
       table.organizationId,
       table.messageId,
     ),
+    index("ticket_inbound_ticket_idx").on(table.ticketId),
   ],
 );
 

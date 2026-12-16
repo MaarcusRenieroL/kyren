@@ -12,6 +12,7 @@ import {
 import { sql } from "drizzle-orm";
 
 import { members, organizations } from "./auth";
+import { chatMessages } from "./chat/core";
 
 /** A folder in the Files library; one level deep, names unique per organization. */
 export const fileFolders = pgTable(
@@ -21,6 +22,7 @@ export const fileFolders = pgTable(
     organizationId: uuid("organizationId")
       .notNull()
       .references(() => organizations.id, { onDelete: "cascade" }),
+    parentFolderId: uuid("parentFolderId"),
     name: text("name").notNull(),
     createdByMemberId: uuid("createdByMemberId").references(() => members.id, {
       onDelete: "set null",
@@ -87,7 +89,9 @@ export const chatAttachments = pgTable(
   "chatAttachment",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    messageId: uuid("messageId").notNull(),
+    messageId: uuid("messageId")
+      .notNull()
+      .references(() => chatMessages.id, { onDelete: "cascade" }),
     fileId: uuid("fileId")
       .notNull()
       .references(() => files.id, { onDelete: "cascade" }),

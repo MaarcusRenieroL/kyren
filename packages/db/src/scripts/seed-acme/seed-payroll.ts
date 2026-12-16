@@ -3,7 +3,10 @@ import { db } from "../../client/index";
 import * as schema from "../../schema";
 import { dateStr, encryptField, when, type SeedContext } from "./context";
 
-export async function seedPayroll(ctx: SeedContext, empIdMap: Map<string, string>) {
+export async function seedPayroll(
+  ctx: SeedContext,
+  empIdMap: Map<string, string>,
+) {
   const { orgId, members, memberMap } = ctx;
   const { priya, daniel, meilin, tomas, sofia, jamal, ravi, hannah } = members;
 
@@ -94,7 +97,7 @@ export async function seedPayroll(ctx: SeedContext, empIdMap: Map<string, string
       const m = memberMap.get(key)!;
       const baseMonthly = Math.round(annualSalary / 12);
       const bonus =
-        runDef.label.includes("October") && key === "daniel" ? 50_000_00 : 0; // $500 bonus in Oct
+        runDef.label.includes("October") && key === "daniel" ? 500_00 : 0; // $500 bonus in Oct
       const gross = baseMonthly + bonus;
       const deductions = Math.round((gross * 2000) / 10000);
       const net = gross - deductions;
@@ -113,6 +116,4 @@ export async function seedPayroll(ctx: SeedContext, empIdMap: Map<string, string
     }
   }
   console.log("✅ Seeded Payroll compensations, 3 pay runs, and 24 payslips");
-
-
 }

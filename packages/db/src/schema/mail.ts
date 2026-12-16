@@ -5,6 +5,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -69,6 +70,11 @@ export const mailRecipients = pgTable(
   (table) => [
     index("mail_recipient_member_idx").on(table.memberId),
     index("mail_recipient_message_idx").on(table.messageId),
+    uniqueIndex("mail_recipient_unique_idx").on(
+      table.messageId,
+      table.memberId,
+      table.kind,
+    ),
   ],
 );
 

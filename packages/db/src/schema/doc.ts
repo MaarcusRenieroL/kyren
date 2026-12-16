@@ -1,5 +1,6 @@
 import {
   index,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -24,12 +25,15 @@ export const docs = pgTable(
       onDelete: "set null",
     }),
 
+    parentDocId: uuid("parentDocId"),
+
     teamId: uuid("teamId").references(() => teams.id, {
       onDelete: "set null",
     }),
 
     title: text("title").notNull().default("Untitled"),
     content: text("content").notNull().default(""),
+    contentJson: jsonb("contentJson").$type<Record<string, unknown> | null>(),
 
     slug: text("slug").notNull(),
 
@@ -40,6 +44,7 @@ export const docs = pgTable(
     /** A secret for the read-only public link; null when not shared. */
     shareToken: text("shareToken"),
     sharedAt: timestamp("sharedAt"),
+    shareExpiresAt: timestamp("shareExpiresAt"),
     sharedByMemberId: uuid("sharedByMemberId").references(() => members.id, {
       onDelete: "set null",
     }),

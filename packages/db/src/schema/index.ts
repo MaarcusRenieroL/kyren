@@ -40,3 +40,4 @@ export * from "./running-timer";
 export * from "./goal";
 export * from "./ticket-reply";
 export * from "./email-suppression";
+export * from "./v2-foundations";

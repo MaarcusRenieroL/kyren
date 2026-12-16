@@ -66,7 +66,7 @@ export const roleAssignments = pgTable(
 
     roleId: uuid("roleId")
       .notNull()
-      .references(() => roles.id),
+      .references(() => roles.id, { onDelete: "cascade" }),
 
     principalType: text("principalType").$type<"user" | "team">().notNull(),
     principalId: uuid("principalId").notNull(),

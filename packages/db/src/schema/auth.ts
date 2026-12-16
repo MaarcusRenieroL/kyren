@@ -19,7 +19,7 @@ export const users = pgTable("user", {
   emailVerified: boolean("emailVerified").notNull().default(false),
   image: text("image"),
   role: text("role").notNull().default("member"),
-  twoFactorEnabled: boolean("twoFactorEnabled").default(false),
+  twoFactorEnabled: boolean("twoFactorEnabled").notNull().default(false),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
   updatedAt: timestamp("updatedAt").notNull().defaultNow(),
 });
@@ -147,28 +147,39 @@ export const accounts = pgTable(
 );
 
 // Verification table for Better Auth
-export const verifications = pgTable("verification", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  identifier: text("identifier").notNull(),
-  value: text("value").notNull(),
-  expiresAt: timestamp("expiresAt").notNull(),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
-});
+export const verifications = pgTable(
+  "verification",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (table) => [
+    index("verification_identifier_idx").on(table.identifier),
+    index("verification_expires_idx").on(table.expiresAt),
+  ],
+);
 
 // Request counters for Better Auth's rate limiter, shared by every instance
 /** Authenticator-app secrets and backup codes (encrypted by Better Auth). */
-export const twoFactors = pgTable("twoFactor", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  secret: text("secret").notNull(),
-  backupCodes: text("backupCodes").notNull(),
-  userId: uuid("userId")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  verified: boolean("verified").default(true),
-  failedVerificationCount: integer("failedVerificationCount").default(0),
-  lockedUntil: timestamp("lockedUntil"),
-});
+export const twoFactors = pgTable(
+  "twoFactor",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backupCodes").notNull(),
+    userId: uuid("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failedVerificationCount").default(0),
+    lockedUntil: timestamp("lockedUntil"),
+  },
+  (table) => [index("two_factor_user_idx").on(table.userId)],
+);
 
 export const rateLimits = pgTable("rateLimit", {
   id: uuid("id").defaultRandom().primaryKey(),
