@@ -50,10 +50,18 @@ export function FilePreviewDialog({
   const [info, setInfo] = useState<Info | null>(null);
 
   useEffect(() => {
+    let live = true;
     setInfo(null);
     void trpc.files.get
       .query({ id: current.id })
-      .then((data) => setInfo(data as Info));
+      .then((data) => {
+        if (live) setInfo(data as Info);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      live = false;
+    };
   }, [current.id, trpc]);
 
   const go = (step: number) =>
@@ -106,12 +114,24 @@ export function FilePreviewDialog({
                 className="max-h-full max-w-full rounded-md object-contain"
               />
             ) : current.mimeType === "application/pdf" ? (
-              <iframe
-                src={current.url}
-                title={current.name}
-                sandbox=""
+              <object
+                data={current.url}
+                type="application/pdf"
+                aria-label={current.name}
                 className="size-full rounded-md border border-hairline bg-surface"
-              />
+              >
+                <div className="flex size-full flex-col items-center justify-center gap-3 p-4 text-center">
+                  <FileIcon className="size-12 text-ink-3" aria-hidden="true" />
+                  <p className="text-sm text-ink-2">
+                    PDF preview isn’t available here.
+                  </p>
+                  <Button asChild variant="outline" size="sm">
+                    <a href={current.url} download={current.name}>
+                      Download {current.name}
+                    </a>
+                  </Button>
+                </div>
+              </object>
             ) : (
               <div className="flex flex-col items-center gap-3 text-center">
                 <FileIcon className="size-12 text-ink-3" aria-hidden="true" />

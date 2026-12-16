@@ -4,7 +4,7 @@ export type DocsListItem = {
   slug: string;
   projectId: string | null;
   projectName: string | null;
-  /** The project's task key prefix, such as ZEN. */
+  /** The project's task key prefix, such as KYR. */
   projectKey?: string | null;
   teamId: string | null;
   teamName: string | null;

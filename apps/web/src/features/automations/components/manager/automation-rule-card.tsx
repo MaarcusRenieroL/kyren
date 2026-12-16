@@ -35,7 +35,7 @@ export const AutomationRuleCard: FC<AutomationRuleCardProps> = ({
             "flex size-9 shrink-0 items-center justify-center rounded-xl border",
             rule.enabled
               ? "bg-signal/10 border-signal/20 text-signal"
-              : "bg-surface-subtle border-hairline text-ink-3",
+              : "bg-sunken border-hairline text-ink-3",
           )}
         >
           <WorkflowIcon className="size-4" />
@@ -63,11 +63,11 @@ export const AutomationRuleCard: FC<AutomationRuleCardProps> = ({
 
           {/* Trigger -> Action logic badge */}
           <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] font-mono text-ink-2">
-            <span className="rounded bg-surface-subtle border border-hairline px-1.5 py-0.5">
+            <span className="rounded bg-sunken border border-hairline px-1.5 py-0.5">
               WHEN: {TRIGGER_LABELS[rule.triggerEvent] ?? rule.triggerEvent}
             </span>
             <span className="text-ink-3">→</span>
-            <span className="rounded bg-surface-subtle border border-hairline px-1.5 py-0.5">
+            <span className="rounded bg-sunken border border-hairline px-1.5 py-0.5">
               THEN: {ACTION_LABELS[rule.actionType] ?? rule.actionType}
             </span>
           </div>

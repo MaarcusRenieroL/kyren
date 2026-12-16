@@ -26,9 +26,11 @@ export function ApiKeys() {
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actingId, setActingId] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       setKeys(await trpc.apiKey.list.query());
     } catch {
@@ -67,12 +69,15 @@ export function ApiKeys() {
       return;
     }
 
+    setActingId(key.id);
     try {
       await trpc.apiKey.revoke.mutate({ id: key.id });
       toastSuccess("Key revoked");
       await load();
     } catch (error) {
       toastError(error, "Could not revoke the key.");
+    } finally {
+      setActingId(null);
     }
   }
 
@@ -109,7 +114,7 @@ export function ApiKeys() {
         {fresh ? (
           <div
             role="status"
-            className="rounded-xl border border-line p-4 text-sm"
+            className="rounded-xl border border-hairline p-4 text-sm"
           >
             <p className="font-medium text-ink">Copy your key now.</p>
             <p className="text-ink-3">It won’t be shown again.</p>
@@ -126,10 +131,14 @@ export function ApiKeys() {
           <p role="alert" className="text-sm text-danger-text">
             Could not load keys.
           </p>
-        ) : keys === null ? null : keys.length === 0 ? (
+        ) : keys === null ? (
+          <p role="status" className="text-sm text-ink-2">
+            Loading…
+          </p>
+        ) : keys.length === 0 ? (
           <p className="text-sm text-ink-3">No keys yet.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-xl border border-line">
+          <ul className="divide-y divide-hairline rounded-xl border border-hairline">
             {keys.map((key) => (
               <li
                 key={key.id}
@@ -147,6 +156,7 @@ export function ApiKeys() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={actingId === key.id}
                   aria-label={`Revoke ${key.name}`}
                   onClick={() => void revoke(key)}
                 >

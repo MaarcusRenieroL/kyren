@@ -57,7 +57,8 @@ export function CommandPalette({
 
   const go = (href: string) => done(() => router.push(href));
   const searching = trimmed.length > 0;
-  const resultCount = taskHits.length + docs.length;
+  const resultCount =
+    taskHits.length + docs.length + (searchResults?.length ?? 0);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

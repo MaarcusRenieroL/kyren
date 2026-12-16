@@ -24,6 +24,8 @@ export function TrashRestorePage() {
   const trpc = useTrpcClient();
   const [docs, setDocs] = useState<DocsListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [restoringId, setRestoringId] = useState<string | null>(null);
 
   async function fetchDeletedDocs() {
@@ -36,10 +38,20 @@ export function TrashRestorePage() {
 
     async function loadDeletedDocs() {
       try {
+        setIsLoading(true);
+        setLoadError(null);
         const docsList = await trpc.docs.getAll.query({ includeDeleted: true });
 
         if (isMounted) {
           setDocs(docsList.filter((doc) => doc.deletedAt));
+        }
+      } catch (error) {
+        if (isMounted) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load trashed docs",
+          );
         }
       } finally {
         if (isMounted) {
@@ -53,7 +65,7 @@ export function TrashRestorePage() {
     return () => {
       isMounted = false;
     };
-  }, [trpc]);
+  }, [trpc, reloadTick]);
 
   async function restoreDoc(id: string) {
     try {
@@ -112,8 +124,24 @@ export function TrashRestorePage() {
             ))
           : null}
 
-        {!isLoading && !docs.length ? (
-          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+        {!isLoading && loadError ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-3 rounded-xl border border-danger/30 bg-danger/5 px-6 py-10 text-center"
+          >
+            <p className="text-sm text-danger-text">{loadError}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setReloadTick((tick) => tick + 1)}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : null}
+
+        {!isLoading && !loadError && !docs.length ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
             <p className="font-display font-semibold text-xl tracking-tight text-ink">
               Trash is empty.
             </p>

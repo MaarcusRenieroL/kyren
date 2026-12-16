@@ -88,7 +88,22 @@ export function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
   const [joining, setJoining] = useState<string | null>(null);
 
   useEffect(() => {
-    void trpc.chat.browse.query().then(setRows);
+    let live = true;
+    void trpc.chat.browse
+      .query()
+      .then((data) => {
+        if (live) setRows(data);
+      })
+      .catch((error) => {
+        if (live) {
+          setRows([]);
+          toastError(error, "Could not load channels");
+        }
+      });
+
+    return () => {
+      live = false;
+    };
   }, [trpc]);
 
   const join = async (id: string, name: string) => {

@@ -55,7 +55,7 @@ export function LinkedGroups({
                       type="button"
                       aria-label={`Remove link to ${item.key ?? item.title}`}
                       onClick={() => void onRemove(item)}
-                      className="relative z-[1] rounded-xs p-0.5 text-ink-3 opacity-0 outline-none group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+                      className="relative z-[1] rounded-xs p-0.5 text-ink-3 opacity-100 outline-none hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                     >
                       <XIcon className="size-3.5" />
                     </Button>

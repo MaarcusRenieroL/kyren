@@ -45,6 +45,12 @@ export function OffCycleForm({
 
     if (!payDate) return setError("Pick the pay date.");
 
+    const parsedRate = rate.trim() === "" ? NaN : Number(rate.trim());
+
+    if (!Number.isFinite(parsedRate) || parsedRate < 0 || parsedRate > 100) {
+      return setError("Enter a tax rate between 0 and 100.");
+    }
+
     setBusy(true);
     setError(null);
     try {
@@ -52,7 +58,7 @@ export function OffCycleForm({
         label,
         payDate,
         currency,
-        deductionRateBps: Math.round(Number(rate) * 100),
+        deductionRateBps: Math.round(parsedRate * 100),
         employeeIds: chosen,
       });
       onCreated(id);
@@ -121,7 +127,7 @@ export function OffCycleForm({
       </div>
       <div className="flex flex-col gap-1.5">
         <Label>Who is paid?</Label>
-        <div className="max-h-48 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+        <div className="max-h-48 divide-y divide-hairline overflow-y-auto rounded-lg border border-hairline">
           {people.length === 0 ? (
             <p className="p-3 text-sm text-ink-2">No people found.</p>
           ) : (
@@ -133,7 +139,7 @@ export function OffCycleForm({
                 <Checkbox
                   checked={chosen.includes(person.id)}
                   onCheckedChange={() => toggle(person.id)}
-                  className="rounded border-line"
+                  className="rounded border-hairline"
                 />
                 <span>{person.name}</span>
               </Label>

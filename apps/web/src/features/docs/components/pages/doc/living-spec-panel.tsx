@@ -41,6 +41,7 @@ export function LivingSpecPanel({
 }: LivingSpecPanelProps) {
   const {
     isLoading,
+    loadError,
     filter,
     setFilter,
     quickTitle,
@@ -193,7 +194,21 @@ export function LivingSpecPanel({
 
       {/* Tasks List */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
-        {filteredTasks.length === 0 ? (
+        {loadError ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-danger/30 bg-danger/5 p-3 text-center text-xs space-y-2"
+          >
+            <p className="text-danger-text">{loadError}</p>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => void loadLinkedTasks()}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : filteredTasks.length === 0 ? (
           <div className="py-12 text-center text-ink-3 space-y-2">
             <ListTodoIcon className="size-8 mx-auto stroke-1 text-ink-3" />
             <p className="text-xs">
@@ -235,6 +250,7 @@ export function LivingSpecPanel({
           <Input
             value={quickTitle}
             onChange={(e) => setQuickTitle(e.target.value)}
+            aria-label="Quick add task to spec"
             placeholder="Quick add task to spec..."
             className="h-8 text-xs bg-background"
             disabled={isCreatingQuick}
@@ -242,6 +258,8 @@ export function LivingSpecPanel({
           <Button
             type="submit"
             size="xs"
+            variant="outline"
+            aria-label="Add task to spec"
             disabled={!quickTitle.trim() || isCreatingQuick}
             loading={isCreatingQuick}
             className="h-8 px-2.5"

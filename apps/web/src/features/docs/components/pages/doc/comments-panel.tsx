@@ -3,6 +3,14 @@
 import { useEffect, useState } from "react";
 import { SendIcon, XIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@kyren/ui/shadcn/dialog";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import { useTrpcClient } from "@kyren/api/react";
@@ -47,6 +55,18 @@ export function CommentsPanel({
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(
     null,
   );
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !pendingDeleteId) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose, pendingDeleteId]);
 
   async function fetchComments() {
     setComments(openOnly(await trpc.docs.getComments.query({ docId })));
@@ -142,8 +162,10 @@ export function CommentsPanel({
     }
   }
 
-  async function deleteComment(id: string) {
-    if (!window.confirm("Delete this comment? This cannot be undone.")) return;
+  async function confirmDeleteComment() {
+    if (!pendingDeleteId) return;
+    const id = pendingDeleteId;
+    setPendingDeleteId(null);
 
     try {
       setSavingId(id);
@@ -160,108 +182,149 @@ export function CommentsPanel({
   if (!isOpen) return null;
 
   return (
-    <aside
-      aria-label="Comments"
-      className="fixed inset-y-0 right-0 z-40 w-full max-w-sm overflow-y-auto bg-surface shadow-xl xl:static xl:z-auto xl:max-w-none xl:overflow-visible xl:rounded-[20px] xl:border xl:border-hairline xl:shadow-none"
-    >
-      <div className="flex flex-col">
-        <div className="flex items-center gap-2 px-[18px] pt-4 pb-3">
-          <h2 className="text-[15px] font-semibold">Comments</h2>
-          <span className="rounded-full border border-hairline px-2 py-px font-mono text-xs text-ink-2">
-            {threads.length} open
-          </span>
-          <span className="flex-1" />
-          <Button variant="ghost" size="icon-sm" onClick={onClose}>
-            <XIcon className="size-4" />
-            <span className="sr-only">Hide comments</span>
-          </Button>
-        </div>
-
-        <div className="flex flex-col px-2 pb-2">
-          {isLoading ? (
-            <div className="flex flex-col gap-2 p-2">
-              {Array.from({ length: 2 }).map((_, index) => (
-                <Skeleton key={index} className="h-20" />
-              ))}
-            </div>
-          ) : null}
-
-          {!isLoading && !comments.length ? (
-            <p className="px-3 py-6 text-center text-sm text-ink-2">
-              No open comments. Leave a note when something needs review.
-            </p>
-          ) : null}
-
-          {threads.map((thread) => (
-            <div
-              key={thread.id}
-              className="flex flex-col border-t border-hairline/60 first:border-t-0"
-            >
-              <CommentItem
-                comment={thread}
-                isReply={false}
-                canComment={canComment}
-                savingId={savingId}
-                editing={editing}
-                setEditing={setEditing}
-                onSaveEdit={saveEdit}
-                onStartReply={(id) => setReplying({ id, body: "" })}
-                onResolve={resolveComment}
-                onDelete={deleteComment}
-              />
-              {repliesOf(thread.id).map((reply) => (
-                <div key={reply.id} className="ml-8">
-                  <CommentItem
-                    comment={reply}
-                    isReply={true}
-                    canComment={canComment}
-                    savingId={savingId}
-                    editing={editing}
-                    setEditing={setEditing}
-                    onSaveEdit={saveEdit}
-                    onStartReply={(id) => setReplying({ id, body: "" })}
-                    onResolve={resolveComment}
-                    onDelete={deleteComment}
-                  />
-                </div>
-              ))}
-              {replying?.id === thread.id ? (
-                <ThreadReplyForm
-                  threadId={thread.id}
-                  replyingBody={replying.body}
-                  isSaving={savingId === `reply:${thread.id}`}
-                  onChange={(val) =>
-                    setReplying({ id: thread.id, body: val })
-                  }
-                  onCancel={() => setReplying(null)}
-                  onSubmit={sendReply}
-                />
-              ) : null}
-            </div>
-          ))}
-        </div>
-
-        {canComment ? (
-          <div className="flex flex-col gap-2 border-t border-hairline p-3">
-            <Textarea
-              className="min-h-20 resize-none"
-              placeholder="Add a comment..."
-              aria-label="Add a comment"
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-            />
-            <Button
-              size="sm"
-              className="self-end"
-              disabled={!body.trim() || savingId === "new"}
-              onClick={createComment}
-            >
-              <SendIcon />
-              {savingId === "new" ? "Posting..." : "Comment"}
+    <>
+      <div
+        className="fixed inset-0 z-30 bg-ink/40 xl:hidden"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Comments"
+        className="fixed inset-y-0 right-0 z-40 w-full max-w-sm overflow-y-auto bg-surface shadow-xl xl:static xl:z-auto xl:max-w-none xl:overflow-visible xl:rounded-[20px] xl:border xl:border-hairline xl:shadow-none"
+      >
+        <div className="flex flex-col">
+          <div className="flex items-center gap-2 px-[18px] pt-4 pb-3">
+            <h2 className="text-[15px] font-semibold">Comments</h2>
+            <span className="rounded-full border border-hairline px-2 py-px font-mono text-xs text-ink-2">
+              {threads.length} open
+            </span>
+            <span className="flex-1" />
+            <Button variant="ghost" size="icon-sm" onClick={onClose}>
+              <XIcon className="size-4" />
+              <span className="sr-only">Hide comments</span>
             </Button>
           </div>
-        ) : null}
-      </div>
-    </aside>
+
+          <div className="flex flex-col px-2 pb-2">
+            {isLoading ? (
+              <div className="flex flex-col gap-2 p-2">
+                {Array.from({ length: 2 }).map((_, index) => (
+                  <Skeleton key={index} className="h-20" />
+                ))}
+              </div>
+            ) : null}
+
+            {!isLoading && !comments.length ? (
+              <p className="px-3 py-6 text-center text-sm text-ink-2">
+                No open comments. Leave a note when something needs review.
+              </p>
+            ) : null}
+
+            {threads.map((thread) => (
+              <div
+                key={thread.id}
+                className="flex flex-col border-t border-hairline/60 first:border-t-0"
+              >
+                <CommentItem
+                  comment={thread}
+                  isReply={false}
+                  canComment={canComment}
+                  savingId={savingId}
+                  editing={editing}
+                  setEditing={setEditing}
+                  onSaveEdit={saveEdit}
+                  onStartReply={(id) => setReplying({ id, body: "" })}
+                  onResolve={resolveComment}
+                  onDelete={(id) => setPendingDeleteId(id)}
+                />
+                {repliesOf(thread.id).map((reply) => (
+                  <div key={reply.id} className="ml-8">
+                    <CommentItem
+                      comment={reply}
+                      isReply={true}
+                      canComment={canComment}
+                      savingId={savingId}
+                      editing={editing}
+                      setEditing={setEditing}
+                      onSaveEdit={saveEdit}
+                      onStartReply={(id) => setReplying({ id, body: "" })}
+                      onResolve={resolveComment}
+                      onDelete={(id) => setPendingDeleteId(id)}
+                    />
+                  </div>
+                ))}
+                {replying?.id === thread.id ? (
+                  <ThreadReplyForm
+                    threadId={thread.id}
+                    replyingBody={replying.body}
+                    isSaving={savingId === `reply:${thread.id}`}
+                    onChange={(val) =>
+                      setReplying({ id: thread.id, body: val })
+                    }
+                    onCancel={() => setReplying(null)}
+                    onSubmit={sendReply}
+                  />
+                ) : null}
+              </div>
+            ))}
+          </div>
+
+          {canComment ? (
+            <div className="flex flex-col gap-2 border-t border-hairline p-3">
+              <Textarea
+                className="min-h-20 resize-none"
+                placeholder="Add a comment..."
+                aria-label="Add a comment"
+                value={body}
+                onChange={(event) => setBody(event.target.value)}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                className="self-end"
+                disabled={!body.trim() || savingId === "new"}
+                onClick={createComment}
+              >
+                <SendIcon />
+                {savingId === "new" ? "Posting..." : "Comment"}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </aside>
+      <Dialog
+        open={Boolean(pendingDeleteId)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDeleteId(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete comment</DialogTitle>
+            <DialogDescription>
+              Delete this comment? This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPendingDeleteId(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void confirmDeleteComment()}
+            >
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

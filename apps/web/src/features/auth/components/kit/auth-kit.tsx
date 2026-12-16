@@ -228,12 +228,16 @@ export function ConsentCheckbox({
   checked,
   onChange,
   invalid,
+  ariaDescribedBy,
+  ariaErrorMessage,
   children,
 }: {
   id: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   invalid?: boolean;
+  ariaDescribedBy?: string;
+  ariaErrorMessage?: string;
   children: ReactNode;
 }) {
   return (
@@ -245,6 +249,8 @@ export function ConsentCheckbox({
         id={id}
         checked={checked}
         aria-invalid={invalid || undefined}
+        aria-describedby={ariaDescribedBy}
+        aria-errormessage={ariaErrorMessage}
         onCheckedChange={(checked) => onChange(checked === true)}
         className="cursor-pointer"
       />

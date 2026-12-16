@@ -53,7 +53,12 @@ export function GoalHeader({
           onChange={(event) => setDraft(event.target.value)}
           autoFocus
         />
-        <Button type="submit" size="sm" disabled={busy || !draft.trim()}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={busy || !draft.trim()}
+        >
           Save
         </Button>
         <Button

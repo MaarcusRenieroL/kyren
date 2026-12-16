@@ -70,24 +70,35 @@ export function DocToolbar({
   };
   const [url, setUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
 
   if (!canEdit || !editor) return null;
 
   const apply = () => {
-    const href = /^https?:\/\//.test(url.trim())
-      ? url.trim()
-      : `https://${url.trim()}`;
-
-    try {
-      new URL(href);
-    } catch {
+    const raw = url.trim();
+    if (!raw) {
       setUrlError("Enter a web address like https://example.com");
       return;
+    }
+
+    const href =
+      raw.startsWith("/") || /^(https?:\/\/|mailto:)/i.test(raw)
+        ? raw
+        : `https://${raw}`;
+
+    if (!href.startsWith("/")) {
+      try {
+        new URL(href);
+      } catch {
+        setUrlError("Enter a web address like https://example.com");
+        return;
+      }
     }
 
     setUrlError(null);
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
     setUrl("");
+    setLinkOpen(false);
   };
 
   const button = (
@@ -132,7 +143,13 @@ export function DocToolbar({
         onAction("task-list"),
       )}
       {button("Code", Code2Icon, active.code, () => onAction("inline-code"))}
-      <Popover>
+      <Popover
+        open={linkOpen}
+        onOpenChange={(open) => {
+          setLinkOpen(open);
+          if (!open) setUrlError(null);
+        }}
+      >
         <PopoverTrigger asChild>
           <Button
             type="button"
@@ -154,7 +171,10 @@ export function DocToolbar({
             placeholder="https://example.com"
             value={url}
             aria-invalid={Boolean(urlError)}
-            onChange={(event) => setUrl(event.target.value)}
+            onChange={(event) => {
+              setUrl(event.target.value);
+              if (urlError) setUrlError(null);
+            }}
             onKeyDown={(event) => event.key === "Enter" && apply()}
           />
           {urlError ? (
@@ -170,7 +190,12 @@ export function DocToolbar({
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => editor.chain().focus().unsetLink().run()}
+                onClick={() => {
+                  editor.chain().focus().unsetLink().run();
+                  setUrlError(null);
+                  setUrl("");
+                  setLinkOpen(false);
+                }}
               >
                 Remove
               </Button>
@@ -216,7 +241,7 @@ export function DocToolbar({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuLabel>Headings</DropdownMenuLabel>
-          {headingOptions.slice(0, 3).map((option) => (
+          {headingOptions.map((option) => (
             <DropdownMenuItem
               key={option.label}
               className="gap-2"

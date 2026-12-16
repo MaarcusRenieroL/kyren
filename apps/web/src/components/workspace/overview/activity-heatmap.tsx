@@ -68,17 +68,26 @@ export function DoneHeatmap({ data }: { data: OverviewData }) {
                 >
                   {row.name}
                 </TableHead>
-                {row.counts.map((count, index) => (
-                  <TableCell
-                    key={data.days[index]!.key}
-                    className={cn(
-                      "px-0 py-0 h-8 rounded-sm text-center font-mono text-xs",
-                      heatClass(count, max),
-                    )}
-                  >
-                    {count || ""}
-                  </TableCell>
-                ))}
+                {row.counts.map((count, index) => {
+                  const day = data.days[index]!;
+                  return (
+                    <TableCell
+                      key={day.key}
+                      className={cn(
+                        "px-0 py-0 h-8 rounded-sm text-center font-mono text-xs",
+                        heatClass(count, max),
+                      )}
+                    >
+                      {count > 0 ? (
+                        count
+                      ) : (
+                        <span className="sr-only">
+                          {`0 tasks done on ${day.key}`}
+                        </span>
+                      )}
+                    </TableCell>
+                  );
+                })}
                 <TableCell className="px-0 text-right font-mono text-sm">
                   {row.total}
                 </TableCell>

@@ -18,6 +18,8 @@ export type FrameAction = {
   onClick: () => void;
   /** "outline" with a download icon for secondary actions like exports. */
   kind?: "create" | "export";
+  loading?: boolean;
+  disabled?: boolean;
 } | null;
 
 export const FrameActionContext = createContext<(action: FrameAction) => void>(
@@ -33,10 +35,13 @@ export function useFrameAction(
   label: string | null,
   onClick: () => void,
   kind: "create" | "export" = "create",
+  options?: { loading?: boolean; disabled?: boolean },
 ) {
   const framed = useFramed();
   const set = useContext(FrameActionContext);
   const latest = useRef(onClick);
+  const loading = options?.loading;
+  const disabled = options?.disabled;
 
   useEffect(() => {
     latest.current = onClick;
@@ -45,10 +50,10 @@ export function useFrameAction(
   useEffect(() => {
     if (!framed || !label) return;
 
-    set({ label, kind, onClick: () => latest.current() });
+    set({ label, kind, loading, disabled, onClick: () => latest.current() });
 
     return () => set(null);
-  }, [framed, label, kind, set]);
+  }, [framed, label, kind, loading, disabled, set]);
 
   return framed && Boolean(label);
 }
@@ -58,7 +63,12 @@ export function FrameActionButton({ action }: { action: FrameAction }) {
 
   if (action.kind === "export") {
     return (
-      <Button variant="outline" onClick={action.onClick}>
+      <Button
+        variant="outline"
+        loading={action.loading}
+        disabled={action.disabled}
+        onClick={action.onClick}
+      >
         <DownloadIcon />
         {action.label}
       </Button>
@@ -66,7 +76,12 @@ export function FrameActionButton({ action }: { action: FrameAction }) {
   }
 
   return (
-    <Button className="h-10 px-3.5 font-semibold" onClick={action.onClick}>
+    <Button
+      className="h-10 px-3.5 font-semibold"
+      loading={action.loading}
+      disabled={action.disabled}
+      onClick={action.onClick}
+    >
       <PlusIcon />
       {action.label}
     </Button>

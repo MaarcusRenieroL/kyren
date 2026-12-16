@@ -48,6 +48,7 @@ export const AuditFilterBar: FC<AuditFilterBarProps> = ({
           className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3"
         />
         <Input
+          appearance="native"
           id="audit-search"
           aria-label="Search"
           value={search}
@@ -101,6 +102,7 @@ export const AuditFilterBar: FC<AuditFilterBarProps> = ({
         <CalendarIcon className="size-3.5 text-ink-3" aria-hidden="true" />
         <span className="text-ink-3">From</span>
         <Input
+          appearance="native"
           id="audit-from"
           type="date"
           aria-label="From"
@@ -112,6 +114,7 @@ export const AuditFilterBar: FC<AuditFilterBarProps> = ({
       <Label className="flex h-8 items-center gap-1.5 rounded-xl border border-hairline px-2.5 text-[13px]">
         <span className="text-ink-3">To</span>
         <Input
+          appearance="native"
           id="audit-to"
           type="date"
           aria-label="To"

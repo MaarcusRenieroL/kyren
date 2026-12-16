@@ -54,7 +54,7 @@ export function PlatformSettings() {
         description="Put the whole platform into read-only mode, and choose which networks may open this console."
       />
 
-      <section className="flex max-w-xl flex-col gap-3 rounded-xl border border-line p-4">
+      <section className="flex max-w-xl flex-col gap-3 rounded-xl border border-hairline p-4">
         <h2 className="text-sm font-semibold">Maintenance mode</h2>
         {on ? (
           <InlineAlert tone="warning" title="Maintenance mode is on">
@@ -96,7 +96,7 @@ export function PlatformSettings() {
         </div>
       </section>
 
-      <section className="flex max-w-xl flex-col gap-3 rounded-xl border border-line p-4">
+      <section className="flex max-w-xl flex-col gap-3 rounded-xl border border-hairline p-4">
         <h2 className="text-sm font-semibold">Console network access</h2>
         <p className="text-sm text-ink-2">
           With no ranges, any network may reach this console (two-factor is

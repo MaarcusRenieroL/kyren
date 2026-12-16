@@ -35,6 +35,8 @@ export const AuditLog: FC = () => {
   const [debounced, setDebounced] = useState("");
   const [reload, setReload] = useState(0);
   const [selected, setSelected] = useState<Row | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(search), 250);
@@ -54,22 +56,27 @@ export const AuditLog: FC = () => {
 
   const load = useCallback(
     async (next?: string) => {
-      const { data, error } = await trpcResult(
-        trpc.audit.list.query({ ...filter(), cursor: next }),
-      );
+      if (next) setLoadingMore(true);
+      try {
+        const { data, error } = await trpcResult(
+          trpc.audit.list.query({ ...filter(), cursor: next }),
+        );
 
-      if (error) {
-        toastError(error.statusText, error.message);
-        setRows([]);
-        return;
+        if (error) {
+          toastError(error.statusText, error.message);
+          setRows([]);
+          return;
+        }
+
+        setRows((current) =>
+          next
+            ? [...(current ?? []), ...(data.items as Row[])]
+            : (data.items as Row[]),
+        );
+        setCursor(data.nextCursor);
+      } finally {
+        if (next) setLoadingMore(false);
       }
-
-      setRows((current) =>
-        next
-          ? [...(current ?? []), ...(data.items as Row[])]
-          : (data.items as Row[]),
-      );
-      setCursor(data.nextCursor);
     },
     [trpc, filter],
   );
@@ -90,23 +97,31 @@ export const AuditLog: FC = () => {
   }, [trpc]);
 
   async function exportCsv() {
-    const { data, error } = await trpcResult(
-      trpc.audit.export.mutate(filter()),
-    );
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { data, error } = await trpcResult(
+        trpc.audit.export.mutate(filter()),
+      );
 
-    if (error) {
-      toastError(error.statusText, error.message);
-      return;
+      if (error) {
+        toastError(error.statusText, error.message);
+        return;
+      }
+
+      const url = URL.createObjectURL(
+        new Blob([data.csv], { type: "text/csv" }),
+      );
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = data.filename;
+      link.click();
+      URL.revokeObjectURL(url);
+      setReload((count) => count + 1);
+    } finally {
+      setExporting(false);
     }
-
-    const url = URL.createObjectURL(new Blob([data.csv], { type: "text/csv" }));
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = data.filename;
-    link.click();
-    URL.revokeObjectURL(url);
-    setReload((count) => count + 1);
   }
 
   const groups = useMemo(() => {
@@ -127,6 +142,7 @@ export const AuditLog: FC = () => {
     canExport ? "Export CSV" : null,
     () => void exportCsv(),
     "export",
+    { loading: exporting, disabled: exporting },
   );
 
   const filtering =
@@ -139,7 +155,12 @@ export const AuditLog: FC = () => {
           <h2 className="text-[22px] leading-7 font-semibold">Audit log</h2>
           <span className="flex-1" />
           {canExport ? (
-            <Button variant="outline" onClick={exportCsv}>
+            <Button
+              variant="outline"
+              loading={exporting}
+              disabled={exporting}
+              onClick={exportCsv}
+            >
               <DownloadIcon />
               Export CSV
             </Button>
@@ -233,7 +254,9 @@ export const AuditLog: FC = () => {
         <Button
           variant="outline"
           className="self-start"
-          onClick={() => load(cursor)}
+          loading={loadingMore}
+          disabled={loadingMore}
+          onClick={() => void load(cursor)}
         >
           Load more
         </Button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useTrpcClient } from "@kyren/api/react";
 import type { DocHit, SearchHit, TaskHit } from "./types";
 import type { ShellModule } from "../app-sidebar";
@@ -16,99 +17,68 @@ export function useCommandPaletteSearch({
 }: UseCommandPaletteSearchParams) {
   const trpc = useTrpcClient();
   const [query, setQuery] = useState("");
-  const [tasks, setTasks] = useState<TaskHit[] | null>(null);
-  const [docs, setDocs] = useState<DocHit[]>([]);
-  const [searchResults, setSearchResults] = useState<SearchHit[] | null>(null);
+  const [debouncedQuery, setDebouncedQuery] = useState("");
 
   const has = (id: string) => modules.some((item) => item.id === id);
   const trimmed = query.trim();
 
-  // Tasks load once per opening; docs are searched as you type.
   useEffect(() => {
     if (!open) {
       setQuery("");
+      setDebouncedQuery("");
       return;
     }
 
-    if (!has("tasks") || tasks) return;
-
-    void trpc.task.getTasksByOrgId
-      .query({})
-      .then((rows) =>
-        setTasks(
-          rows.map((row) => ({
-            key: row.key,
-            name: row.name,
-            project: row.project,
-            status: row.status,
-            due: row.due ? new Date(row.due).toISOString() : null,
-          })),
-        ),
-      )
-      .catch(() => setTasks([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, trpc]);
-
-  useEffect(() => {
-    if (!open || !has("docs") || trimmed.length < 2) {
-      setDocs([]);
-      return;
-    }
-
-    let cancelled = false;
     const timer = setTimeout(() => {
-      void trpc.docs.search
-        .query({ query: trimmed })
-        .then((rows) => {
-          if (!cancelled) {
-            setDocs(
-              rows.slice(0, 5).map((row) => ({
-                slug: row.slug,
-                title: row.title,
-                project: row.projectName,
-              })),
-            );
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setDocs([]);
-        });
-    }, 200);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, trimmed, trpc]);
-
-  useEffect(() => {
-    if (!open || trimmed.length < 2) {
-      setSearchResults(null);
-      return;
-    }
-
-    let cancelled = false;
-    const timer = setTimeout(() => {
-      void trpc.search.query
-        .query({ query: trimmed })
-        .then((res) => {
-          if (!cancelled) {
-            setSearchResults(res);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setSearchResults(null);
-        });
+      setDebouncedQuery(trimmed);
     }, 150);
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [open, trimmed, trpc]);
+    return () => clearTimeout(timer);
+  }, [open, trimmed]);
+
+  const tasksQuery = useQuery({
+    queryKey: ["command-palette", "tasks"],
+    enabled: open && has("tasks"),
+    staleTime: 30_000,
+    queryFn: async (): Promise<TaskHit[]> => {
+      const rows = await trpc.task.getTasksByOrgId.query({});
+
+      return rows.map((row) => ({
+        key: row.key,
+        name: row.name,
+        project: row.project,
+        status: row.status,
+        due: row.due ? new Date(row.due).toISOString() : null,
+      }));
+    },
+  });
+
+  const docsQuery = useQuery({
+    queryKey: ["command-palette", "docs", debouncedQuery],
+    enabled: open && has("docs") && debouncedQuery.length >= 2,
+    staleTime: 15_000,
+    queryFn: async (): Promise<DocHit[]> => {
+      const rows = await trpc.docs.search.query({ query: debouncedQuery });
+
+      return rows.slice(0, 5).map((row) => ({
+        slug: row.slug,
+        title: row.title,
+        project: row.projectName,
+      }));
+    },
+  });
+
+  const searchQuery = useQuery({
+    queryKey: ["command-palette", "search", debouncedQuery],
+    enabled: open && debouncedQuery.length >= 2,
+    staleTime: 15_000,
+    queryFn: async (): Promise<SearchHit[]> =>
+      trpc.search.query.query({ query: debouncedQuery }),
+  });
 
   const taskHits = useMemo(() => {
+    const tasks = tasksQuery.data;
+
     if (!trimmed || !tasks) return [];
 
     const needle = trimmed.toLowerCase();
@@ -120,7 +90,7 @@ export function useCommandPaletteSearch({
           task.key.toLowerCase().includes(needle),
       )
       .slice(0, 5);
-  }, [tasks, trimmed]);
+  }, [tasksQuery.data, trimmed]);
 
   return {
     query,
@@ -128,7 +98,8 @@ export function useCommandPaletteSearch({
     trimmed,
     has,
     taskHits,
-    docs,
-    searchResults,
+    docs: debouncedQuery.length >= 2 ? (docsQuery.data ?? []) : [],
+    searchResults:
+      debouncedQuery.length >= 2 ? (searchQuery.data ?? null) : null,
   };
 }

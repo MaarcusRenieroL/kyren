@@ -52,8 +52,18 @@ function CreateDocModalInner({
   const trpc = useTrpcClient();
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
+  const resetForm = () => {
+    setProjectId("workspace");
+    setTeamId("workspace");
+    setTitle("");
+    setContent("");
+  };
+
   const setOpen = (value: boolean) => {
     setInternalOpen(value);
+    if (!value) {
+      resetForm();
+    }
     onOpenChange?.(value);
   };
   const [projects, setProjects] = useState<Array<{ id: string; name: string }>>(
@@ -165,7 +175,15 @@ function CreateDocModalInner({
               </Field>
               <Field>
                 <FieldLabel>Project</FieldLabel>
-                <Select value={projectId} onValueChange={setProjectId}>
+                <Select
+                  value={projectId}
+                  onValueChange={(value) => {
+                    setProjectId(value);
+                    if (value !== "workspace") {
+                      setTeamId("workspace");
+                    }
+                  }}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select project" />
                   </SelectTrigger>

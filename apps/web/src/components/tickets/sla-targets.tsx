@@ -22,10 +22,29 @@ type Row = { response: string; resolution: string };
 const toHours = (minutes: number | null) =>
   minutes === null ? "" : String(Math.round((minutes / 60) * 100) / 100);
 
-const toMinutes = (hours: string) => {
-  const value = Number.parseFloat(hours);
+const toMinutes = (
+  hours: string,
+): { ok: true; value: number | null } | { ok: false; error: string } => {
+  const trimmed = hours.trim();
+  if (!trimmed) return { ok: true, value: null };
 
-  return Number.isFinite(value) && value > 0 ? Math.round(value * 60) : null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value <= 0) {
+    return {
+      ok: false,
+      error: "Enter a positive number of hours, or leave blank.",
+    };
+  }
+
+  const minutes = Math.round(value * 60);
+  if (minutes < 1) {
+    return {
+      ok: false,
+      error: "Target must be at least 1 minute (0.02 hours).",
+    };
+  }
+
+  return { ok: true, value: minutes };
 };
 
 /** For people who manage tickets: how fast each priority must be answered and resolved. */
@@ -60,14 +79,24 @@ export function SlaTargets() {
 
   async function save(priority: (typeof priorities)[number]) {
     const row = rows[priority] ?? { response: "", resolution: "" };
+    const firstResponse = toMinutes(row.response);
+    if (!firstResponse.ok) {
+      toastError(firstResponse.error);
+      return;
+    }
+    const resolution = toMinutes(row.resolution);
+    if (!resolution.ok) {
+      toastError(resolution.error);
+      return;
+    }
 
     setBusy(priority);
 
     try {
       await trpc.tickets.setSla.mutate({
         priority,
-        firstResponseMinutes: toMinutes(row.response),
-        resolutionMinutes: toMinutes(row.resolution),
+        firstResponseMinutes: firstResponse.value,
+        resolutionMinutes: resolution.value,
       });
       toastSuccess(`${priorityLabels[priority]} targets saved`);
       await load();
@@ -92,7 +121,7 @@ export function SlaTargets() {
   return (
     <Collapsible
       role="group"
-      className="rounded-xl border border-line px-4 py-3"
+      className="rounded-xl border border-hairline px-4 py-3"
     >
       <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
         Response targets

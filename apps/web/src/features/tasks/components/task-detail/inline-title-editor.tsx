@@ -50,25 +50,28 @@ export function InlineTitleEditor({ value, disabled, onSave }: Props) {
   }
 
   return (
-    <Input
-      aria-label="Task title"
-      value={draft}
-      disabled={disabled}
-      autoFocus
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={save}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.currentTarget.blur();
-        }
+    <>
+      <h1 className="sr-only">{value}</h1>
+      <Input
+        aria-label="Task title"
+        value={draft}
+        disabled={disabled}
+        autoFocus
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.currentTarget.blur();
+          }
 
-        if (event.key === "Escape") {
-          setDraft(value);
-          setIsEditing(false);
-          event.currentTarget.blur();
-        }
-      }}
-      className="h-auto border-transparent bg-transparent px-0 py-1 font-display text-[1.75rem] shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-[2.25rem]"
-    />
+          if (event.key === "Escape") {
+            setDraft(value);
+            setIsEditing(false);
+            event.currentTarget.blur();
+          }
+        }}
+        className="h-auto border-transparent bg-transparent px-0 py-1 font-display text-[1.75rem] shadow-none focus-visible:border-transparent focus-visible:ring-0 sm:text-[2.25rem]"
+      />
+    </>
   );
 }

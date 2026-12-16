@@ -33,7 +33,7 @@ export function TwoFactorGate() {
       <TwoFactorSection />
 
       <div className="flex gap-2">
-        <Button asChild>
+        <Button asChild variant="outline">
           <Link href="/dashboard">Continue to Kyren</Link>
         </Button>
         <Button variant="outline" onClick={() => void leave()}>

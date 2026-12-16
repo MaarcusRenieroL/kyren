@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "@kyren/ui/lib/utils";
 
 type SystemPageProps = {
-  /** Mono eyebrow: "404 · /tasks/ZEN-99". */
+  /** Mono eyebrow: "404 · /tasks/KYR-99". */
   eyebrow: string;
   /** Serif italic headline. */
   title: string;

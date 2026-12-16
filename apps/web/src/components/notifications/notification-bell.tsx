@@ -27,7 +27,8 @@ import { useNotifications } from "./notifications-provider";
 /** The bell: a 400px popover of unread-first groups. */
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const { items, unreadCount, markAllRead, resolve } = useNotifications();
+  const { items, unreadCount, state, reload, markAllRead, resolve } =
+    useNotifications();
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -72,7 +73,20 @@ export function NotificationBell() {
           ) : null}
         </div>
 
-        {items.length === 0 ? (
+        {state === "loading" && items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+            <p className="text-sm text-ink-2">Loading notifications…</p>
+          </div>
+        ) : state === "error" && items.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
+            <p className="font-display font-semibold text-base tracking-tight text-ink">
+              Couldn’t load notifications
+            </p>
+            <Button variant="outline" size="sm" onClick={reload}>
+              Try again
+            </Button>
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
             <p className="font-display font-semibold text-base tracking-tight text-ink">
               You’re all caught up.
@@ -99,7 +113,10 @@ export function NotificationBell() {
                       <UnreadDot unread={item.unread} />
                       <ActorAvatar name={item.actor} />
                       <div className="flex min-w-0 flex-1 flex-col gap-1">
-                        <NotificationSentence item={item} />
+                        <NotificationSentence
+                          item={item}
+                          onNavigate={() => setOpen(false)}
+                        />
                         {item.quote ? (
                           <NotificationQuote>{item.quote}</NotificationQuote>
                         ) : null}
@@ -136,7 +153,7 @@ export function NotificationBell() {
             Open inbox
           </Link>
           <Link
-            href={paths.settings()}
+            href={paths.accountNotifications()}
             onClick={() => setOpen(false)}
             className="rounded-sm text-ink-2 underline-offset-4 hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >

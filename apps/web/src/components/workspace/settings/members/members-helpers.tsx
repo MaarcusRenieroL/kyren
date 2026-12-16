@@ -110,22 +110,25 @@ export const RoleControl: FC<RoleControlProps> = ({
   member,
   onRoleChange,
 }) => {
-  if (isCurrentUser || member.role === "owner" || disabled) {
+  const roles = member.role.split(",").map((r) => r.trim());
+  const isOwner = roles.includes("owner");
+  const displayRole = isOwner
+    ? "owner"
+    : roles.includes("admin")
+      ? "admin"
+      : member.role;
+
+  if (isCurrentUser || isOwner || disabled) {
     return (
-      <span
-        className={cn(
-          pill,
-          member.role === "owner" ? "bg-hover" : "bg-surface",
-        )}
-      >
-        {formatRole(member.role)}
+      <span className={cn(pill, isOwner ? "bg-hover" : "bg-surface")}>
+        {formatRole(displayRole)}
       </span>
     );
   }
 
   return (
     <Select
-      value={member.role}
+      value={displayRole}
       onValueChange={(value) => {
         if (value === "") return;
         onRoleChange(member.id, value as Role);

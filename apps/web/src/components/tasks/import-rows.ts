@@ -55,6 +55,21 @@ const columnNames: Record<string, string> = {
   dueat: "dueAt",
 };
 
+/** Checks that a YYYY-MM-DD string is a real calendar date. */
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [yearStr, monthStr, dayStr] = value.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 /** Turns CSV text into task rows, with the first line as the header. */
 export function parseTaskCsv(text: string): ParsedImport {
   const table = parseCsv(text);
@@ -101,7 +116,7 @@ export function parseTaskCsv(text: string): ParsedImport {
     const rawStatus = get("status").toLowerCase();
     const rawPriority = get("priority").toLowerCase();
     const rawDue = get("dueAt");
-    const due = /^\d{4}-\d{2}-\d{2}$/.test(rawDue) ? rawDue : undefined;
+    const due = isValidIsoDate(rawDue) ? rawDue : undefined;
 
     if (rawStatus && !statusNames[rawStatus])
       warnings.push(`Line ${line}: status “${rawStatus}” became To do.`);

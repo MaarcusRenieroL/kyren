@@ -28,19 +28,43 @@ export function PayrollHome({
   ];
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         title="Payroll"
         description="Pay runs built from employee records, approved before anyone is paid."
       />
       <div role="tablist" aria-label="Payroll sections" className="flex gap-1">
-        {tabs.map((item) => (
+        {tabs.map((item, index) => (
           <Button
             variant="custom"
             key={item.id}
+            id={`payroll-tab-${item.id}`}
             role="tab"
             aria-selected={tab === item.id}
+            aria-controls={`payroll-panel-${item.id}`}
+            tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
+            onKeyDown={(event) => {
+              let nextIndex: number | null = null;
+
+              if (event.key === "ArrowRight") {
+                nextIndex = (index + 1) % tabs.length;
+              } else if (event.key === "ArrowLeft") {
+                nextIndex = (index - 1 + tabs.length) % tabs.length;
+              } else if (event.key === "Home") {
+                nextIndex = 0;
+              } else if (event.key === "End") {
+                nextIndex = tabs.length - 1;
+              }
+
+              if (nextIndex === null) return;
+              const next = tabs[nextIndex];
+
+              if (!next) return;
+              event.preventDefault();
+              setTab(next.id);
+              document.getElementById(`payroll-tab-${next.id}`)?.focus();
+            }}
             className={`rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               tab === item.id
                 ? "bg-sunken font-medium text-ink"
@@ -51,9 +75,15 @@ export function PayrollHome({
           </Button>
         ))}
       </div>
-      {tab === "runs" ? <RunsTab /> : null}
-      {tab === "salaries" ? <SalariesTab /> : null}
-      {tab === "mine" ? <MineTab /> : null}
+      <div
+        role="tabpanel"
+        id={`payroll-panel-${tab}`}
+        aria-labelledby={`payroll-tab-${tab}`}
+      >
+        {tab === "runs" ? <RunsTab /> : null}
+        {tab === "salaries" ? <SalariesTab /> : null}
+        {tab === "mine" ? <MineTab /> : null}
+      </div>
     </div>
   );
 }

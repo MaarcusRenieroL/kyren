@@ -25,7 +25,8 @@ export const TeamWorkloadBalancer: FC<Props> = ({
     expandedMembers,
     toggleExpand,
     reassigningKey,
-    togglingOooMemberId,
+    canToggleOoo,
+    togglingOooMemberIds,
     toggleMemberOoo,
     handleReassign,
     openTasks,
@@ -73,7 +74,8 @@ export const TeamWorkloadBalancer: FC<Props> = ({
               expandedMembers[member.memberId] ?? member.isOverloaded ?? false
             }
             onToggleExpand={() => toggleExpand(member.memberId)}
-            togglingOooMemberId={togglingOooMemberId}
+            canToggleOoo={canToggleOoo}
+            isTogglingOoo={Boolean(togglingOooMemberIds[member.memberId])}
             onToggleOoo={toggleMemberOoo}
             reassigningKey={reassigningKey}
             liveMemberLoads={liveMemberLoads}

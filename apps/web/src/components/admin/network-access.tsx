@@ -129,7 +129,7 @@ export function NetworkAccess() {
           </Button>
         </form>
 
-        <div className="flex items-center gap-3 rounded-xl border border-line px-4 py-3 text-sm">
+        <div className="flex items-center gap-3 rounded-xl border border-hairline px-4 py-3 text-sm">
           <p className="flex-1 text-ink">
             {state?.enabled
               ? "Only the ranges above can use this organization."
@@ -137,7 +137,7 @@ export function NetworkAccess() {
           </p>
           <Button
             size="sm"
-            variant={state?.enabled ? "outline" : "default"}
+            variant="outline"
             disabled={busy || !state}
             onClick={() =>
               void run(

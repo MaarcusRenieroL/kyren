@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -26,7 +27,11 @@ type PermissionContextValue = {
   reachable?: PermissionMap;
 };
 
-const PermissionContext = createContext<PermissionContextValue>({
+type PermissionContextInternal = PermissionContextValue & {
+  scopedCache?: Map<string, Promise<PermissionMap>>;
+};
+
+const PermissionContext = createContext<PermissionContextInternal>({
   baseRole: null,
   permissions: {},
 });
@@ -38,9 +43,6 @@ export type PermissionResource = {
   ownerUserId?: string | null;
 };
 
-// Scoped answers (for one project or team) are fetched once and shared.
-const scopedCache = new Map<string, Promise<PermissionMap>>();
-
 export function PermissionProvider({
   value,
   children,
@@ -48,8 +50,16 @@ export function PermissionProvider({
   value: PermissionContextValue;
   children: ReactNode;
 }) {
+  const contextValue = useMemo<PermissionContextInternal>(
+    () => ({
+      ...value,
+      scopedCache: new Map<string, Promise<PermissionMap>>(),
+    }),
+    [value],
+  );
+
   return (
-    <PermissionContext.Provider value={value}>
+    <PermissionContext.Provider value={contextValue}>
       {children}
     </PermissionContext.Provider>
   );
@@ -85,6 +95,7 @@ function isScoped(resource?: PermissionResource) {
 
 function useScopedPermissions(resource?: PermissionResource) {
   const trpc = useTrpcClient();
+  const { scopedCache, userId } = useContext(PermissionContext);
   const [scoped, setScoped] = useState<PermissionMap | null>(null);
   const projectId = resource?.projectId;
   const teamId = resource?.teamId;
@@ -96,24 +107,24 @@ function useScopedPermissions(resource?: PermissionResource) {
     }
 
     let isMounted = true;
-    const cacheKey = `${projectId ?? ""}:${teamId ?? ""}:${ownerUserId ?? ""}`;
+    const cacheKey = `${userId ?? ""}:${projectId ?? ""}:${teamId ?? ""}:${ownerUserId ?? ""}`;
     const request =
-      scopedCache.get(cacheKey) ??
+      scopedCache?.get(cacheKey) ??
       trpc.permissions.check
         .query({ projectId, teamId, ownerUserId })
         .then((result) => result.permissions);
 
-    scopedCache.set(cacheKey, request);
+    scopedCache?.set(cacheKey, request);
     void request
       .then((result) => {
         if (isMounted) setScoped(result);
       })
-      .catch(() => scopedCache.delete(cacheKey));
+      .catch(() => scopedCache?.delete(cacheKey));
 
     return () => {
       isMounted = false;
     };
-  }, [projectId, teamId, ownerUserId, trpc]);
+  }, [projectId, teamId, ownerUserId, scopedCache, trpc, userId]);
 
   return scoped;
 }

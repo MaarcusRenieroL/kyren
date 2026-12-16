@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { LaptopIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
 import { authClient } from "@kyren/auth/client";
 import { toastError, toastSuccess } from "@kyren/ui/index";
@@ -74,6 +75,7 @@ export function ActiveSessionsTile({
   onRevoke: (token: string) => void;
   onRefresh: () => Promise<void>;
 }) {
+  const [revokingOthers, setRevokingOthers] = useState(false);
   const others = (sessions ?? []).filter(
     (session) => session.token !== currentToken,
   );
@@ -89,14 +91,22 @@ export function ActiveSessionsTile({
           <Button
             variant="custom"
             type="button"
+            loading={revokingOthers}
+            disabled={revokingOthers}
             onClick={async () => {
-              const { error } = await authClient.revokeOtherSessions();
-              if (error) {
-                toastError(error, "Could not sign out other devices");
-                return;
+              if (revokingOthers) return;
+              setRevokingOthers(true);
+              try {
+                const { error } = await authClient.revokeOtherSessions();
+                if (error) {
+                  toastError(error, "Could not sign out other devices");
+                  return;
+                }
+                toastSuccess("Done", "Every other device is signed out.");
+                await onRefresh();
+              } finally {
+                setRevokingOthers(false);
               }
-              toastSuccess("Done", "Every other device is signed out.");
-              await onRefresh();
             }}
             className="rounded-xs text-[13px] text-signal underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >

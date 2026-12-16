@@ -19,7 +19,7 @@ type Field = {
 type Form = { name: string; description: string; fields: Field[] };
 
 const control =
-  "w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink";
+  "w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink";
 
 /** What a visitor sees at a form's public link: the questions and a send button. */
 export function PublicIntakeForm({ token }: { token: string }) {
@@ -74,7 +74,16 @@ export function PublicIntakeForm({ token }: { token: string }) {
     );
   }
 
-  if (!form) return <main className="mx-auto max-w-xl px-4 py-12" />;
+  if (!form) {
+    return (
+      <main
+        role="status"
+        className="mx-auto max-w-xl px-4 py-12 text-sm text-ink-2"
+      >
+        Loading form…
+      </main>
+    );
+  }
 
   if (done !== null) {
     return (
@@ -97,54 +106,73 @@ export function PublicIntakeForm({ token }: { token: string }) {
         </p>
       ) : null}
       <form className="mt-6 flex flex-col gap-4" onSubmit={send} noValidate>
-        {form.fields.map((field) => (
-          <Label key={field.id} className="flex flex-col gap-1.5 text-sm">
-            <span className="text-ink">
-              {field.label}
-              {field.required ? " *" : ""}
-            </span>
-            {field.type === "longtext" ? (
-              <Textarea
-                className={control}
-                rows={5}
-                maxLength={5000}
-                value={answers[field.id] ?? ""}
-                onChange={(e) =>
-                  setAnswers({ ...answers, [field.id]: e.target.value })
-                }
-              />
-            ) : field.type === "choice" ? (
-              <NativeSelect
-                value={answers[field.id] ?? ""}
-                onChange={(e) =>
-                  setAnswers({ ...answers, [field.id]: e.target.value })
-                }
-              >
-                <option value="">Choose…</option>
-                {(field.options ?? []).map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
-              </NativeSelect>
-            ) : (
-              <Input
-                className={control}
-                type={field.type === "email" ? "email" : "text"}
-                maxLength={300}
-                value={answers[field.id] ?? ""}
-                onChange={(e) =>
-                  setAnswers({ ...answers, [field.id]: e.target.value })
-                }
-              />
-            )}
-            {errors[field.id] ? (
-              <span role="alert" className="text-xs text-danger-text">
-                {errors[field.id]}
+        {form.fields.map((field) => {
+          const errorId = errors[field.id] ? `${field.id}-error` : undefined;
+          const invalid = Boolean(errors[field.id]) || undefined;
+          const required = field.required || undefined;
+
+          return (
+            <Label key={field.id} className="flex flex-col gap-1.5 text-sm">
+              <span className="text-ink">
+                {field.label}
+                {field.required ? " *" : ""}
               </span>
-            ) : null}
-          </Label>
-        ))}
+              {field.type === "longtext" ? (
+                <Textarea
+                  className={control}
+                  rows={5}
+                  maxLength={5000}
+                  aria-required={required}
+                  aria-invalid={invalid}
+                  aria-describedby={errorId}
+                  value={answers[field.id] ?? ""}
+                  onChange={(e) =>
+                    setAnswers({ ...answers, [field.id]: e.target.value })
+                  }
+                />
+              ) : field.type === "choice" ? (
+                <NativeSelect
+                  aria-required={required}
+                  aria-invalid={invalid}
+                  aria-describedby={errorId}
+                  value={answers[field.id] ?? ""}
+                  onChange={(e) =>
+                    setAnswers({ ...answers, [field.id]: e.target.value })
+                  }
+                >
+                  <option value="">Choose…</option>
+                  {(field.options ?? []).map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </NativeSelect>
+              ) : (
+                <Input
+                  className={control}
+                  type={field.type === "email" ? "email" : "text"}
+                  maxLength={300}
+                  aria-required={required}
+                  aria-invalid={invalid}
+                  aria-describedby={errorId}
+                  value={answers[field.id] ?? ""}
+                  onChange={(e) =>
+                    setAnswers({ ...answers, [field.id]: e.target.value })
+                  }
+                />
+              )}
+              {errors[field.id] ? (
+                <span
+                  id={errorId}
+                  role="alert"
+                  className="text-xs text-danger-text"
+                >
+                  {errors[field.id]}
+                </span>
+              ) : null}
+            </Label>
+          );
+        })}
         {/* A trap for bots: hidden from people and from assistive tools. */}
         <div aria-hidden="true" className="absolute -left-[9999px]">
           <Input

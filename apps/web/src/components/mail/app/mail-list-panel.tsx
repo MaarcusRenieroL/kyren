@@ -39,14 +39,14 @@ export function MailListPanel({
   return (
     <section
       aria-label="Messages"
-      className={`min-w-0 flex-col border-r border-line md:flex md:w-80 md:shrink-0 lg:w-96 ${openId ? "hidden" : "flex w-full"}`}
+      className={`min-w-0 flex-col border-r border-hairline md:flex md:w-80 md:shrink-0 lg:w-96 ${openId ? "hidden" : "flex w-full"}`}
     >
       <MailMobileHeader
         folder={folder}
         setFolder={setFolder}
         onCompose={onCompose}
       />
-      <div className="relative border-b border-line p-3">
+      <div className="relative border-b border-hairline p-3">
         <SearchIcon
           className="pointer-events-none absolute top-1/2 left-6 size-4 -translate-y-1/2 text-ink-3"
           aria-hidden
@@ -78,7 +78,7 @@ export function MailListPanel({
         ) : (
           <ul>
             {rows.map((row) => (
-              <li key={row.id} className="border-b border-line">
+              <li key={row.id} className="border-b border-hairline">
                 <Button
                   variant="custom"
                   type="button"
@@ -89,7 +89,7 @@ export function MailListPanel({
                   <span className="flex items-center gap-2">
                     {row.unread ? (
                       <span
-                        className="size-2 shrink-0 rounded-full bg-accent"
+                        className="size-2 shrink-0 rounded-full bg-signal"
                         role="img"
                         aria-label="Unread"
                       />

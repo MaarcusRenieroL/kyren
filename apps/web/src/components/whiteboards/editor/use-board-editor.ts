@@ -24,7 +24,9 @@ export function useBoardEditor({ id }: { id: string }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [tool, setTool] = useState<Tool>("select");
   const [view, setView] = useState<View>({ x: 0, y: 0, k: 1 });
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(
+    null,
+  );
   const [drag, setDrag] = useState<Drag | null>(null);
   const [grid, setGrid] = useState(true);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -49,7 +51,10 @@ export function useBoardEditor({ id }: { id: string }) {
   const space = useRef(false);
 
   const shown = useMemo(() => live(elements), [elements]);
-  const byId = useMemo(() => new Map(elements.map((el) => [el.id, el])), [elements]);
+  const byId = useMemo(
+    () => new Map(elements.map((el) => [el.id, el])),
+    [elements],
+  );
   const selection = useMemo(
     () => shown.filter((el) => selected.includes(el.id)),
     [shown, selected],
@@ -96,6 +101,11 @@ export function useBoardEditor({ id }: { id: string }) {
     return () => observer.disconnect();
   }, [state]);
 
+  const history = useRef<{ past: El[][]; future: El[][] }>({
+    past: [],
+    future: [],
+  });
+
   const mutations = useBoardMutations({
     latest,
     setElements,
@@ -110,6 +120,7 @@ export function useBoardEditor({ id }: { id: string }) {
     dirty,
     setSave,
     remote,
+    history,
     setStyle,
     setPicking,
     setTool,
@@ -132,12 +143,8 @@ export function useBoardEditor({ id }: { id: string }) {
     if (index !== null && frames[index]) mutations.fit(bounds(frames[index]));
   };
 
-  const history = useRef<{ past: El[][]; future: El[][] }>({
-    past: [],
-    future: [],
-  });
-
   useBoardHotkeys({
+    ready: state === "ready",
     canEdit,
     presenting,
     frames,
@@ -208,7 +215,17 @@ export function useBoardEditor({ id }: { id: string }) {
   const editingBox = editingEl
     ? editingEl.type === "comment"
       ? { x: editingEl.x + 36, y: editingEl.y, w: 260, h: 110 }
-      : bounds(editingEl)
+      : editingEl.type === "frame"
+        ? (() => {
+            const b = bounds(editingEl);
+            return {
+              x: b.x,
+              y: b.y - 28,
+              w: Math.max(160, Math.min(320, b.w)),
+              h: 28,
+            };
+          })()
+        : bounds(editingEl)
     : null;
   const openComment = single?.type === "comment" && !editing ? single : null;
   const cursor =

@@ -14,10 +14,10 @@ export type DependencyGraphData = {
 export type TimelineScale = "days" | "weeks";
 
 export type TimelineTask = WorkspaceTask & {
-  computedStart: Date;
-  computedDue: Date;
-  startPercent: number;
-  widthPercent: number;
+  computedStart: Date | null;
+  computedDue: Date | null;
+  startPercent: number | null;
+  widthPercent: number | null;
   isCritical: boolean;
 };
 

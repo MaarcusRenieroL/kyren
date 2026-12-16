@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { toast, toastError } from "@kyren/ui/index";
 
@@ -21,7 +21,7 @@ export function useMailState() {
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [pages, setPages] = useState(1);
+  const pagesRef = useRef(1);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [failed, setFailed] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function useMailState() {
   const load = useCallback(async () => {
     try {
       const [list, count] = await Promise.all([
-        fetchPages(pages),
+        fetchPages(pagesRef.current),
         trpc.mail.unread.query(),
       ]);
 
@@ -66,10 +66,13 @@ export function useMailState() {
     } catch {
       setFailed(true);
     }
-  }, [trpc, fetchPages, pages]);
+  }, [trpc, fetchPages]);
+
+  const loadRef = useRef(load);
+  loadRef.current = load;
 
   useEffect(() => {
-    setPages(1);
+    pagesRef.current = 1;
   }, [folder, search]);
 
   async function loadOlder() {
@@ -85,7 +88,7 @@ export function useMailState() {
 
       setRows((current) => [...(current ?? []), ...page.items]);
       setCursor(page.nextCursor);
-      setPages((count) => count + 1);
+      pagesRef.current += 1;
     } catch {
       toastError("Could not load older messages");
     } finally {
@@ -121,7 +124,7 @@ export function useMailState() {
       .then((data) => {
         if (cancelled) return;
         setConversation(data);
-        void load();
+        void loadRef.current();
       })
       .catch(() => {
         if (cancelled) return;
@@ -132,7 +135,7 @@ export function useMailState() {
     return () => {
       cancelled = true;
     };
-  }, [trpc, openId, load]);
+  }, [trpc, openId]);
 
   async function flag(
     ids: string[],
@@ -169,7 +172,14 @@ export function useMailState() {
     setCompose(null);
     toast.success("Message sent");
     await load();
-    if (openId) setOpenId(openId);
+    if (openId) {
+      try {
+        const data = await trpc.mail.get.query({ id: openId });
+        setConversation(data);
+      } catch {
+        // Ignored
+      }
+    }
   }
 
   async function keep(draft: ComposeDraft) {
@@ -198,11 +208,15 @@ export function useMailState() {
     if (!last) return;
 
     const me = people.find((person) => person.isMe)?.id;
-    const others = last.mine ? last.to.map((p) => p.id) : [last.from.id];
-    const to = all
-      ? [...new Set([...others, ...last.to.map((p) => p.id)])]
-      : others;
-    const cc = all ? last.cc.map((p) => p.id) : [];
+    const others = last.mine
+      ? last.to.map((p) => p.id)
+      : last.from.id
+        ? [last.from.id]
+        : [];
+    const to = (
+      all ? [...new Set([...others, ...last.to.map((p) => p.id)])] : others
+    ).filter(Boolean);
+    const cc = (all ? last.cc.map((p) => p.id) : []).filter(Boolean);
 
     setCompose({
       to: to.filter((id) => id !== me || to.length === 1),
@@ -230,7 +244,7 @@ export function useMailState() {
   }
 
   async function openRow(row: Row) {
-    if (row.draft) {
+    if (row.draft && folder !== "trash") {
       try {
         const data = await trpc.mail.get.query({ id: row.id });
         const draft = data.messages.find((message) => message.id === row.id);

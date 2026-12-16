@@ -17,7 +17,7 @@ export function NotFoundContent({
   description = "That page doesn’t exist, or it was moved or deleted. Check the link, or jump to somewhere you know.",
 }: {
   inShell?: boolean;
-  /** What exactly is missing, when the page knows ("ZEN-99 doesn’t exist"). */
+  /** What exactly is missing, when the page knows ("KYR-99 doesn’t exist"). */
   description?: string;
 }) {
   const pathname = usePathname();

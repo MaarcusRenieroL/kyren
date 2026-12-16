@@ -62,6 +62,7 @@ export function PeoplePicker({
           </span>
         ))}
         <Input
+          appearance="native"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={chosen.length ? "" : placeholder}

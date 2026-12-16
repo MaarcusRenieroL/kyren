@@ -183,7 +183,7 @@ export const BulkBar: FC<Props> = ({
               >
                 <span
                   aria-hidden="true"
-                  className="size-5 rounded-full border-[1.5px] border-dashed border-line-strong"
+                  className="size-5 rounded-full border-[1.5px] border-dashed border-hairline-strong"
                 />
                 Unassigned
               </DropdownMenuItem>

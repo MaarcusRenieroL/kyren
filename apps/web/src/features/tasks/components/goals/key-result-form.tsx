@@ -93,7 +93,12 @@ export function KeyResultForm({
           onChange={(e) => setKeys(e.target.value)}
         />
       )}
-      <Button type="submit" size="sm" disabled={busy || !title.trim()}>
+      <Button
+        type="submit"
+        size="sm"
+        variant="outline"
+        disabled={busy || !title.trim()}
+      >
         Add key result
       </Button>
     </form>

@@ -28,6 +28,8 @@ type AssignmentsListProps = {
     assignment: Access["assignments"][number],
     roleId: string,
   ) => Promise<void>;
+  assigning?: boolean;
+  busyAssignmentId?: string | null;
 };
 
 export const AssignmentsList: FC<AssignmentsListProps> = ({
@@ -44,6 +46,8 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
   onAssign,
   onUnassign,
   onChangeRole,
+  assigning = false,
+  busyAssignmentId = null,
 }) => {
   return (
     <section className="flex flex-col gap-2">
@@ -55,6 +59,7 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
         <span className="flex-1" />
         {canAssign ? (
           <Button
+            variant="outline"
             onClick={onToggleAdding}
             aria-expanded={adding}
             className="h-9 px-3 font-semibold"
@@ -67,7 +72,11 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
 
       {adding && canAssign ? (
         <div className="grid gap-2.5 rounded-xl border border-hairline bg-surface p-3 md:grid-cols-[1fr_200px_auto]">
-          <Select value={principal} onValueChange={onPrincipalChange}>
+          <Select
+            value={principal}
+            onValueChange={onPrincipalChange}
+            disabled={assigning}
+          >
             <SelectTrigger aria-label="Person or team" className={field}>
               <SelectValue placeholder="Person or team" />
             </SelectTrigger>
@@ -84,7 +93,11 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
               ))}
             </SelectContent>
           </Select>
-          <Select value={roleId} onValueChange={onRoleIdChange}>
+          <Select
+            value={roleId}
+            onValueChange={onRoleIdChange}
+            disabled={assigning}
+          >
             <SelectTrigger aria-label="Project role" className={field}>
               <SelectValue placeholder="Role" />
             </SelectTrigger>
@@ -97,11 +110,12 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
             </SelectContent>
           </Select>
           <Button
-            disabled={!principal || !roleId}
+            variant="outline"
+            disabled={!principal || !roleId || assigning}
             onClick={onAssign}
             className="h-11 px-4"
           >
-            Add
+            {assigning ? "Adding..." : "Add"}
           </Button>
         </div>
       ) : null}
@@ -141,6 +155,7 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
               {canAssign ? (
                 <Select
                   value={assignment.roleId}
+                  disabled={busyAssignmentId === assignment.id}
                   onValueChange={(value) =>
                     value && void onChangeRole(assignment, value)
                   }
@@ -168,6 +183,7 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  disabled={busyAssignmentId === assignment.id}
                   className="size-8 text-ink-3"
                   aria-label={`Remove ${assignment.principalName}`}
                   onClick={() => onUnassign(assignment.id)}
@@ -179,7 +195,7 @@ export const AssignmentsList: FC<AssignmentsListProps> = ({
           ))}
         </ul>
       ) : (
-        <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-3">
+        <p className="rounded-xl border border-dashed border-hairline-strong px-4 py-8 text-center text-sm text-ink-3">
           No one has a role on this project alone yet. Organization roles still
           apply.
         </p>

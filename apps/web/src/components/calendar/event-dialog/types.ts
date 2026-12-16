@@ -1,10 +1,10 @@
 export const colors = {
-  blue: "border-line bg-tint-projects text-ink",
-  green: "border-line bg-tint-teams text-ink",
-  amber: "border-line bg-tint-sun text-ink",
-  red: "border-line bg-danger-subtle text-ink",
-  violet: "border-line bg-tint-lilac text-ink",
-  gray: "border-line bg-tint-slate text-ink",
+  blue: "border-hairline bg-tint-projects text-ink",
+  green: "border-hairline bg-tint-teams text-ink",
+  amber: "border-hairline bg-tint-sun text-ink",
+  red: "border-hairline bg-danger-subtle text-ink",
+  violet: "border-hairline bg-tint-lilac text-ink",
+  gray: "border-hairline bg-tint-slate text-ink",
 } as const;
 
 export type EventColor = keyof typeof colors;
@@ -68,9 +68,12 @@ export type EventDialogProps = {
   onSave: (draft: EventDraft) => Promise<void>;
   onDelete?: (id: string) => Promise<void>;
   /** Changes only the opened occurrence of a series. */
-  onEditOne?: (occurrence: Occurrence) => void;
+  onEditOne?: (occurrence: Occurrence, current?: Partial<EventDraft>) => void;
   onDeleteOne?: (occurrence: Occurrence) => Promise<void>;
   /** Changes the opened occurrence and the ones after it. */
-  onEditFollowing?: (occurrence: Occurrence) => void;
+  onEditFollowing?: (
+    occurrence: Occurrence,
+    current?: Partial<EventDraft>,
+  ) => void;
   onDeleteFollowing?: (occurrence: Occurrence) => Promise<void>;
 };

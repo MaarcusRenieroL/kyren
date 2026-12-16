@@ -49,7 +49,7 @@ export function Assignee({
     <span
       aria-label="Unassigned"
       style={{ width: size, height: size }}
-      className="shrink-0 rounded-full border-[1.5px] border-dashed border-line-strong"
+      className="shrink-0 rounded-full border-[1.5px] border-dashed border-hairline-strong"
     />
   );
 }
@@ -112,7 +112,7 @@ export const ListViewRow: FC<ListViewRowProps> = ({
         {task.subtaskCount && task.subtaskCount.total > 0 ? (
           <span
             title={`${task.subtaskCount.done} of ${task.subtaskCount.total} subtasks completed`}
-            className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-hairline bg-surface-subtle px-1.5 py-px font-mono text-[11px] text-ink-2"
+            className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-hairline bg-sunken px-1.5 py-px font-mono text-[11px] text-ink-2"
           >
             <CheckSquareIcon className="size-3 text-ink-3" />
             <span>
@@ -123,7 +123,7 @@ export const ListViewRow: FC<ListViewRowProps> = ({
         {task.estimatePoints ? (
           <span
             title={`Estimate: ${task.estimatePoints} story points`}
-            className="hidden shrink-0 rounded-sm border border-hairline bg-surface-subtle px-1.5 py-px font-mono text-[11px] text-ink-3 sm:inline-flex"
+            className="hidden shrink-0 rounded-sm border border-hairline bg-sunken px-1.5 py-px font-mono text-[11px] text-ink-3 sm:inline-flex"
           >
             {task.estimatePoints}pts
           </span>
@@ -131,7 +131,7 @@ export const ListViewRow: FC<ListViewRowProps> = ({
         {task.timeSpentMinutes && task.timeSpentMinutes > 0 ? (
           <span
             title={`Time logged: ${task.timeSpentMinutes}m`}
-            className="hidden shrink-0 items-center gap-1 rounded-sm border border-hairline bg-surface-subtle px-1.5 py-px font-mono text-[11px] text-ink-3 sm:inline-flex"
+            className="hidden shrink-0 items-center gap-1 rounded-sm border border-hairline bg-sunken px-1.5 py-px font-mono text-[11px] text-ink-3 sm:inline-flex"
           >
             <ClockIcon className="size-3 text-ink-3" />
             {task.timeSpentMinutes >= 60

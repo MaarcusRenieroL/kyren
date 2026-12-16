@@ -80,7 +80,7 @@ export function ImportTasks() {
   const ready = Boolean(parsed && !parsed.error && projectId);
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         breadcrumbs={
           <Link
@@ -105,11 +105,13 @@ export function ImportTasks() {
             onChange={(e) => setProjectId(e.target.value)}
           >
             <option value="">Choose a project</option>
-            {(projects ?? []).map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.name}
-              </option>
-            ))}
+            {(projects ?? [])
+              .filter((project) => project.status !== "archived")
+              .map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
           </NativeSelect>
         </Label>
 

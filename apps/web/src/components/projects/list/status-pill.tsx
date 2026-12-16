@@ -19,7 +19,7 @@ export function StatusPill({ project }: { project: ProjectListItem }) {
         health === "risk"
           ? "border-danger/40 text-danger-text"
           : health === "planning"
-            ? "border-dashed border-line-strong text-ink-2"
+            ? "border-dashed border-hairline-strong text-ink-2"
             : "border-hairline",
       )}
     >
@@ -44,21 +44,30 @@ export function StatusPill({ project }: { project: ProjectListItem }) {
   );
 }
 
-export function Contributors({ names }: { names: string[] }) {
+export type ContributorRef = string | { id?: string; name: string };
+
+export function Contributors({ names }: { names: ContributorRef[] }) {
   if (!names.length) return null;
 
+  const resolved = names.map((entry) =>
+    typeof entry === "string" ? { name: entry } : entry,
+  );
+
   return (
-    <span className="flex" aria-label={`Working here: ${names.join(", ")}`}>
-      {names.map((name, index) => (
+    <span
+      className="flex"
+      aria-label={`Working here: ${resolved.map((person) => person.name).join(", ")}`}
+    >
+      {resolved.map((person, index) => (
         <span
-          key={name}
-          title={name}
+          key={person.id ?? `${person.name}-${index}`}
+          title={person.name}
           className={cn(
             "rounded-full ring-2 ring-surface",
             index > 0 && "-ml-1.5",
           )}
         >
-          <ActorAvatar name={name} size={22} />
+          <ActorAvatar name={person.name} size={22} />
         </span>
       ))}
     </span>

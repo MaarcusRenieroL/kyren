@@ -62,16 +62,30 @@ export function RunDetail({ id }: { id: string }) {
     }
   }
 
-  if (status === "error" && !isMissing(error))
+  if (status === "error" && !isMissing(error)) {
+    const code = (error as { data?: { code?: string } } | null)?.data?.code;
+    const isBadRequest = code === "BAD_REQUEST";
+
     return (
       <div className="p-6">
         <EmptyState
-          title="The pay run did not load"
-          description="Check your connection and try again."
-          action={<Button onClick={reload}>Retry</Button>}
+          title={isBadRequest ? "Invalid pay run" : "The pay run did not load"}
+          description={
+            messageOf(error) ?? "Check your connection and try again."
+          }
+          action={
+            isBadRequest ? (
+              <Button asChild>
+                <Link href="/payroll">Back to payroll</Link>
+              </Button>
+            ) : (
+              <Button onClick={reload}>Retry</Button>
+            )
+          }
         />
       </div>
     );
+  }
 
   if (status === "error")
     return (
@@ -111,7 +125,7 @@ export function RunDetail({ id }: { id: string }) {
       link.click();
       URL.revokeObjectURL(url);
     } catch (error) {
-      toastError(error, "Could not export the pay run.");
+      toastError("Could not export the pay run.", messageOf(error));
     }
   }
 
@@ -121,7 +135,7 @@ export function RunDetail({ id }: { id: string }) {
   const deductions = run.lines.reduce((sum, line) => sum + line.deductions, 0);
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         breadcrumbs={
           <Link
@@ -134,11 +148,18 @@ export function RunDetail({ id }: { id: string }) {
         }
         title={run.label}
         meta={
-          <span
-            className={`rounded-full px-2 py-0.5 text-xs capitalize ${runTone[run.status]}`}
-          >
-            {run.status}
-          </span>
+          <div className="flex items-center gap-1.5">
+            {run.kind === "off_cycle" ? (
+              <span className="rounded-full border border-hairline px-2 py-0.5 text-xs text-ink-2">
+                Off-cycle
+              </span>
+            ) : null}
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs capitalize ${runTone[run.status]}`}
+            >
+              {run.status}
+            </span>
+          </div>
         }
         description={`${formatPeriod(run.periodStart, run.periodEnd)} · ${run.deductionRateBps / 100}% held back as tax and contributions`}
         actions={
@@ -212,17 +233,17 @@ export function RunDetail({ id }: { id: string }) {
           ["Deductions", formatMoney(deductions, currency)],
           ["Net to pay", formatMoney(total, currency)],
         ].map(([label, value]) => (
-          <div key={label} className="rounded-xl border border-line p-4">
+          <div key={label} className="rounded-xl border border-hairline p-4">
             <dt className="text-xs text-ink-2">{label}</dt>
             <dd className="font-mono text-lg text-ink">{value}</dd>
           </div>
         ))}
       </dl>
 
-      <div className="overflow-x-auto rounded-xl border border-line">
+      <div className="rounded-xl border border-hairline">
         <Table className="w-full min-w-[34rem] text-sm">
           <TableHeader>
-            <TableRow className="border-b border-line text-left text-xs text-ink-2">
+            <TableRow className="border-b border-hairline text-left text-xs text-ink-2">
               <TableHead className="px-3 py-2 font-medium">Employee</TableHead>
               <TableHead className="px-3 py-2 text-right font-medium">
                 Base
@@ -238,11 +259,20 @@ export function RunDetail({ id }: { id: string }) {
               </TableHead>
             </TableRow>
           </TableHeader>
-          <TableBody className="divide-y divide-line">
+          <TableBody className="divide-y divide-hairline">
             {run.lines.map((line) => (
               <TableRow key={line.id}>
                 <TableCell className="px-3 py-2 text-ink">
-                  {line.employeeName}
+                  {run.status === "draft" ? (
+                    line.employeeName
+                  ) : (
+                    <Link
+                      href={`/payslip/${line.id}`}
+                      className="underline-offset-2 hover:underline"
+                    >
+                      {line.employeeName}
+                    </Link>
+                  )}
                 </TableCell>
                 <TableCell className="px-3 py-2 text-right font-mono">
                   {formatMoney(line.base, line.currency)}
@@ -253,7 +283,11 @@ export function RunDetail({ id }: { id: string }) {
                       className="flex items-center justify-end gap-2"
                       onSubmit={(event) => {
                         event.preventDefault();
-                        const value = Number(bonuses[line.id]);
+                        const raw = bonuses[line.id];
+                        const value =
+                          raw === undefined || raw.trim() === ""
+                            ? NaN
+                            : Number(raw.trim());
 
                         if (!Number.isFinite(value) || value < 0)
                           return toastError(

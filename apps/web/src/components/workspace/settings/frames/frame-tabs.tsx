@@ -9,7 +9,12 @@ import {
 } from "~/src/components/permissions/permission-provider";
 import { paths } from "~/src/lib/paths";
 
-export type Tab = { href: string; label: string; count?: number; prefix?: boolean };
+export type Tab = {
+  href: string;
+  label: string;
+  count?: number;
+  prefix?: boolean;
+};
 
 export const teamPaths = [
   paths.membersSettings(),
@@ -77,13 +82,23 @@ export const roleTabs: Tab[] = [
 /** The roles area's own pages as a small segmented nav. */
 export function RoleTabs() {
   const pathname = usePathname();
+  const permissions = usePermissionMap();
+  const visibleTabs = roleTabs.filter((tab) => {
+    if (tab.href === paths.accessCheck()) {
+      return permissions["permissions.explain"];
+    }
+    if (tab.href === paths.permissionLog()) {
+      return permissions["permissions.log.view"];
+    }
+    return true;
+  });
 
   return (
     <nav
       aria-label="Roles and access"
       className="tab-scroll flex w-fit max-w-full gap-0.5 rounded-md border border-hairline bg-surface p-1"
     >
-      {roleTabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const active = pathname === tab.href;
 
         return (

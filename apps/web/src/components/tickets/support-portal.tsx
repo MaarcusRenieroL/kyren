@@ -35,9 +35,9 @@ export function SupportPortal({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState<string | null>(null);
   const load = useCallback(async () => {
-    setLoadFailed(false);
+    setLoadFailed(null);
     try {
       const response = await fetch(apiPath(`/api/portal/${token}`), {
         cache: "no-store",
@@ -49,10 +49,16 @@ export function SupportPortal({ token }: { token: string }) {
         return;
       }
 
+      if (response.status === 429) {
+        setLoadFailed("Too many requests. Please wait a moment and try again.");
+
+        return;
+      }
+
       if (!response.ok) throw new Error("Ticket unavailable");
       setView((await response.json()) as View);
     } catch {
-      setLoadFailed(true);
+      setLoadFailed("The conversation could not be loaded.");
     }
   }, [token]);
 
@@ -73,7 +79,15 @@ export function SupportPortal({ token }: { token: string }) {
       });
 
       if (!response.ok) {
-        setError("Your message could not be sent. Try again in a moment.");
+        if (response.status === 404) {
+          setError("This ticket link is no longer available.");
+        } else if (response.status === 429) {
+          setError(
+            "Too many requests. Please wait a moment before sending again.",
+          );
+        } else {
+          setError("Your message could not be sent. Try again in a moment.");
+        }
 
         return;
       }
@@ -106,7 +120,7 @@ export function SupportPortal({ token }: { token: string }) {
   if (loadFailed) {
     return (
       <main className="mx-auto max-w-xl space-y-3 p-6">
-        <p role="alert">The conversation could not be loaded.</p>
+        <p role="alert">{loadFailed}</p>
         <Button
           variant="custom"
           type="button"
@@ -132,11 +146,13 @@ export function SupportPortal({ token }: { token: string }) {
       </header>
 
       <ol className="flex flex-col gap-3">
-        {view.messages.map((message, index) => (
+        {view.messages.map((message) => (
           <li
-            key={index}
+            key={`${message.at}-${message.from}-${message.body.length}`}
             className={`rounded-xl border p-4 ${
-              message.from === "team" ? "border-line bg-sunken" : "border-line"
+              message.from === "team"
+                ? "border-hairline bg-sunken"
+                : "border-hairline"
             }`}
           >
             <p className="mb-1 text-xs text-ink-2">
@@ -150,35 +166,41 @@ export function SupportPortal({ token }: { token: string }) {
         ))}
       </ol>
 
-      <form
-        onSubmit={(event) => void send(event)}
-        className="flex flex-col gap-2"
-      >
-        <Label className="text-sm font-medium" htmlFor="portal-reply">
-          Reply
-        </Label>
-        <Textarea
-          id="portal-reply"
-          className="min-h-28 rounded-md border border-line bg-surface p-2 text-sm"
-          value={text}
-          maxLength={10_000}
-          onChange={(event) => setText(event.target.value)}
-          required
-        />
-        {error ? (
-          <p role="alert" className="text-sm text-danger-text">
-            {error}
-          </p>
-        ) : null}
-        <Button
-          variant="custom"
-          type="submit"
-          disabled={busy || !text.trim()}
-          className="self-start rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+      {view.status === "spam" ? (
+        <p className="text-sm text-ink-2">
+          Replies are closed for this ticket.
+        </p>
+      ) : (
+        <form
+          onSubmit={(event) => void send(event)}
+          className="flex flex-col gap-2"
         >
-          Send reply
-        </Button>
-      </form>
+          <Label className="text-sm font-medium" htmlFor="portal-reply">
+            Reply
+          </Label>
+          <Textarea
+            id="portal-reply"
+            className="min-h-28 rounded-md border border-hairline bg-surface p-2 text-sm"
+            value={text}
+            maxLength={10_000}
+            onChange={(event) => setText(event.target.value)}
+            required
+          />
+          {error ? (
+            <p role="alert" className="text-sm text-danger-text">
+              {error}
+            </p>
+          ) : null}
+          <Button
+            variant="custom"
+            type="submit"
+            disabled={busy || !text.trim()}
+            className="self-start rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground disabled:opacity-50"
+          >
+            Send reply
+          </Button>
+        </form>
+      )}
     </main>
   );
 }

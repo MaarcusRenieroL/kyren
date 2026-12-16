@@ -3,7 +3,11 @@
 import { FC, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircleIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import {
+  AlertCircleIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+} from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/components/shadcn/button";
@@ -59,8 +63,16 @@ export const MembersSection: FC<Props> = ({
   const router = useRouter();
   const trpc = useTrpcClient();
 
+  const hasRole = (roleList: string, target: Role) =>
+    roleList
+      .split(",")
+      .map((r) => r.trim())
+      .includes(target);
+
   const currentUser = members.find((member) => member.userId === userId);
-  const ownerCount = members.filter((member) => member.role === "owner").length;
+  const ownerCount = members.filter((member) =>
+    hasRole(member.role, "owner"),
+  ).length;
   const teamNames = [
     ...new Set(Object.values(extras).flatMap((entry) => entry.teams)),
   ].sort();
@@ -76,7 +88,8 @@ export const MembersSection: FC<Props> = ({
     ) {
       return false;
     }
-    if (roleFilter !== "all" && member.role !== roleFilter) return false;
+    if (roleFilter !== "all" && !hasRole(member.role, roleFilter as Role))
+      return false;
     if (teamFilter === "none") return teams.length === 0;
     if (teamFilter !== "all" && !teams.includes(teamFilter)) return false;
 
@@ -90,6 +103,8 @@ export const MembersSection: FC<Props> = ({
   );
 
   const handleRoleChange = async (memberId: string, role: Role) => {
+    if (role === "owner") return;
+
     const previous = members.find((member) => member.id === memberId)?.role;
 
     setMembers((currentMembers) =>
@@ -101,7 +116,7 @@ export const MembersSection: FC<Props> = ({
     const { error } = await trpcResult(
       trpc.member.updateRole.mutate({
         memberId,
-        role: role === "owner" ? "admin" : role,
+        role,
       }),
     );
 
@@ -133,6 +148,9 @@ export const MembersSection: FC<Props> = ({
       return;
     }
 
+    setMembers((currentMembers) =>
+      currentMembers.filter((member) => member.id !== memberToRemove.id),
+    );
     toastSuccess(
       "Member removed",
       `${memberToRemove.user.name} no longer has access.`,
@@ -151,7 +169,7 @@ export const MembersSection: FC<Props> = ({
         description="Everyone in this organization, their role and when they were last around."
       />
 
-      {ownerCount === 1 && currentUser?.role === "owner" ? (
+      {ownerCount === 1 && currentUser && hasRole(currentUser.role, "owner") ? (
         <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
           <AlertCircleIcon
             aria-hidden="true"

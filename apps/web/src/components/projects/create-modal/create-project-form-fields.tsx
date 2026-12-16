@@ -71,8 +71,6 @@ export const CreateProjectFormFields: FC<CreateProjectFormFieldsProps> = ({
                 if (!slugEdited) {
                   setValue("slug", slugify(event.target.value), {
                     shouldDirty: true,
-                    shouldTouch: true,
-                    shouldValidate: true,
                   });
                 }
               }}
@@ -102,6 +100,7 @@ export const CreateProjectFormFields: FC<CreateProjectFormFieldsProps> = ({
                 /projects/
               </span>
               <Input
+                appearance="native"
                 id="project-slug"
                 placeholder="marketing-site"
                 aria-invalid={

@@ -48,7 +48,7 @@ export function EntityCard({
     return (
       <Link
         href={entity.href}
-        className={cn(cardBase, "items-start border-l-2 border-l-signal")}
+        className={cn(cardBase, "items-start border-l border-l-signal")}
       >
         <MessageSquareIcon
           className="mt-0.5 size-4 shrink-0 text-ink-3"
@@ -170,7 +170,7 @@ export function ForwardedBlock({
           ? href
           : `/chat/dm/${forwarded.channelId}?m=${forwarded.id}`
       }
-      className="mt-1.5 flex max-w-md gap-2 rounded-lg border-l-2 border-line-strong bg-sunken/60 px-3 py-2 outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-ring"
+      className="mt-1.5 flex max-w-md gap-2 rounded-lg border border-hairline bg-sunken/60 px-3 py-2 outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-ring"
     >
       <CornerUpRightIcon
         className="mt-0.5 size-3.5 shrink-0 text-ink-3"

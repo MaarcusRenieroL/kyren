@@ -7,14 +7,11 @@ import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 
 import { useAsyncData } from "~/src/lib/use-async-data";
+import { ModuleTabs } from "~/src/components/shell/module-section-nav";
 import { CheckInForm } from "./check-in-form";
 import { CheckInHistory } from "./check-in-history";
 import { GoalHeader } from "./goal-header";
-import {
-  Bar,
-  ConfidenceBadge,
-  percent,
-} from "./goal-types";
+import { Bar, ConfidenceBadge, percent } from "./goal-types";
 import { KeyResultForm } from "./key-result-form";
 
 export { ConfidenceBadge } from "./goal-types";
@@ -48,8 +45,13 @@ export function Goals({ canManage }: { canManage: boolean }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6">
-      <h1 className="text-xl font-semibold text-ink">Goals</h1>
+    <div className="flex w-full flex-col gap-6">
+      <div className="flex flex-col">
+        <h1 className="font-display text-[length:var(--title-size)] leading-[1.1] text-ink">
+          Goals
+        </h1>
+        <ModuleTabs className="mt-4" />
+      </div>
 
       {canManage ? (
         <form
@@ -96,7 +98,7 @@ export function Goals({ canManage }: { canManage: boolean }) {
       {(goals.data ?? []).map((goal) => (
         <section
           key={goal.id}
-          className="flex flex-col gap-3 rounded-xl border border-line p-4"
+          className="flex flex-col gap-3 rounded-xl border border-hairline p-4"
         >
           <GoalHeader
             goal={goal}

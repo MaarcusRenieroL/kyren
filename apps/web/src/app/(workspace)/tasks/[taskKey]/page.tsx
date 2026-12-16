@@ -104,12 +104,7 @@ export default function TaskDetailPage() {
       });
 
       if (updatedTask) {
-        // The update response has no reporter or creator; they cannot change.
-        setTask({
-          ...updatedTask,
-          reporter: task.reporter,
-          createdByUserId: task.createdByUserId,
-        });
+        setTask((prev) => (prev ? { ...prev, ...updatedTask } : prev));
         await refreshTaskActivity();
         toastSuccess("Task updated");
       }
@@ -190,7 +185,7 @@ export default function TaskDetailPage() {
   }
 
   if (!task) {
-    return <TaskDetailNotFound taskKey={decodeURIComponent(taskKey)} />;
+    return <TaskDetailNotFound taskKey={safeDecodeURIComponent(taskKey)} />;
   }
 
   return (
@@ -205,6 +200,14 @@ export default function TaskDetailPage() {
       onAddComment={addComment}
     />
   );
+}
+
+function safeDecodeURIComponent(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 }
 
 function TaskDetailNotFound({ taskKey }: { taskKey: string }) {

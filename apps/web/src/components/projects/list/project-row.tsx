@@ -14,6 +14,7 @@ export function Row({
   favorite: boolean;
   onToggleFavorite: (id: string) => void;
 }) {
+  const hasTaskCounts = project.totalTasks != null;
   const total = project.totalTasks ?? 0;
   const done = project.doneTasks ?? 0;
 
@@ -43,7 +44,7 @@ export function Row({
         </p>
       </div>
       <span className="hidden w-24 shrink-0 font-mono text-xs text-ink-2 md:block">
-        {done}/{total} done
+        {hasTaskCounts ? `${done}/${total} done` : "—"}
       </span>
       <StatusPill project={project} />
       <span className="hidden w-32 truncate text-xs text-ink-2 lg:block">

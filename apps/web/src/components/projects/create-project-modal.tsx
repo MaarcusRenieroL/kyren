@@ -92,7 +92,7 @@ const CreateProjectModalInner = ({
               </Button>
             </DialogClose>
             <DialogDescription className="sr-only">
-              A project groups tasks and docs under one key, such as ZEN-1.
+              A project groups tasks and docs under one key, such as KYR-1.
             </DialogDescription>
           </div>
 
@@ -112,7 +112,7 @@ const CreateProjectModalInner = ({
             <span className="truncate text-[13px] text-ink-3">
               {prefix
                 ? `Tasks will be numbered ${prefix}-1, ${prefix}-2…`
-                : "Tasks here get a key like ZEN-1."}
+                : "Tasks here get a key like KYR-1."}
             </span>
             <span className="flex-1" />
             <Button

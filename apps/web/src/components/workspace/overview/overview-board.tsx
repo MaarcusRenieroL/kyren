@@ -91,9 +91,10 @@ export const OverviewBoard: FC<Props> = ({
           <Breakdown label="Team" rows={data.teams} empty="No teams yet." />
         </div>
 
-        <ActivityTimeline activity={activity} canSeeAudit={canSeeAudit} />
-
-        <MostDiscussed />
+        <div className="flex min-w-0 flex-col gap-6">
+          <ActivityTimeline activity={activity} canSeeAudit={canSeeAudit} />
+          <MostDiscussed />
+        </div>
       </div>
     </div>
   );

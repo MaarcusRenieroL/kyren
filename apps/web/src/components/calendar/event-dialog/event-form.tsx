@@ -46,7 +46,9 @@ export function EventForm({
   const [start, setStart] = useState(toInput(draft.startsAt, draft.allDay));
   const [end, setEnd] = useState(
     toInput(
-      draft.allDay ? addDays(draft.endsAt, -1) : draft.endsAt,
+      draft.allDay && draft.endsAt > draft.startsAt
+        ? addDays(draft.endsAt, -1)
+        : draft.endsAt,
       draft.allDay,
     ),
   );
@@ -55,17 +57,36 @@ export function EventForm({
 
   function toggleAllDay(next: boolean) {
     setAllDay(next);
-    const s = fromInput(start, allDay);
-    const e = fromInput(end, allDay);
+    const rawS = fromInput(start, allDay);
+    const rawE = fromInput(end, allDay);
+    const s = Number.isNaN(+rawS) ? new Date(draft.startsAt) : rawS;
+    const e = Number.isNaN(+rawE) ? new Date(s) : rawE;
+    if (Number.isNaN(+s) || Number.isNaN(+e)) {
+      setStart("");
+      setEnd("");
+      return;
+    }
     if (next) {
       setStart(toInput(s, true));
       setEnd(toInput(e, true));
     } else {
-      s.setHours(9, 0);
+      s.setHours(9, 0, 0, 0);
       e.setTime(s.getTime() + 36e5);
       setStart(toInput(s, false));
       setEnd(toInput(e, false));
     }
+  }
+
+  function currentValues(): Partial<EventDraft> {
+    return {
+      title,
+      description: description.trim() || null,
+      location: location.trim() || null,
+      color,
+      allDay,
+      repeat: repeat || null,
+      repeatUntil: repeat && until ? until : null,
+    };
   }
 
   async function submit(event: React.FormEvent) {
@@ -176,7 +197,7 @@ export function EventForm({
               disabled={readOnly}
               value={repeat}
               onChange={(e) => setRepeat(e.target.value as Repeat | "")}
-              className="h-9 rounded-md border border-line bg-surface px-2 text-sm"
+              className="h-9 rounded-md border border-hairline bg-surface px-2 text-sm"
             >
               <option value="">Never</option>
               <option value="daily">Every day</option>
@@ -230,7 +251,7 @@ export function EventForm({
             aria-label={name}
             aria-pressed={color === name}
             onClick={() => setColor(name)}
-            className={`size-6 rounded-full border-2 border-line-strong ${colors[name]} ${
+            className={`size-6 rounded-full border-2 border-hairline-strong ${colors[name]} ${
               color === name ? "ring-2 ring-offset-2 ring-ink" : ""
             }`}
           />
@@ -241,9 +262,15 @@ export function EventForm({
         <SeriesActions
           occurrence={draft.occurrence}
           busy={busy}
-          onEditOne={onEditOne}
+          onEditOne={
+            onEditOne ? (occ) => onEditOne(occ, currentValues()) : undefined
+          }
           onDeleteOne={onDeleteOne}
-          onEditFollowing={onEditFollowing}
+          onEditFollowing={
+            onEditFollowing
+              ? (occ) => onEditFollowing(occ, currentValues())
+              : undefined
+          }
           onDeleteFollowing={onDeleteFollowing}
           onError={setError}
           setBusy={setBusy}
@@ -264,6 +291,7 @@ export function EventForm({
             className="mr-auto"
             disabled={busy}
             onClick={async () => {
+              if (!window.confirm("Delete this event?")) return;
               setBusy(true);
               try {
                 await onDelete(draft.id!);
@@ -271,6 +299,7 @@ export function EventForm({
                 setError(
                   err instanceof Error ? err.message : "Could not delete.",
                 );
+              } finally {
                 setBusy(false);
               }
             }}

@@ -1,7 +1,7 @@
 import { paths } from "~/src/lib/paths";
 import { JSX } from "react";
 import { db } from "@kyren/db";
-import { and, eq } from "@kyren/db/drizzle";
+import { and, eq, isNull } from "@kyren/db/drizzle";
 import { projects, teams, users } from "@kyren/db/schema";
 import { redirect } from "next/navigation";
 
@@ -45,6 +45,7 @@ export default async function GeneralSettingsPage({
       and(
         eq(projects.slug, slug),
         eq(projects.organizationId, organization.id),
+        isNull(projects.deletedAt),
       ),
     )
     .limit(1);

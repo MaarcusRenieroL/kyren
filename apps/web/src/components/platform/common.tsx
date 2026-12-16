@@ -57,4 +57,4 @@ export function Failed({ error }: { error: unknown }) {
 
 export const tableClass = "w-full text-left text-sm";
 export const headCell = "px-3 py-2 text-xs font-medium uppercase text-ink-2";
-export const cell = "border-t border-line px-3 py-2 align-top";
+export const cell = "border-t border-hairline px-3 py-2 align-top";

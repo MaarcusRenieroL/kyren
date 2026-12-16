@@ -73,7 +73,7 @@ export function RunsTab() {
           description="Set salaries first, then start a run for a period."
         />
       ) : (
-        <ul className="divide-y divide-line rounded-xl border border-line">
+        <ul className="divide-y divide-hairline rounded-xl border border-hairline">
           {runs.runs.map((run) => (
             <li key={run.id}>
               <Link
@@ -93,7 +93,7 @@ export function RunsTab() {
                   {formatMoney(run.net, run.currency)}
                 </span>
                 {run.kind === "off_cycle" ? (
-                  <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-2">
+                  <span className="rounded-full border border-hairline px-2 py-0.5 text-xs text-ink-2">
                     Off-cycle
                   </span>
                 ) : null}

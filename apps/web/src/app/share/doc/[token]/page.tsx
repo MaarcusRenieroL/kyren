@@ -24,7 +24,7 @@ export default async function SharedDocPage({
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-6 py-10">
-      <header className="flex flex-col gap-1 border-b border-line pb-6">
+      <header className="flex flex-col gap-1 border-b border-hairline pb-6">
         <p className="text-sm text-ink-2">
           Shared from {doc.organization} · read-only · updated{" "}
           {doc.updatedAt.toLocaleDateString(undefined, { dateStyle: "medium" })}

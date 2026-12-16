@@ -9,7 +9,7 @@ export type Item = {
   linkId: string;
   relation: Relation;
   auto: boolean;
-  type: "task" | "doc";
+  type: "task" | "doc" | "message";
   id: string;
   title: string;
   key: string | null;
@@ -18,7 +18,7 @@ export type Item = {
 };
 
 export type Candidate = {
-  type: "task" | "doc";
+  type: "task" | "doc" | "message";
   id: string;
   /** Task key or doc id: what the add call takes. */
   ref: string;
@@ -27,7 +27,9 @@ export type Candidate = {
   status: string | null;
 };
 
-export type Source = { type: "task"; key: string } | { type: "doc"; id: string };
+export type Source =
+  | { type: "task"; key: string }
+  | { type: "doc"; id: string };
 
 export const groups: Array<{ relation: Relation; label: string }> = [
   { relation: "blocked_by", label: "Blocked by" },

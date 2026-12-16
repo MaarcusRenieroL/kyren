@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
+import { ErrorState } from "@kyren/ui/components/error-state";
 import { cn } from "@kyren/ui/lib/utils";
 import type { GraphData, Node } from "./critical-path/types";
 import { MetricsCards } from "./critical-path/metrics-cards";
@@ -27,6 +28,8 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
   const trpc = useTrpcClient();
   const [data, setData] = useState<GraphData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [filterMode, setFilterMode] = useState<
     "all" | "critical" | "bottlenecks"
   >("all");
@@ -35,22 +38,27 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
 
   useEffect(() => {
     let active = true;
+    setFailed(false);
     trpc.project.getDependencyGraph
       .query({ slug: projectSlug })
       .then((res) => {
         if (active) {
           setData(res as unknown as GraphData);
+          setFailed(false);
           setLoading(false);
         }
       })
       .catch(() => {
-        if (active) setLoading(false);
+        if (active) {
+          setFailed(true);
+          setLoading(false);
+        }
       });
 
     return () => {
       active = false;
     };
-  }, [projectSlug, trpc]);
+  }, [projectSlug, trpc, attempt]);
 
   const nodes = useMemo(() => data?.nodes ?? [], [data]);
   const edges = useMemo(() => data?.edges ?? [], [data]);
@@ -110,6 +118,20 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
     );
   }
 
+  if (failed) {
+    return (
+      <ErrorState
+        title="Could not load critical path"
+        message="We couldn't analyze project dependencies right now. Try again."
+        onRetry={() => {
+          setLoading(true);
+          setFailed(false);
+          setAttempt((value) => value + 1);
+        }}
+      />
+    );
+  }
+
   if (nodes.length === 0) {
     return (
       <div className="tile p-12 text-center text-ink-3">
@@ -135,6 +157,7 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
           <Button
             variant="custom"
             type="button"
+            aria-pressed={filterMode === "all"}
             onClick={() => setFilterMode("all")}
             className={cn(
               "rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
@@ -148,6 +171,7 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
           <Button
             variant="custom"
             type="button"
+            aria-pressed={filterMode === "critical"}
             onClick={() => setFilterMode("critical")}
             className={cn(
               "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
@@ -162,6 +186,7 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
           <Button
             variant="custom"
             type="button"
+            aria-pressed={filterMode === "bottlenecks"}
             onClick={() => setFilterMode("bottlenecks")}
             className={cn(
               "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
@@ -181,6 +206,7 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="Filter tasks by key or title"
             placeholder="Filter by key or title..."
             className="h-full w-full rounded-lg border border-hairline bg-surface pr-3 pl-8 text-xs outline-none placeholder:text-ink-3 focus-visible:ring-2 focus-visible:ring-ring"
           />
@@ -193,7 +219,7 @@ export const CriticalPathVisualizer: FC<Props> = ({ projectSlug }) => {
           {stages.map(([stageIdx, stageNodes]) => (
             <div
               key={stageIdx}
-              className="flex-1 min-w-[220px] flex flex-col gap-3 rounded-2xl border border-hairline/70 bg-surface-subtle/30 p-3"
+              className="flex-1 min-w-[220px] flex flex-col gap-3 rounded-2xl border border-hairline/70 bg-sunken/30 p-3"
             >
               <div className="flex items-center justify-between pb-2 border-b border-hairline/60">
                 <div className="flex items-center gap-1.5">

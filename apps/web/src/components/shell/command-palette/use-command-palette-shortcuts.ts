@@ -92,7 +92,13 @@ export function useCommandPaletteShortcuts({
 
     window.addEventListener("keydown", onKey);
 
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (goPending.current !== null) {
+        window.clearTimeout(goPending.current);
+        goPending.current = null;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, modules, actions, resolvedTheme, router]);
 

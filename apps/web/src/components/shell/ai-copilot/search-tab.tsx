@@ -23,11 +23,13 @@ export const SearchTab: FC<{
   const [searchQuery, setSearchQuery] = useState("");
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchHit[]>([]);
+  const [hasSearched, setHasSearched] = useState(false);
 
   async function handleSearch(e: FormEvent) {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     setSearchLoading(true);
+    setHasSearched(true);
     try {
       const hits = await trpc.ai.semanticSearch.query({
         query: searchQuery.trim(),
@@ -49,13 +51,18 @@ export const SearchTab: FC<{
       <form onSubmit={handleSearch} className="flex gap-2">
         <Input
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            if (!e.target.value.trim()) setHasSearched(false);
+          }}
+          aria-label="Search workspace with AI"
           placeholder="Ask or search tasks, docs, tickets..."
           className="text-xs"
         />
         <Button
           size="sm"
           type="submit"
+          aria-label="Search"
           disabled={searchLoading || !searchQuery.trim()}
         >
           {searchLoading ? (
@@ -71,8 +78,9 @@ export const SearchTab: FC<{
           <div className="flex flex-col items-center justify-center p-8 text-center text-ink-3">
             <SearchIcon className="size-8 opacity-30 mb-2" />
             <p className="text-xs">
-              Type a keyword or question to search with tenant-isolated hybrid
-              matching.
+              {hasSearched
+                ? "No results found. Try another keyword or question."
+                : "Type a keyword or question to search with tenant-isolated hybrid matching."}
             </p>
           </div>
         ) : (

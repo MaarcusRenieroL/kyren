@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import { Button } from "@kyren/ui/shadcn/button";
 import { AlertCircleIcon, LanguagesIcon, XIcon } from "lucide-react";
@@ -25,27 +26,61 @@ export function MessageEditBox({
   message,
   onEdit,
 }: MessageEditBoxProps) {
+  const [saving, setSaving] = useState(false);
+  const trimmed = draft.trim();
+
+  const submit = async () => {
+    if (!trimmed || saving) return;
+    setSaving(true);
+    try {
+      await onEdit?.(message, trimmed);
+      setEditing(false);
+    } catch {
+      // Keep the edit box open on error.
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="mt-1 flex flex-col gap-2">
       <Textarea
         value={draft}
         autoFocus
+        disabled={saving}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape") setEditing(false);
           if (event.key === "Enter" && !event.shiftKey) {
             event.preventDefault();
-            void Promise.resolve(onEdit?.(message, draft)).then(() =>
-              setEditing(false),
-            );
+            void submit();
           }
         }}
         rows={2}
         aria-label="Edit message"
         className="w-full resize-none rounded-lg border border-signal bg-surface px-3 py-2 text-[15px] leading-6 outline-none"
       />
-      <div className="flex gap-2 text-xs text-ink-3">
+      <div className="flex items-center justify-between gap-2 text-xs text-ink-3">
         <span>Esc to cancel · ↵ to save</span>
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={saving}
+            onClick={() => setEditing(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!trimmed || saving}
+            onClick={() => void submit()}
+          >
+            Save
+          </Button>
+        </div>
       </div>
     </div>
   );

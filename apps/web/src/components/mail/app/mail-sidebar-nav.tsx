@@ -20,7 +20,7 @@ export function MailSidebarNav({
   return (
     <nav
       aria-label="Mail folders"
-      className="hidden w-52 shrink-0 flex-col gap-1 border-r border-line p-3 lg:flex"
+      className="hidden w-52 shrink-0 flex-col gap-1 border-r border-hairline p-3 lg:flex"
     >
       <Button className="mb-2" onClick={onCompose}>
         <PenSquareIcon aria-hidden />
@@ -58,7 +58,7 @@ export function MailMobileHeader({
   onCompose: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2 border-b border-line p-3 lg:hidden">
+    <div className="flex items-center gap-2 border-b border-hairline p-3 lg:hidden">
       <NativeSelect
         aria-label="Folder"
         value={folder}

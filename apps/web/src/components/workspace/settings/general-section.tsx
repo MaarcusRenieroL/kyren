@@ -98,6 +98,7 @@ export const GeneralSection: FC<Props> = ({ organization }) => {
         >
           <div className="flex h-(--control-h) items-center overflow-hidden rounded-md border border-hairline bg-hover font-mono text-sm">
             <Input
+              appearance="native"
               id="organization-slug"
               value={organization.slug}
               readOnly

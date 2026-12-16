@@ -9,7 +9,9 @@ import {
   DensitySegments,
   ThemeSegments,
 } from "@kyren/ui/components/appearance";
+import { getErrorMessage } from "@kyren/ui/lib/errors";
 import { initialsOf } from "@kyren/ui/lib/tone";
+import { toastError } from "@kyren/ui/lib/toast";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,6 +54,11 @@ export function UserMenu({ user, links }: Props) {
     try {
       await authClient.signOut();
       window.location.assign(apiPath(paths.auth.signIn()));
+    } catch (error) {
+      toastError(
+        "Could not sign out",
+        getErrorMessage(error, "Please try again."),
+      );
     } finally {
       setSigningOut(false);
     }

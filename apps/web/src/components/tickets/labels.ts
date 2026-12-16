@@ -27,7 +27,7 @@ export const statusTone: Record<string, string> = {
 };
 
 export const selectClass =
-  "h-9 rounded-lg border border-line bg-surface px-2.5 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
+  "h-9 rounded-lg border border-hairline bg-surface px-2.5 text-sm text-ink outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60";
 
 /** The readable message of an error; schema failures arrive as a JSON list of issues. */
 export const messageOf = (error: unknown) => {

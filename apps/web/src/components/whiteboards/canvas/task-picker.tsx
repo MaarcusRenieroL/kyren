@@ -81,7 +81,7 @@ export function TaskPicker({
             Loading tasks…
           </p>
         ) : shown.length ? (
-          <ul className="max-h-72 divide-y divide-line overflow-y-auto rounded-lg border border-line">
+          <ul className="max-h-72 divide-y divide-hairline overflow-y-auto rounded-lg border border-hairline">
             {shown.map((task) => (
               <li key={task.key}>
                 <Button

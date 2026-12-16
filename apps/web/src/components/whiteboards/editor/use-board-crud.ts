@@ -1,11 +1,5 @@
 import { useCallback, useRef, type RefObject } from "react";
-import {
-  live,
-  newId,
-  topZ,
-  touch,
-  type El,
-} from "../canvas/model";
+import { live, newId, topZ, touch, type El } from "../canvas/model";
 import { restore } from "../canvas/sync";
 import { route } from "../canvas/geometry";
 import type { BoardStyle } from "./editor-types";
@@ -19,6 +13,7 @@ export function useBoardCrud({
   dirty,
   setSave,
   remote,
+  history,
   setStyle,
 }: {
   latest: RefObject<El[]>;
@@ -29,12 +24,9 @@ export function useBoardCrud({
   dirty: RefObject<boolean>;
   setSave: (save: "saved" | "saving" | "dirty" | "error") => void;
   remote: RefObject<Map<string, number>>;
+  history: RefObject<{ past: El[][]; future: El[][] }>;
   setStyle: React.Dispatch<React.SetStateAction<BoardStyle>>;
 }) {
-  const history = useRef<{ past: El[][]; future: El[][] }>({
-    past: [],
-    future: [],
-  });
   const clipboard = useRef<El[]>([]);
 
   const commit = useCallback(
@@ -128,8 +120,9 @@ export function useBoardCrud({
   const restyle = useCallback(
     (change: Partial<El>) => {
       setStyle((current) => ({ ...current, ...change }) as typeof current);
-      if (!selection.length) return;
-      replace(selection.map((el) => touch(el, change)));
+      const unlocked = selection.filter((el) => !el.locked);
+      if (!unlocked.length) return;
+      replace(unlocked.map((el) => touch(el, change)));
     },
     [selection, replace, setStyle],
   );
@@ -173,21 +166,23 @@ export function useBoardCrud({
 
   const restack = useCallback(
     (front: boolean) => {
-      if (!selection.length) return;
+      const unlocked = selection.filter((el) => !el.locked);
+      if (!unlocked.length) return;
       const all = live(latest.current);
       let z = front
         ? topZ(all)
-        : Math.min(...all.map((el) => el.z ?? 0)) - selection.length;
-      replace(selection.map((el) => touch(el, { z: z++ })));
+        : Math.min(...all.map((el) => el.z ?? 0)) - unlocked.length;
+      replace(unlocked.map((el) => touch(el, { z: z++ })));
     },
     [selection, replace, latest],
   );
 
   const group = useCallback(
     (on: boolean) => {
-      if (!selection.length) return;
+      const unlocked = selection.filter((el) => !el.locked);
+      if (!unlocked.length) return;
       const groupId = on ? newId() : undefined;
-      replace(selection.map((el) => touch(el, { groupId })));
+      replace(unlocked.map((el) => touch(el, { groupId })));
     },
     [selection, replace],
   );

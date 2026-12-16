@@ -76,7 +76,7 @@ export const ShortcutsDialog: FC<Props> = ({ open, onOpenChange }) => {
       <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto rounded-2xl border border-hairline bg-surface p-6 shadow-2xl">
         <DialogHeader className="mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-surface-subtle border border-hairline text-ink">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-sunken border border-hairline text-ink">
               <KeyboardIcon className="size-4 text-signal" />
             </div>
             <div>
@@ -96,7 +96,7 @@ export const ShortcutsDialog: FC<Props> = ({ open, onOpenChange }) => {
               <h4 className="text-[11px] font-semibold uppercase tracking-wider text-ink-3">
                 {group.title}
               </h4>
-              <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-surface-subtle/50 p-2.5">
+              <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-sunken/50 p-2.5">
                 {group.items.map((item, idx) => (
                   <div
                     key={idx}

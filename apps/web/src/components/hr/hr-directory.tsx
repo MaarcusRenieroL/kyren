@@ -89,7 +89,7 @@ export function HrDirectory() {
   ) : null;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         title="People"
         description="Everyone in the organization, who they report to and where they are."
@@ -97,53 +97,57 @@ export function HrDirectory() {
       />
       <HrTabs />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-xs">
-          <SearchIcon
-            aria-hidden
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 size-4 text-ink-3"
-          />
-          <Input
-            aria-label="Search people"
-            placeholder="Search people"
-            type="search"
-            className="pl-9"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </div>
-        <Select
-          value={department ? `department:${department}` : "all"}
-          onValueChange={(value) =>
-            setDepartment(
-              value === "all" ? "" : value.slice("department:".length),
-            )
-          }
-        >
-          <SelectTrigger aria-label="Department" className="w-full sm:w-48">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All departments</SelectItem>
-            {departments.map((name) => (
-              <SelectItem key={name} value={`department:${name}`}>
-                {name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {directory ? (
+      {!failed && directory !== null && directory.people.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full max-w-xs">
+            <SearchIcon
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 size-4 text-ink-3"
+            />
+            <Input
+              aria-label="Search people"
+              placeholder="Search people"
+              type="search"
+              className="pl-9"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+          <Select
+            value={department ? `department:${department}` : "all"}
+            onValueChange={(value) =>
+              setDepartment(
+                value === "all" ? "" : value.slice("department:".length),
+              )
+            }
+          >
+            <SelectTrigger aria-label="Department" className="w-full sm:w-48">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All departments</SelectItem>
+              {departments.map((name) => (
+                <SelectItem key={name} value={`department:${name}`}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
           <span className="ml-auto text-sm text-ink-3">
             {shown.length} of {directory.people.length}
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {failed ? (
         <EmptyState
           title="People did not load"
           description="Check your connection and try again."
-          action={<Button onClick={() => void load()}>Retry</Button>}
+          action={
+            <Button variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          }
         />
       ) : directory === null ? (
         <p role="status" className="text-sm text-ink-2">
@@ -189,6 +193,24 @@ export function HrDirectory() {
                     .filter(Boolean)
                     .join(" · ") || "—"}
                 </span>
+                {!directory.canManage &&
+                directory.myEmployeeId === person.id ? (
+                  <span className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 border-t border-hairline/60 pt-1.5 text-xs text-ink-2">
+                    {person.email ? <span>{person.email}</span> : null}
+                    {person.startDate ? (
+                      <span>Started {person.startDate}</span>
+                    ) : null}
+                    {person.endDate ? <span>Ends {person.endDate}</span> : null}
+                    {person.annualLeaveDays !== null ? (
+                      <span>
+                        {person.annualLeaveDays}d annual leave
+                        {person.annualLeaveCarryOverDays
+                          ? ` (${person.annualLeaveCarryOverDays}d carry-over)`
+                          : ""}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null}
               </>
             );
 
@@ -200,12 +222,12 @@ export function HrDirectory() {
                     type="button"
                     aria-label={`Edit ${person.name}`}
                     onClick={() => setTarget(person)}
-                    className="flex w-full flex-col gap-1 rounded-xl border border-line p-4 text-left outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full flex-col gap-1 rounded-xl border border-hairline p-4 text-left outline-none hover:bg-sunken focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {card}
                   </Button>
                 ) : (
-                  <div className="flex flex-col gap-1 rounded-xl border border-line p-4">
+                  <div className="flex flex-col gap-1 rounded-xl border border-hairline p-4">
                     {card}
                   </div>
                 )}

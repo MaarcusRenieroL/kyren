@@ -40,6 +40,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
           <Input
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
+            aria-label="Search timeline"
             placeholder="Search timeline..."
             className="h-full w-full rounded-xl border border-hairline bg-surface pr-2.5 pl-8 text-xs text-ink outline-none placeholder:text-ink-3 focus-visible:border-ring"
           />
@@ -50,6 +51,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
           <Button
             variant="custom"
             type="button"
+            aria-pressed={scale === "days"}
             onClick={() => onScaleChange("days")}
             className={cn(
               "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer",
@@ -63,6 +65,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
           <Button
             variant="custom"
             type="button"
+            aria-pressed={scale === "weeks"}
             onClick={() => onScaleChange("weeks")}
             className={cn(
               "rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer",
@@ -79,6 +82,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
         <Button
           variant="custom"
           type="button"
+          aria-pressed={highlightCritical}
           onClick={onToggleHighlightCritical}
           className={cn(
             "flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
@@ -99,6 +103,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
           type="button"
           onClick={() => setOffsetWeeks((w) => w - 1)}
           className="flex size-7 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2 hover:text-ink transition-colors cursor-pointer"
+          aria-label="Previous period"
           title="Previous period"
         >
           <ChevronLeftIcon className="size-3.5" />
@@ -106,6 +111,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
         <Button
           variant="custom"
           type="button"
+          aria-label="Jump to today"
           onClick={() => setOffsetWeeks(0)}
           className="rounded-lg border border-hairline bg-surface px-2.5 py-1 font-mono text-[11px] font-medium text-ink hover:bg-hover transition-colors cursor-pointer"
         >
@@ -116,6 +122,7 @@ export const TimelineControls: FC<TimelineControlsProps> = ({
           type="button"
           onClick={() => setOffsetWeeks((w) => w + 1)}
           className="flex size-7 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2 hover:text-ink transition-colors cursor-pointer"
+          aria-label="Next period"
           title="Next period"
         >
           <ChevronRightIcon className="size-3.5" />

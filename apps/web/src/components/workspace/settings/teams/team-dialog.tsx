@@ -123,6 +123,7 @@ export function TeamDialog({
                   variant="custom"
                   key={teamColor.value}
                   type="button"
+                  aria-pressed={form.color === teamColor.value}
                   disabled={!canEditDetails}
                   className={cn(
                     "flex h-8 items-center gap-2 rounded-md border px-2.5 text-sm transition-colors hover:bg-muted",
@@ -200,7 +201,11 @@ export function TeamDialog({
             Cancel
           </Button>
           <Button
-            disabled={saving || form.name.trim().length < 2}
+            disabled={
+              saving ||
+              form.name.trim().length < 2 ||
+              (mode === "edit" && !canEditDetails && !canManageMembers)
+            }
             onClick={() =>
               onSubmit({
                 details: canEditDetails,

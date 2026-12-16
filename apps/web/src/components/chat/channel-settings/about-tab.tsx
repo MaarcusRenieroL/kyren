@@ -75,7 +75,30 @@ export function AboutTab({
         <FieldLegend className="mb-1 text-sm font-medium">
           Who can see it
         </FieldLegend>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div
+          role="radiogroup"
+          aria-label="Who can see it"
+          className="grid gap-2 sm:grid-cols-2"
+          onKeyDown={(event) => {
+            if (!canManage) return;
+            if (
+              !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+                event.key,
+              )
+            ) {
+              return;
+            }
+            event.preventDefault();
+            const values = ["public", "private"] as const;
+            const nextIndex = visibility === "public" ? 1 : 0;
+            setVisibility(values[nextIndex]!);
+            const radios =
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                '[role="radio"]',
+              );
+            radios[nextIndex]?.focus();
+          }}
+        >
           {(
             [
               [

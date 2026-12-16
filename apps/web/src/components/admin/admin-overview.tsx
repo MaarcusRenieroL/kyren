@@ -44,7 +44,7 @@ export function AdminOverview() {
               <h2 id="setup" className="text-sm font-semibold text-ink">
                 Setup
               </h2>
-              <ul className="divide-y divide-line rounded-xl border border-line">
+              <ul className="divide-y divide-hairline rounded-xl border border-hairline">
                 {data.setup.map((step) => (
                   <li key={step.id}>
                     <Link
@@ -76,7 +76,7 @@ export function AdminOverview() {
                 Recent actions
               </h2>
               {data.recent.length ? (
-                <ul className="divide-y divide-line rounded-xl border border-line">
+                <ul className="divide-y divide-hairline rounded-xl border border-hairline">
                   {data.recent.map((event) => (
                     <li key={event.id} className="px-4 py-3 text-sm">
                       <p className="text-ink">{event.text}</p>

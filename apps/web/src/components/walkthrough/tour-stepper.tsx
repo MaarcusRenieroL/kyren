@@ -66,7 +66,7 @@ export function TourStepper({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md p-0 overflow-hidden border-hairline">
         {/* Module Header Bar */}
-        <div className="flex items-center gap-2.5 border-b border-hairline bg-surface-subtle px-5 py-3">
+        <div className="flex items-center gap-2.5 border-b border-hairline bg-sunken py-3 pl-5 pr-12">
           <span className="flex size-7 items-center justify-center rounded-lg bg-signal/15 text-signal">
             <IconComponent className="size-4" />
           </span>
@@ -100,7 +100,7 @@ export function TourStepper({
 
           {/* Feature Bullet Points */}
           {step.bullets && step.bullets.length > 0 ? (
-            <div className="flex flex-col gap-2 rounded-lg border border-hairline/80 bg-surface-subtle/50 p-3">
+            <div className="flex flex-col gap-2 rounded-lg border border-hairline/80 bg-sunken/50 p-3">
               {step.bullets.map((bullet, idx) => (
                 <div key={idx} className="flex items-start gap-2 text-xs">
                   <CheckIcon className="size-3.5 mt-0.5 shrink-0 text-signal" />
@@ -111,7 +111,7 @@ export function TourStepper({
           ) : null}
 
           {/* Stepper Dots Indicator */}
-          <div className="flex items-center justify-center gap-1.5 py-1">
+          <div className="flex items-center justify-center gap-0.5 py-1">
             {steps.map((_, idx) => (
               <Button
                 variant="custom"
@@ -120,19 +120,24 @@ export function TourStepper({
                 onClick={() => setCurrentStep(idx)}
                 aria-label={`Go to tour step ${idx + 1}`}
                 aria-current={idx === currentStep ? "step" : undefined}
-                className={cn(
-                  "h-1.5 rounded-full transition-all",
-                  idx === currentStep
-                    ? "w-6 bg-signal"
-                    : "w-1.5 bg-hairline hover:bg-ink-3",
-                )}
-              />
+                className="group flex h-6 min-w-6 items-center justify-center px-1"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-1.5 rounded-full transition-all",
+                    idx === currentStep
+                      ? "w-6 bg-signal"
+                      : "w-1.5 bg-hairline group-hover:bg-ink-3",
+                  )}
+                />
+              </Button>
             ))}
           </div>
         </div>
 
         {/* Footer Navigation */}
-        <DialogFooter className="flex flex-row items-center justify-between border-t border-hairline bg-surface-subtle px-5 py-3 sm:justify-between">
+        <DialogFooter className="flex flex-row items-center justify-between border-t border-hairline bg-sunken px-5 py-3 sm:justify-between">
           <Button
             variant="ghost"
             size="sm"

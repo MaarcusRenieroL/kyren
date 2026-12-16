@@ -46,7 +46,7 @@ const steps: Step[] = [
     id: "doc",
     title: "Write a doc",
     description:
-      "Name a task key such as ZEN-12 and the doc links to that task.",
+      "Name a task key such as KYR-12 and the doc links to that task.",
     href: "/docs",
     actionText: "Draft a Doc",
   },
@@ -80,17 +80,21 @@ export function WorkspaceStarterChecklist({
   organizationId: string;
   className?: string;
 }) {
-  const storageKey = `zentro_starter_checklist_dismissed:${organizationId}`;
+  const storageKey = `kyren_starter_checklist_dismissed:${organizationId}`;
+  const legacyStorageKey = `zentro_starter_checklist_dismissed:${organizationId}`;
   const [collapsed, setCollapsed] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     try {
-      setDismissed(localStorage.getItem(storageKey) === "true");
+      setDismissed(
+        localStorage.getItem(storageKey) === "true" ||
+          localStorage.getItem(legacyStorageKey) === "true",
+      );
     } catch {
       // Without storage the checklist simply shows.
     }
-  }, [storageKey]);
+  }, [storageKey, legacyStorageKey]);
 
   function dismiss() {
     setDismissed(true);
@@ -175,7 +179,7 @@ export function WorkspaceStarterChecklist({
                 key={step.id}
                 className={cn(
                   "flex items-start justify-between gap-3 rounded-xl border border-hairline/60 p-3",
-                  isDone ? "bg-surface-subtle/40 opacity-70" : "bg-surface",
+                  isDone ? "bg-sunken/40 opacity-70" : "bg-surface",
                 )}
               >
                 <div className="flex items-start gap-3">

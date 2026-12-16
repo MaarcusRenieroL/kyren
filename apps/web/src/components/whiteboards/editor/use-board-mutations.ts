@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import type { Box, El } from "../canvas/model";
-import type { BoardStyle, View } from "./editor-types";
+import type { BoardStyle, Tool, View } from "./editor-types";
 import { useBoardCrud } from "./use-board-crud";
 import { useBoardViewActions } from "./use-board-view-actions";
 import { useBoardInserts } from "./use-board-inserts";
@@ -19,6 +19,7 @@ export function useBoardMutations({
   dirty,
   setSave,
   remote,
+  history,
   setStyle,
   setPicking,
   setTool,
@@ -39,10 +40,11 @@ export function useBoardMutations({
   dirty: RefObject<boolean>;
   setSave: (save: "saved" | "saving" | "dirty" | "error") => void;
   remote: RefObject<Map<string, number>>;
+  history: RefObject<{ past: El[][]; future: El[][] }>;
   setStyle: React.Dispatch<React.SetStateAction<BoardStyle>>;
   setPicking: (picking: boolean) => void;
-  setTool: (tool: any) => void;
-  setMenu: (menu: any) => void;
+  setTool: (tool: Tool) => void;
+  setMenu: (menu: "templates" | "export" | null) => void;
   resolvedTheme?: string;
   title: string;
 }) {
@@ -55,6 +57,7 @@ export function useBoardMutations({
     dirty,
     setSave,
     remote,
+    history,
     setStyle,
   });
 

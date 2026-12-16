@@ -24,7 +24,7 @@ export const SeriesActions: FC<SeriesActionsProps> = ({
   setBusy,
 }) => {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-line p-3 text-sm">
+    <div className="flex flex-col gap-2 rounded-md border border-hairline p-3 text-sm">
       <p className="text-ink-2">
         This event repeats. Saving here changes every event in the series; the
         buttons below change only part of it.
@@ -55,6 +55,7 @@ export const SeriesActions: FC<SeriesActionsProps> = ({
                 onError(
                   err instanceof Error ? err.message : "Could not delete.",
                 );
+              } finally {
                 setBusy(false);
               }
             }}
@@ -87,6 +88,7 @@ export const SeriesActions: FC<SeriesActionsProps> = ({
                 onError(
                   err instanceof Error ? err.message : "Could not delete.",
                 );
+              } finally {
                 setBusy(false);
               }
             }}

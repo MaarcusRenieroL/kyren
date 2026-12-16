@@ -56,6 +56,7 @@ export const TeamRolesPanel: FC<{
   const [orgRoleId, setOrgRoleId] = useState("");
   const [memberId, setMemberId] = useState("");
   const [teamRoleId, setTeamRoleId] = useState("");
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     // Answers from team-level management, so leads need no roles.view.
@@ -81,17 +82,27 @@ export const TeamRolesPanel: FC<{
     void load();
   }, [load]);
 
-  const run = async (request: Promise<unknown>, message: string) => {
-    const { error } = await trpcResult(request);
+  const run = async (
+    request: Promise<unknown>,
+    message: string,
+    key: string,
+  ): Promise<boolean> => {
+    setPendingKey(key);
+    try {
+      const { error } = await trpcResult(request);
 
-    if (error) {
-      toastError(error.statusText, error.message);
+      if (error) {
+        toastError(error.statusText, error.message);
 
-      return;
+        return false;
+      }
+
+      toastSuccess(message);
+      await load();
+      return true;
+    } finally {
+      setPendingKey(null);
     }
-
-    toastSuccess(message);
-    await load();
   };
 
   return (
@@ -117,12 +128,15 @@ export const TeamRolesPanel: FC<{
                 <Button
                   variant="ghost"
                   size="sm"
+                  loading={pendingKey === `remove:${row.id}`}
+                  disabled={pendingKey !== null}
                   onClick={() =>
-                    run(
+                    void run(
                       trpc.permissions.assignments.unassign.mutate({
                         assignmentId: row.id,
                       }),
                       "Role removed",
+                      `remove:${row.id}`,
                     )
                   }
                 >
@@ -153,9 +167,10 @@ export const TeamRolesPanel: FC<{
             </SelectContent>
           </Select>
           <Button
-            disabled={!orgRoleId}
-            onClick={() =>
-              run(
+            loading={pendingKey === "assign-org"}
+            disabled={!orgRoleId || pendingKey !== null}
+            onClick={async () => {
+              const ok = await run(
                 trpc.permissions.assignments.assign.mutate({
                   roleId: orgRoleId,
                   principalType: "team",
@@ -164,8 +179,10 @@ export const TeamRolesPanel: FC<{
                   scopeId: organizationId,
                 }),
                 "Role assigned to team",
-              ).then(() => setOrgRoleId(""))
-            }
+                "assign-org",
+              );
+              if (ok) setOrgRoleId("");
+            }}
           >
             Assign
           </Button>
@@ -199,9 +216,10 @@ export const TeamRolesPanel: FC<{
             </SelectContent>
           </Select>
           <Button
-            disabled={!memberId || !teamRoleId}
-            onClick={() =>
-              run(
+            loading={pendingKey === "assign-team"}
+            disabled={!memberId || !teamRoleId || pendingKey !== null}
+            onClick={async () => {
+              const ok = await run(
                 trpc.permissions.assignments.assign.mutate({
                   roleId: teamRoleId,
                   principalType: "user",
@@ -210,11 +228,13 @@ export const TeamRolesPanel: FC<{
                   scopeId: teamId,
                 }),
                 "Team role assigned",
-              ).then(() => {
+                "assign-team",
+              );
+              if (ok) {
                 setMemberId("");
                 setTeamRoleId("");
-              })
-            }
+              }
+            }}
           >
             Assign
           </Button>

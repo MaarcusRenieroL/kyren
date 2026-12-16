@@ -6,10 +6,7 @@ import { CalendarView } from "./calendar-view";
 import { EmptyTasks } from "./empty-tasks";
 import { ListView } from "./list-view";
 import { TaskBoard } from "./task-board";
-import {
-  TaskWorkspaceHeader,
-  type TaskView,
-} from "./task-workspace-header";
+import { TaskWorkspaceHeader, type TaskView } from "./task-workspace-header";
 import { RecurringTasksPanel } from "./recurring-tasks-panel";
 import { TemplatesPanel } from "./templates-panel";
 import { SprintPanel } from "./sprint-panel";
@@ -70,7 +67,6 @@ export const TaskWorkspace: FC<Props> = ({
     setSort,
     sprintScope,
     setSprintScope,
-    activeSprintId,
     setActiveSprintId,
     assigneeOptions,
     teamOptions,

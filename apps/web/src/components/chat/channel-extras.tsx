@@ -75,11 +75,24 @@ export function ChannelInfoBar({
   };
 
   const addBookmark = async () => {
+    const trimmedUrl = url.trim();
+    const isInternalPath =
+      trimmedUrl.startsWith("/") && !trimmedUrl.startsWith("//");
+    const isHttpUrl = /^https?:\/\//i.test(trimmedUrl);
+
+    if (!isInternalPath && !isHttpUrl) {
+      toastError(
+        "Use an http(s):// URL or a path starting with /.",
+        "Invalid bookmark URL",
+      );
+      return;
+    }
+
     try {
       await trpc.chat.addBookmark.mutate({
         channelId,
         title: title.trim(),
-        url: url.trim(),
+        url: trimmedUrl,
       });
       setTitle("");
       setUrl("");
@@ -121,7 +134,8 @@ export function ChannelInfoBar({
         <span aria-hidden="true" className="h-4 w-px bg-hairline" />
         <ul className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {bookmarks.map((bookmark) => {
-            const internal = bookmark.url.startsWith("/");
+            const internal =
+              bookmark.url.startsWith("/") && !bookmark.url.startsWith("//");
 
             return (
               <li

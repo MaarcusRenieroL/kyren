@@ -19,12 +19,14 @@ export function SupportInbox() {
     token: string | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
+    setLoadFailed(false);
     try {
       setState(await trpc.tickets.inbox.query());
     } catch {
-      // Optional; the queue works without it.
+      setLoadFailed(true);
     }
   }, [trpc]);
 
@@ -53,7 +55,7 @@ export function SupportInbox() {
   return (
     <Collapsible
       role="group"
-      className="rounded-xl border border-line px-4 py-3"
+      className="rounded-xl border border-hairline px-4 py-3"
     >
       <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
         Email to ticket
@@ -71,26 +73,38 @@ export function SupportInbox() {
             {address}
           </p>
         ) : null}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || !state}
-            onClick={() => void change({ enabled: !state?.enabled })}
+        {loadFailed ? (
+          <div
+            role="alert"
+            className="mt-3 flex items-center gap-2 text-sm text-danger-text"
           >
-            {state?.enabled ? "Turn off" : "Turn on"}
-          </Button>
-          {state?.enabled ? (
+            <span>Could not load support email settings.</span>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"
-              disabled={busy}
-              onClick={() => void change({ enabled: true, rotate: true })}
+              disabled={busy || !state}
+              onClick={() => void change({ enabled: !state?.enabled })}
             >
-              Replace address
+              {state?.enabled ? "Turn off" : "Turn on"}
             </Button>
-          ) : null}
-        </div>
+            {state?.enabled ? (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => void change({ enabled: true, rotate: true })}
+              >
+                Replace address
+              </Button>
+            ) : null}
+          </div>
+        )}
       </CollapsibleContent>
     </Collapsible>
   );

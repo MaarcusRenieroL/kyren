@@ -54,7 +54,7 @@ export function LeaveBoard() {
   ) : null;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         title="Time off"
         description={
@@ -87,7 +87,11 @@ export function LeaveBoard() {
         <EmptyState
           title="Time off did not load"
           description="Check your connection and try again."
-          action={<Button onClick={() => void load()}>Retry</Button>}
+          action={
+            <Button variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          }
         />
       ) : leave === null ? (
         <p role="status" className="text-sm text-ink-2">
@@ -101,10 +105,17 @@ export function LeaveBoard() {
               ? "Ask for time off and your manager will see it here."
               : "You need an employee record before you can request time off. Ask HR to add you."
           }
-          action={requestButton}
+          action={
+            leave.canRequest ? (
+              <Button variant="outline" onClick={() => setRequesting(true)}>
+                <PlusIcon aria-hidden />
+                Request time off
+              </Button>
+            ) : null
+          }
         />
       ) : (
-        <ul className="divide-y divide-line rounded-xl border border-line">
+        <ul className="divide-y divide-hairline rounded-xl border border-hairline">
           {leave.requests.map((request) => (
             <li
               key={request.id}
@@ -130,10 +141,11 @@ export function LeaveBoard() {
               </span>
               {request.status === "pending" ? (
                 <div className="flex gap-1">
-                  {leave.canManage ? (
+                  {leave.canManage && !request.mine ? (
                     <>
                       <Button
                         size="sm"
+                        variant="outline"
                         onClick={() =>
                           void act(
                             () =>

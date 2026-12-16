@@ -37,6 +37,7 @@ export default async function InvitationsSettingsPage(): Promise<JSX.Element> {
     >
       <InvitationsSection
         organizationName={organization.name}
+        now={Date.now()}
         invitations={rows.map((row) => ({
           ...row,
           expiresAt: row.expiresAt?.toISOString() ?? null,

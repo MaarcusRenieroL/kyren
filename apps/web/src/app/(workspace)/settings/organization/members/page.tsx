@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { JSX } from "react";
 
 import { db } from "@kyren/db";
-import { eq, max } from "@kyren/db/drizzle";
+import { and, eq, isNull, max } from "@kyren/db/drizzle";
 import { members, sessions, teamMembers, teams } from "@kyren/db/schema";
 
 import { AuthorizationBoundary } from "~/src/components/workspace/authorization/authorization-boundary";
@@ -31,7 +31,12 @@ export default async function MembersSettingsPage(): Promise<JSX.Element> {
           .from(teamMembers)
           .innerJoin(members, eq(members.id, teamMembers.memberId))
           .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-          .where(eq(teamMembers.organizationId, organization.id)),
+          .where(
+            and(
+              eq(teamMembers.organizationId, organization.id),
+              isNull(teams.archivedAt),
+            ),
+          ),
         db
           .select({ userId: sessions.userId, at: max(sessions.updatedAt) })
           .from(sessions)

@@ -49,6 +49,7 @@ export function BoardEditor({ id }: { id: string }) {
         save={b.save}
         others={b.others}
         frames={b.frames}
+        presenting={b.presenting}
         onPresent={b.present}
       />
 

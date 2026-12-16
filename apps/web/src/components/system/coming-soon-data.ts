@@ -6,15 +6,15 @@ export const copy: Record<
 > = {
   files: {
     name: "Files",
-    headline: "Files is on its way.",
+    headline: "Files is live in your workspace.",
     body: "Upload a file once and attach it to any task, doc or project. It joins the Thread like everything else, so you can always see where it’s used.",
-    planned: "Planned for early 2027",
+    planned: "Available now",
   },
   chat: {
     name: "Chat",
-    headline: "Chat is on its way.",
+    headline: "Chat is live in your workspace.",
     body: "Channels and threads that sit next to the work they’re about. Mention a task key in a message and it links both ways.",
-    planned: "Planned for 2027",
+    planned: "Available now",
   },
 };
 
@@ -24,7 +24,7 @@ export const files = [
   {
     ext: "HAR",
     name: "session-trace.har",
-    key: "ZEN-18",
+    key: "KYR-18",
     linked: "Fix login redirect loop",
     size: "2.1 MB",
     date: "Today",
@@ -82,7 +82,7 @@ export const messages = [
     time: "10:02",
     body: "Redirect loop is back on staging after the cookie change.",
     link: {
-      key: "ZEN-18",
+      key: "KYR-18",
       title: "Fix login redirect loop",
       status: "in-progress",
     },

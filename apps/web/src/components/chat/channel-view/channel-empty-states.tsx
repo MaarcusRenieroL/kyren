@@ -41,7 +41,7 @@ export function EmptyChannel({
           ? "Messages here are only visible to the two of you."
           : data.link?.type === "project"
             ? `Created and linked to ${data.link.name}. Any ${data.link.key} key you mention here turns into a link to its task, and the channel shows up under Project channels.`
-            : "Say hello, ask a question or share what you’re working on. Mention a task key like ZEN-18 and it links both ways."}
+            : "Say hello, ask a question or share what you’re working on. Mention a task key like KYR-18 and it links both ways."}
       </p>
       {!dm && data.canManage ? (
         <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">

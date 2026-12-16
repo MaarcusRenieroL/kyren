@@ -112,23 +112,50 @@ export default function ProjectPage() {
       ["in-progress", "review", "done"].includes(task.status),
     ).length,
   };
-  const openBy = new Map<string, number>();
+  const ownerName = project.owner?.trim() || null;
+  const openById = new Map<
+    string,
+    { id: string; name: string; open: number }
+  >();
 
   for (const task of list) {
-    if (task.assignee === "Unassigned") continue;
-    openBy.set(
-      task.assignee,
-      (openBy.get(task.assignee) ?? 0) + (task.status === "done" ? 0 : 1),
-    );
+    if (!task.assigneeUserId) continue;
+    const existing = openById.get(task.assigneeUserId);
+    const delta = task.status === "done" ? 0 : 1;
+    if (existing) {
+      existing.open += delta;
+    } else {
+      openById.set(task.assigneeUserId, {
+        id: task.assigneeUserId,
+        name: task.assignee,
+        open: delta,
+      });
+    }
   }
+
+  const ownerEntry = ownerName
+    ? Array.from(openById.values()).find((entry) => entry.name === ownerName)
+    : undefined;
+
   const contributors: Contributor[] = [
-    {
-      name: project.owner,
-      open: openBy.get(project.owner) ?? 0,
-      lead: true,
-    },
-    ...Array.from(openBy, ([name, open]) => ({ name, open, lead: false }))
-      .filter((person) => person.name !== project.owner)
+    ...(ownerName
+      ? [
+          {
+            id: ownerEntry?.id ?? "owner",
+            name: ownerName,
+            open: ownerEntry?.open ?? 0,
+            lead: true,
+          },
+        ]
+      : []),
+    ...Array.from(openById.values())
+      .filter((person) => person.id !== ownerEntry?.id)
+      .map((person) => ({
+        id: person.id,
+        name: person.name,
+        open: person.open,
+        lead: false,
+      }))
       .sort((a, b) => b.open - a.open || a.name.localeCompare(b.name)),
   ];
 
@@ -156,7 +183,7 @@ export default function ProjectPage() {
         showTasks={enabledModules.includes("tasks")}
         showDocs={enabledModules.includes("docs")}
         brief={{
-          owner: project.owner,
+          owner: ownerName ?? "Unknown owner",
           updatedAt: project.updatedAt,
           editHref: canManage ? paths.projectSettings(project.slug) : null,
           contributors: <ProjectContributors contributors={contributors} />,
@@ -165,7 +192,7 @@ export default function ProjectPage() {
           <>
             <ProjectDetails
               project={health}
-              owner={project.owner}
+              owner={ownerName ?? "Unknown owner"}
               startDate={project.createdAt}
               teamName={project.teamName}
               keyPrefix={project.taskKeyPrefix}

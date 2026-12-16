@@ -15,6 +15,19 @@ type UseLivingSpecParams = {
   onTaskChange?: () => void;
 };
 
+function stripMarkdownInline(text: string): string {
+  return text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/_([^_]+)_/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function useLivingSpec({
   docId,
   docTitle,
@@ -26,6 +39,7 @@ export function useLivingSpec({
   const trpc = useTrpcClient();
   const [tasks, setTasks] = useState<LivingSpecTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "active" | "done">("all");
   const [quickTitle, setQuickTitle] = useState("");
   const [isCreatingQuick, setIsCreatingQuick] = useState(false);
@@ -34,6 +48,7 @@ export function useLivingSpec({
   const loadLinkedTasks = useCallback(async () => {
     try {
       setIsLoading(true);
+      setLoadError(null);
       const items = await trpc.link.forDoc.query({ docId });
       const taskItems: LivingSpecTask[] = (items ?? [])
         .filter((item) => item.type === "task")
@@ -50,8 +65,10 @@ export function useLivingSpec({
           relation: item.relation,
         }));
       setTasks(taskItems);
-    } catch {
-      // Not loaded (no Tasks access, or offline): the panel stays empty.
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Could not load linked tasks",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -72,7 +89,7 @@ export function useLivingSpec({
       // Match markdown checklist: - [ ] item or * [ ] item
       const checkboxMatch = line.match(/^[-*]\s+\[\s*\]\s+(.+)$/i);
       if (checkboxMatch && checkboxMatch[1]) {
-        const text = checkboxMatch[1].trim();
+        const text = stripMarkdownInline(checkboxMatch[1]);
         if (text.length > 3 && !items.includes(text)) {
           items.push(text);
         }
@@ -170,6 +187,7 @@ export function useLivingSpec({
 
   return {
     isLoading,
+    loadError,
     tasks,
     filter,
     setFilter,

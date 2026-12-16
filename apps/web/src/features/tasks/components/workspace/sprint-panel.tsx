@@ -116,6 +116,30 @@ export function SprintPanel({
           role="radiogroup"
           aria-label="Sprint scope"
           className="flex gap-1 rounded-xl border border-hairline bg-surface p-1"
+          onKeyDown={(event) => {
+            const options = ["sprint", "backlog", "all"] as const;
+            const currentIndex = options.indexOf(scope);
+            let nextIndex: number | null = null;
+            if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+              nextIndex = (currentIndex + 1) % options.length;
+            } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+              nextIndex = (currentIndex - 1 + options.length) % options.length;
+            } else if (event.key === "Home") {
+              nextIndex = 0;
+            } else if (event.key === "End") {
+              nextIndex = options.length - 1;
+            }
+            if (nextIndex === null) return;
+            event.preventDefault();
+            const nextValue = options[nextIndex];
+            if (!nextValue) return;
+            onScopeChange(nextValue);
+            const buttons =
+              event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                '[role="radio"]',
+              );
+            buttons[nextIndex]?.focus();
+          }}
         >
           {(
             [
@@ -130,8 +154,9 @@ export function SprintPanel({
               type="button"
               role="radio"
               aria-checked={scope === value}
+              tabIndex={scope === value ? 0 : -1}
               onClick={() => onScopeChange(value)}
-              className={`h-7 rounded-lg px-2.5 text-xs font-medium ${scope === value ? "bg-hover text-ink" : "text-ink-3"}`}
+              className={`h-7 rounded-lg px-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring ${scope === value ? "bg-hover text-ink" : "text-ink-3"}`}
             >
               {label}
             </Button>

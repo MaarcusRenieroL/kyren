@@ -38,7 +38,7 @@ export function MembersTable({
   return (
     <>
       {membersCount === 1 && canInvite ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
           <p className="font-display font-semibold text-xl tracking-tight text-ink">
             Just you so far.
           </p>
@@ -98,9 +98,14 @@ export function MembersTable({
         ))}
 
         {visible.length === 0 && filtersOn ? (
-          <p className="px-3 py-10 text-center text-sm text-ink-2">
-            Nobody matches those filters.
-          </p>
+          <div role="row">
+            <p
+              role="cell"
+              className="w-full px-3 py-10 text-center text-sm text-ink-2"
+            >
+              Nobody matches those filters.
+            </p>
+          </div>
         ) : null}
       </div>
     </>

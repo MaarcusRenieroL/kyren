@@ -160,7 +160,7 @@ export function TaskMetaFields({
                 <SelectItem value={unassignedValue}>
                   <span
                     aria-hidden="true"
-                    className="size-[22px] rounded-full border-[1.5px] border-dashed border-line-strong"
+                    className="size-[22px] rounded-full border-[1.5px] border-dashed border-hairline-strong"
                   />
                   Unassigned
                 </SelectItem>

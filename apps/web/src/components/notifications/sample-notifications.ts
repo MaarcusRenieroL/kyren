@@ -23,7 +23,7 @@ export function sampleNotifications(
       kind: "mention",
       actor: "Arjun Mehta",
       verb: "mentioned you in",
-      object: "ZEN-18",
+      object: "KYR-18",
       objectIsKey: true,
       title: "Fix login redirect loop on expired sessions",
       quote:
@@ -66,7 +66,7 @@ export function sampleNotifications(
       kind: "assignment",
       actor: "Tom Becker",
       verb: "assigned you",
-      object: "ZEN-29",
+      object: "KYR-29",
       objectIsKey: true,
       title: "Retry failed webhook deliveries",
       unread: false,

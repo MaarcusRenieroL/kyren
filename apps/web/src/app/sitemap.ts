@@ -6,6 +6,8 @@ const base = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
 const pages = [
   "",
   "/modules",
+  "/modules/tasks",
+  "/modules/docs",
   "/pricing",
   "/about",
   "/security",

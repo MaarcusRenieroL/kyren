@@ -1,8 +1,8 @@
-import type React from "react";
+import { useState, type ReactNode } from "react";
 import { boardTheme } from "@kyren/ui/lib/theme-colors";
 import { apiPath } from "~/src/lib/paths";
 import { sketchPath } from "./geometry";
-import { bounds, pairs, type El } from "./model";
+import { bounds, pairs, type Box, type El } from "./model";
 import {
   FONT,
   Label,
@@ -46,6 +46,7 @@ export function Shape({
       x: el.x + q.x,
       y: el.y + q.y,
     }));
+    if (el.type === "pen" && points.length < 2) return null;
     const d =
       el.sketch && el.type !== "pen"
         ? sketchPath(points, false, el.id)
@@ -73,14 +74,11 @@ export function Shape({
 
   if (el.type === "image") {
     return (
-      <image
-        href={el.fileId ? apiPath(`/api/files/${el.fileId}`) : undefined}
-        x={box.x}
-        y={box.y}
-        width={box.w}
-        height={box.h}
+      <BoardImage
+        key={el.fileId ?? el.id}
+        fileId={el.fileId}
+        box={box}
         opacity={opacity}
-        preserveAspectRatio="xMidYMid meet"
       />
     );
   }
@@ -199,7 +197,7 @@ export function Shape({
 
   if (!shape) return null;
 
-  let body: React.ReactNode;
+  let body: ReactNode;
 
   if (el.sketch) {
     body = (
@@ -260,5 +258,58 @@ export function Shape({
         <Label el={el} live={live} />
       )}
     </g>
+  );
+}
+
+function BoardImage({
+  fileId,
+  box,
+  opacity,
+}: {
+  fileId?: string;
+  box: Box;
+  opacity: number;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (!fileId || failed) {
+    return (
+      <g opacity={opacity}>
+        <rect
+          x={box.x}
+          y={box.y}
+          width={box.w}
+          height={box.h}
+          rx={8}
+          fill="var(--canvas)"
+          stroke="var(--line)"
+          strokeDasharray="4 4"
+        />
+        <text
+          x={box.x + box.w / 2}
+          y={box.y + box.h / 2 + 4}
+          textAnchor="middle"
+          fontFamily={FONT}
+          fontSize={12}
+          fill="currentColor"
+          opacity={0.6}
+        >
+          Image unavailable
+        </text>
+      </g>
+    );
+  }
+
+  return (
+    <image
+      href={apiPath(`/api/files/${fileId}`)}
+      x={box.x}
+      y={box.y}
+      width={box.w}
+      height={box.h}
+      opacity={opacity}
+      preserveAspectRatio="xMidYMid meet"
+      onError={() => setFailed(true)}
+    />
   );
 }

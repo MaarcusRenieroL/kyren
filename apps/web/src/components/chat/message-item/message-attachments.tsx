@@ -36,7 +36,7 @@ export function Attachments({
             images.length === 1 ? "grid-cols-1" : "grid-cols-2",
           )}
         >
-          {images.slice(0, 4).map((file) => (
+          {images.map((file) => (
             <Button
               variant="custom"
               key={file.id}

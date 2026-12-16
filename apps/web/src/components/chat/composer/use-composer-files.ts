@@ -2,6 +2,8 @@
 
 import {
   useCallback,
+  useEffect,
+  useRef,
   useState,
   type ClipboardEvent,
   type DragEvent,
@@ -32,6 +34,17 @@ export function useComposerFiles({
 }: UseComposerFilesProps): UseComposerFilesReturn {
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [dragging, setDragging] = useState(false);
+  const previewUrls = useRef(new Set<string>());
+
+  useEffect(() => {
+    const urls = previewUrls.current;
+    return () => {
+      for (const url of urls) {
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
+    };
+  }, []);
 
   const addFiles = useCallback((list: FileList | File[]) => {
     for (const file of Array.from(list)) {
@@ -39,6 +52,7 @@ export function useComposerFiles({
       const previewUrl = file.type.startsWith("image/")
         ? URL.createObjectURL(file)
         : undefined;
+      if (previewUrl) previewUrls.current.add(previewUrl);
 
       setPending((current) => [
         ...current,
@@ -77,7 +91,14 @@ export function useComposerFiles({
   }, []);
 
   const removeFile = useCallback((key: string) => {
-    setPending((current) => current.filter((item) => item.key !== key));
+    setPending((current) => {
+      const target = current.find((item) => item.key === key);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+        previewUrls.current.delete(target.previewUrl);
+      }
+      return current.filter((item) => item.key !== key);
+    });
   }, []);
 
   const onPaste = (event: ClipboardEvent) => {

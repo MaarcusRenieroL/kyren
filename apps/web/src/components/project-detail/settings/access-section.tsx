@@ -8,7 +8,12 @@ import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { usePermission } from "~/src/components/permissions/permission-provider";
 import { trpcResult } from "~/src/lib/trpc-result";
 
-import { noTeam, type Access, type Option, type Visibility } from "./access/types";
+import {
+  noTeam,
+  type Access,
+  type Option,
+  type Visibility,
+} from "./access/types";
 import { VisibilityPicker } from "./access/visibility-picker";
 import { AssignmentsList } from "./access/assignments-list";
 
@@ -22,6 +27,9 @@ export const ProjectAccessSection: FC<{ slug: string }> = ({ slug }) => {
   const [principal, setPrincipal] = useState("");
   const [roleId, setRoleId] = useState("");
   const [adding, setAdding] = useState(false);
+  const [savingVisibility, setSavingVisibility] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [busyAssignmentId, setBusyAssignmentId] = useState<string | null>(null);
 
   const canManage = usePermission("projects.settings.manage", {
     projectId: access?.projectId,
@@ -74,94 +82,126 @@ export const ProjectAccessSection: FC<{ slug: string }> = ({ slug }) => {
   }
 
   const saveVisibility = async () => {
-    const { error } = await trpcResult(
-      trpc.project.updateAccess.mutate({
-        slug,
-        visibility,
-        teamId: teamId === noTeam ? null : teamId,
-      }),
-    );
+    if (savingVisibility) return;
+    setSavingVisibility(true);
+    try {
+      const { error } = await trpcResult(
+        trpc.project.updateAccess.mutate({
+          slug,
+          visibility,
+          teamId: teamId === noTeam ? null : teamId,
+        }),
+      );
 
-    if (error) {
-      toastError(error.statusText, error.message);
-      return;
+      if (error) {
+        toastError(error.statusText, error.message);
+        return;
+      }
+
+      toastSuccess("Project access updated");
+      await load();
+    } finally {
+      setSavingVisibility(false);
     }
-
-    toastSuccess("Project access updated");
-    await load();
   };
 
   const assign = async () => {
-    const [type, id] = principal.split(":") as ["user" | "team", string];
-    const { error } = await trpcResult(
-      trpc.permissions.assignments.assign.mutate({
-        roleId,
-        principalType: type,
-        principalId: id,
-        scopeType: "project",
-        scopeId: access.projectId,
-      }),
-    );
+    if (assigning) return;
+    setAssigning(true);
+    try {
+      const [type, id] = principal.split(":") as ["user" | "team", string];
+      const { error } = await trpcResult(
+        trpc.permissions.assignments.assign.mutate({
+          roleId,
+          principalType: type,
+          principalId: id,
+          scopeType: "project",
+          scopeId: access.projectId,
+        }),
+      );
 
-    if (error) {
-      toastError(error.statusText, error.message);
-      return;
+      if (error) {
+        toastError(error.statusText, error.message);
+        return;
+      }
+
+      toastSuccess("Role assigned");
+      setPrincipal("");
+      setRoleId("");
+      setAdding(false);
+      await load();
+    } finally {
+      setAssigning(false);
     }
-
-    toastSuccess("Role assigned");
-    setPrincipal("");
-    setAdding(false);
-    await load();
   };
 
   const unassign = async (assignmentId: string) => {
-    const { error } = await trpcResult(
-      trpc.permissions.assignments.unassign.mutate({ assignmentId }),
-    );
+    if (busyAssignmentId) return;
+    setBusyAssignmentId(assignmentId);
+    try {
+      const { error } = await trpcResult(
+        trpc.permissions.assignments.unassign.mutate({ assignmentId }),
+      );
 
-    if (error) {
-      toastError(error.statusText, error.message);
-      return;
+      if (error) {
+        toastError(error.statusText, error.message);
+        return;
+      }
+
+      toastSuccess("Role removed");
+      await load();
+    } finally {
+      setBusyAssignmentId(null);
     }
-
-    toastSuccess("Role removed");
-    await load();
   };
 
   const changeRole = async (
     assignment: Access["assignments"][number],
     nextRoleId: string,
   ) => {
-    if (nextRoleId === assignment.roleId) return;
+    if (nextRoleId === assignment.roleId || busyAssignmentId) return;
+    setBusyAssignmentId(assignment.id);
 
-    const added = await trpcResult(
-      trpc.permissions.assignments.assign.mutate({
-        roleId: nextRoleId,
-        principalType: assignment.principalType,
-        principalId: assignment.principalId,
-        scopeType: "project",
-        scopeId: access.projectId,
-      }),
-    );
+    try {
+      const added = await trpcResult(
+        trpc.permissions.assignments.assign.mutate({
+          roleId: nextRoleId,
+          principalType: assignment.principalType,
+          principalId: assignment.principalId,
+          scopeType: "project",
+          scopeId: access.projectId,
+        }),
+      );
 
-    if (added.error) {
-      toastError(added.error.statusText, added.error.message);
-      return;
+      if (added.error) {
+        toastError(added.error.statusText, added.error.message);
+        return;
+      }
+
+      const removed = await trpcResult(
+        trpc.permissions.assignments.unassign.mutate({
+          assignmentId: assignment.id,
+        }),
+      );
+
+      if (removed.error) {
+        const addedId = (added.data as { id?: string } | undefined)?.id;
+        if (addedId) {
+          await trpcResult(
+            trpc.permissions.assignments.unassign.mutate({
+              assignmentId: addedId,
+            }),
+          );
+        }
+        toastError(removed.error.statusText, removed.error.message);
+      } else {
+        toastSuccess("Role changed");
+      }
+
+      await load();
+    } finally {
+      setBusyAssignmentId(null);
     }
-
-    const removed = await trpcResult(
-      trpc.permissions.assignments.unassign.mutate({
-        assignmentId: assignment.id,
-      }),
-    );
-
-    if (removed.error) {
-      toastError(removed.error.statusText, removed.error.message);
-    } else {
-      toastSuccess("Role changed");
-    }
-
-    await load();
   };
 
   const visibilityChanged =
@@ -192,6 +232,7 @@ export const ProjectAccessSection: FC<{ slug: string }> = ({ slug }) => {
           <span className="flex-1" />
           <Button
             variant="outline"
+            disabled={savingVisibility}
             onClick={() => {
               setVisibility(access.visibility);
               setTeamId(access.teamId ?? noTeam);
@@ -200,8 +241,12 @@ export const ProjectAccessSection: FC<{ slug: string }> = ({ slug }) => {
           >
             Discard
           </Button>
-          <Button onClick={saveVisibility} className="h-9 px-3 font-semibold">
-            Save visibility
+          <Button
+            onClick={saveVisibility}
+            disabled={savingVisibility}
+            className="h-9 px-3 font-semibold"
+          >
+            {savingVisibility ? "Saving..." : "Save visibility"}
           </Button>
         </div>
       ) : null}
@@ -220,6 +265,8 @@ export const ProjectAccessSection: FC<{ slug: string }> = ({ slug }) => {
         onAssign={assign}
         onUnassign={unassign}
         onChangeRole={changeRole}
+        assigning={assigning}
+        busyAssignmentId={busyAssignmentId}
       />
     </div>
   );

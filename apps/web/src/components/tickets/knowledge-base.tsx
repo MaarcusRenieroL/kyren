@@ -72,7 +72,7 @@ export function KnowledgeBase() {
   return (
     <Collapsible
       role="group"
-      className="rounded-xl border border-line px-4 py-3"
+      className="rounded-xl border border-hairline px-4 py-3"
     >
       <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
         Help articles
@@ -178,6 +178,7 @@ export function KnowledgeBase() {
             <Button
               type="submit"
               size="sm"
+              variant="outline"
               disabled={busy || !draft.title.trim()}
             >
               {draft.id ? "Save changes" : "Add article"}
@@ -205,7 +206,9 @@ export function KnowledgeBase() {
               const unsaved =
                 !saved ||
                 saved.title !== draft.title ||
-                saved.body !== draft.body;
+                saved.body !== draft.body ||
+                saved.status !== draft.status ||
+                saved.audience !== draft.audience;
 
               if (
                 unsaved &&

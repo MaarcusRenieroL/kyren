@@ -53,7 +53,7 @@ export function SuggestedArticles({
               variant="custom"
               key={article.id}
               type="button"
-              className="rounded-md border border-line px-2 py-1 text-ink hover:bg-sunken"
+              className="rounded-md border border-hairline px-2 py-1 text-ink hover:bg-sunken"
               onClick={() => onInsert(article.body)}
             >
               {article.title}
@@ -64,7 +64,7 @@ export function SuggestedArticles({
               key={article.id}
               type="button"
               aria-expanded={reading?.id === article.id}
-              className="rounded-md border border-dashed border-line px-2 py-1 text-ink hover:bg-sunken"
+              className="rounded-md border border-dashed border-hairline px-2 py-1 text-ink hover:bg-sunken"
               onClick={() =>
                 setReading(reading?.id === article.id ? null : article)
               }
@@ -75,7 +75,7 @@ export function SuggestedArticles({
         )}
       </div>
       {reading ? (
-        <div className="rounded-md border border-dashed border-line p-2">
+        <div className="rounded-md border border-dashed border-hairline p-2">
           <p className="mb-1 font-medium text-ink">
             Internal article, for you only. It is not added to the reply.
           </p>

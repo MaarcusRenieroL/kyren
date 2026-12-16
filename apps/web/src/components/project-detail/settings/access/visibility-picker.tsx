@@ -1,5 +1,5 @@
 import { Button } from "@kyren/ui/shadcn/button";
-import type { FC } from "react";
+import { useRef, type FC, type KeyboardEvent } from "react";
 import { cn } from "@kyren/ui/index";
 import {
   Select,
@@ -33,6 +33,34 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
   teamOptions,
   canManage,
 }) => {
+  const keys = Object.keys(visibilityCards) as Visibility[];
+  const radioRefs = useRef<
+    Partial<Record<Visibility, HTMLButtonElement | null>>
+  >({});
+
+  const handleRadioKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    if (!canManage) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % keys.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + keys.length) % keys.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = keys.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextKey = keys[nextIndex];
+    if (!nextKey) return;
+    onVisibilityChange(nextKey);
+    radioRefs.current[nextKey]?.focus();
+  };
+
   return (
     <>
       <section className="flex flex-col gap-2.5">
@@ -42,7 +70,7 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
           aria-label="Project visibility"
           className="grid gap-3 md:grid-cols-3"
         >
-          {(Object.keys(visibilityCards) as Visibility[]).map((key) => {
+          {keys.map((key, index) => {
             const card = visibilityCards[key];
             const on = visibility === key;
 
@@ -50,11 +78,16 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
               <Button
                 variant="custom"
                 key={key}
+                ref={(el) => {
+                  radioRefs.current[key] = el;
+                }}
                 type="button"
                 role="radio"
                 aria-checked={on}
+                tabIndex={on ? 0 : -1}
                 disabled={!canManage}
                 onClick={() => onVisibilityChange(key)}
+                onKeyDown={(e) => handleRadioKeyDown(e, index)}
                 className={cn(
                   "flex items-start gap-3 rounded-xl border p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default",
                   on
@@ -66,7 +99,7 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
                   aria-hidden="true"
                   className={cn(
                     "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border-[1.5px]",
-                    on ? "border-signal" : "border-line-strong",
+                    on ? "border-signal" : "border-hairline-strong",
                   )}
                 >
                   {on ? (

@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
-import type { Box, El } from "../canvas/model";
+import { clamp, type Box, type El } from "../canvas/model";
 import { Shape } from "../canvas/shape";
 import { EditorCanvasOverlays } from "./editor-canvas-overlays";
-import type { Drag, Handle, View } from "./editor-types";
+import type { Drag, Handle, Other, View } from "./editor-types";
 
 export function EditorCanvas({
   id,
@@ -68,14 +68,14 @@ export function EditorCanvas({
     el: El,
     which: "start" | "end",
   ) => void;
-  others: any[];
+  others: Other[];
   onDown: (event: ReactPointerEvent<SVGSVGElement>) => void;
   onMove: (event: ReactPointerEvent<SVGSVGElement>) => void;
   onUp: (event: ReactPointerEvent<SVGSVGElement>) => void;
   onWheel: (event: WheelEvent) => void;
   onDoubleClick: (event: React.MouseEvent<SVGSVGElement>) => void;
   pointerRef: RefObject<{ x: number; y: number } | null>;
-  setMenu: (menu: any) => void;
+  setMenu: (menu: "templates" | "export" | null) => void;
 }) {
   useEffect(() => {
     const canvas = svgRef.current;
@@ -94,7 +94,8 @@ export function EditorCanvas({
         ref={svgRef}
         aria-label="Whiteboard canvas"
         role="application"
-        className="size-full touch-none text-ink select-none"
+        tabIndex={0}
+        className="size-full touch-none text-ink select-none focus:outline-none"
         style={{ cursor }}
         onPointerDown={onDown}
         onPointerMove={onMove}
@@ -153,6 +154,10 @@ export function EditorCanvas({
         </g>
       </svg>
 
+      <div className="sr-only" aria-live="polite">
+        {`${shown.length} shapes, ${selection.length} selected, ${Math.round(view.k * 100)}% zoom`}
+      </div>
+
       {editing && editingEl && editingBox ? (
         <Textarea
           autoFocus
@@ -176,10 +181,22 @@ export function EditorCanvas({
             left: view.x + editingBox.x * view.k,
             top: view.y + editingBox.y * view.k,
             width: Math.max(120, editingBox.w * view.k),
-            height: Math.max(40, editingBox.h * view.k),
-            fontSize: (editingEl.fontSize ?? 18) * view.k,
+            height:
+              editingEl.type === "frame"
+                ? Math.max(28, editingBox.h * view.k)
+                : Math.max(40, editingBox.h * view.k),
+            fontSize: clamp(
+              (editingEl.type === "frame" ? 14 : (editingEl.fontSize ?? 18)) *
+                view.k,
+              10,
+              72,
+            ),
             lineHeight: 1.25,
-            textAlign: editingEl.type === "text" ? "left" : "center",
+            textAlign:
+              editingEl.align ??
+              (editingEl.type === "text" || editingEl.type === "frame"
+                ? "left"
+                : "center"),
           }}
         />
       ) : null}

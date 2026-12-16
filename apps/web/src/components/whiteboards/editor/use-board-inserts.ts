@@ -14,6 +14,7 @@ import {
 } from "../canvas/model";
 import type { PickedTask } from "../canvas/task-picker";
 import { templates } from "../canvas/templates";
+import type { Tool } from "./editor-types";
 
 export function useBoardInserts({
   add,
@@ -32,8 +33,8 @@ export function useBoardInserts({
   viewCentre: () => Point;
   fit: (box?: Box | null) => void;
   setPicking: (picking: boolean) => void;
-  setTool: (tool: any) => void;
-  setMenu: (menu: any) => void;
+  setTool: (tool: Tool) => void;
+  setMenu: (menu: "templates" | "export" | null) => void;
   latest: RefObject<El[]>;
   selectionBox: Box | null;
   layerRef: RefObject<SVGGElement | null>;
@@ -149,7 +150,10 @@ export function useBoardInserts({
       try {
         if (format === "svg") {
           const { markup } = await boardSvg(layerRef.current, area, dark);
-          download(new Blob([markup], { type: "image/svg+xml" }), name + ".svg");
+          download(
+            new Blob([markup], { type: "image/svg+xml" }),
+            name + ".svg",
+          );
           return;
         }
 

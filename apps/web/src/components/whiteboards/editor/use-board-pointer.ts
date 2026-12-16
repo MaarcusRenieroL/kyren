@@ -1,4 +1,8 @@
-import { type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import {
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 import { useRouter } from "next/navigation";
 import { paths } from "~/src/lib/paths";
 import {
@@ -10,6 +14,7 @@ import {
   type Point,
 } from "../canvas/model";
 import { topAt } from "../canvas/geometry";
+import { wrap } from "../canvas/shape-helpers";
 import type { BoardStyle, Drag, Handle, Tool, View } from "./editor-types";
 import { handlePointerDown } from "./use-board-pointer-down";
 import { handlePointerMove } from "./use-board-pointer-move";
@@ -83,6 +88,7 @@ export function useBoardPointer({
   selection: El[];
 }) {
   const router = useRouter();
+  const activePointerId = useRef<number | null>(null);
 
   function onWheel(event: WheelEvent) {
     if (event.ctrlKey || event.metaKey) {
@@ -97,6 +103,14 @@ export function useBoardPointer({
   }
 
   function onDown(event: ReactPointerEvent<SVGSVGElement>) {
+    if (!event.isPrimary) return;
+    if (
+      activePointerId.current !== null &&
+      activePointerId.current !== event.pointerId
+    ) {
+      return;
+    }
+    activePointerId.current = event.pointerId;
     handlePointerDown({
       event,
       editing,
@@ -121,6 +135,13 @@ export function useBoardPointer({
   }
 
   function onMove(event: ReactPointerEvent<SVGSVGElement>) {
+    if (!event.isPrimary) return;
+    if (
+      activePointerId.current !== null &&
+      event.pointerId !== activePointerId.current
+    ) {
+      return;
+    }
     const p = toBoard(event);
     pointer.current = p;
     handlePointerMove({
@@ -136,6 +157,13 @@ export function useBoardPointer({
   }
 
   function onUp(event: ReactPointerEvent<SVGSVGElement>) {
+    if (
+      activePointerId.current !== null &&
+      event.pointerId !== activePointerId.current
+    ) {
+      return;
+    }
+    activePointerId.current = null;
     handlePointerUp({
       event,
       drag,
@@ -204,19 +232,24 @@ export function useBoardPointer({
 
     let change: Partial<El> = { text: editing.text };
     if (el.type === "text") {
-      const lines = editing.text.split("\n").length;
+      const size = el.fontSize ?? 18;
+      const inset = 2;
+      const width = Math.max(10, el.w - inset * 2);
+      const lines = wrap(editing.text, width, size).length;
+      const lineHeight = size * 1.25;
       change = {
         ...change,
-        h: Math.max(el.h, lines * (el.fontSize ?? 20) * 1.3 + 12),
+        h: Math.max(24, lines * lineHeight + inset * 2 + 4),
       };
     }
     replace([touch(el, change)]);
   }
 
   function startResize(event: ReactPointerEvent, handle: Handle) {
-    if (!selectionBox) return;
+    if (!selectionBox || !event.isPrimary) return;
     event.stopPropagation();
-    (event.target as Element).setPointerCapture?.(event.pointerId);
+    activePointerId.current = event.pointerId;
+    svgRef.current?.setPointerCapture?.(event.pointerId);
     history.current.past = [...history.current.past.slice(-99), latest.current];
     history.current.future = [];
     setDrag({
@@ -234,8 +267,10 @@ export function useBoardPointer({
     el: El,
     which: "start" | "end",
   ) {
+    if (el.locked || !event.isPrimary) return;
     event.stopPropagation();
-    (event.target as Element).setPointerCapture?.(event.pointerId);
+    activePointerId.current = event.pointerId;
+    svgRef.current?.setPointerCapture?.(event.pointerId);
     history.current.past = [...history.current.past.slice(-99), latest.current];
     history.current.future = [];
     setDrag({ kind: "end", id: el.id, which });

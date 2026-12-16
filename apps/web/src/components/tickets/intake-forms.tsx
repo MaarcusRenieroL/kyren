@@ -15,6 +15,7 @@ import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 
+import { apiPath } from "~/src/lib/paths";
 import { IntakeFieldRow } from "./intake-field-row";
 import { blank, type Draft, type Form } from "./intake-types";
 
@@ -63,12 +64,12 @@ export function IntakeForms() {
   const link = (token: string) =>
     typeof window === "undefined"
       ? ""
-      : `${window.location.origin}/forms/${token}`;
+      : `${window.location.origin}${apiPath(`/forms/${token}`)}`;
 
   return (
     <Collapsible
       role="group"
-      className="rounded-xl border border-line px-4 py-3"
+      className="rounded-xl border border-hairline px-4 py-3"
     >
       <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
         Intake forms
@@ -80,7 +81,7 @@ export function IntakeForms() {
 
         <ul className="mt-3 flex flex-col gap-2 text-sm">
           {forms.map((form) => (
-            <li key={form.id} className="rounded-md border border-line p-2">
+            <li key={form.id} className="rounded-md border border-hairline p-2">
               <div className="flex items-center gap-2">
                 <Button
                   variant="custom"
@@ -92,7 +93,8 @@ export function IntakeForms() {
                       name: form.name,
                       description: form.description,
                       enabled: form.enabled,
-                      fields: form.fields.map((f) => ({
+                      fields: form.fields.map((f, i) => ({
+                        id: f.id ?? `f${i + 1}`,
                         label: f.label,
                         type: f.type,
                         required: f.required,
@@ -111,10 +113,10 @@ export function IntakeForms() {
                   variant="outline"
                   disabled={busy}
                   onClick={() =>
-                    void run(
-                      () => trpc.intake.remove.mutate({ id: form.id }),
-                      "Form deleted",
-                    )
+                    void run(async () => {
+                      await trpc.intake.remove.mutate({ id: form.id });
+                      if (draft.id === form.id) setDraft(blank());
+                    }, "Form deleted")
                   }
                 >
                   Delete
@@ -135,6 +137,7 @@ export function IntakeForms() {
               await trpc.intake.save.mutate({
                 ...draft,
                 fields: draft.fields.map((field) => ({
+                  id: field.id,
                   label: field.label,
                   type: field.type,
                   required: field.required,
@@ -171,7 +174,7 @@ export function IntakeForms() {
           />
           {draft.fields.map((field, index) => (
             <IntakeFieldRow
-              key={index}
+              key={field.id}
               index={index}
               field={field}
               canRemove={draft.fields.length > 1}
@@ -195,7 +198,13 @@ export function IntakeForms() {
                   ...draft,
                   fields: [
                     ...draft.fields,
-                    { label: "", type: "text", required: false, options: "" },
+                    {
+                      id: crypto.randomUUID(),
+                      label: "",
+                      type: "text",
+                      required: false,
+                      options: "",
+                    },
                   ],
                 })
               }
@@ -214,6 +223,7 @@ export function IntakeForms() {
             <Button
               type="submit"
               size="sm"
+              variant="outline"
               disabled={busy || !draft.name.trim()}
             >
               {draft.id ? "Save form" : "Create form"}

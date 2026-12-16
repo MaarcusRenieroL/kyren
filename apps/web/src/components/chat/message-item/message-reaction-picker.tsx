@@ -35,6 +35,7 @@ export function ReactionPicker({
             variant="custom"
             key={value}
             type="button"
+            aria-label={`React with ${value}`}
             onClick={() => {
               onPick(value);
               changeOpen(false);

@@ -30,7 +30,7 @@ export function TodayDayStats({
         className="tile col-span-2 flex items-center gap-5 p-5 lg:col-span-4"
       >
         {total === 0 ? (
-          <div className="flex size-[120px] shrink-0 items-center justify-center rounded-full border-2 border-dashed border-line-strong">
+          <div className="flex size-[120px] shrink-0 items-center justify-center rounded-full border-2 border-dashed border-hairline-strong">
             <span className="sr-only">Nothing planned</span>
           </div>
         ) : (

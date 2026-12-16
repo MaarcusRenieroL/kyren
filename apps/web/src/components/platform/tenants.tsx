@@ -42,6 +42,7 @@ export function Tenants() {
   const list = useAsyncData(
     () => trpc.platform.tenants.list.query({ search: term, status, page }),
     [term, status, page],
+    { keepPreviousData: true },
   );
   const data = list.data;
 
@@ -66,6 +67,7 @@ export function Tenants() {
           <Button
             key={value}
             size="sm"
+            aria-pressed={status === value}
             variant={status === value ? "default" : "outline"}
             onClick={() => {
               setStatus(value);

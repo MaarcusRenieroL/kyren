@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import type { LiveMemberLoad, MemberCapacity, WorkloadTask } from "./types";
 
 type UseWorkloadStateParams = {
@@ -17,6 +18,7 @@ export function useWorkloadState({
   onTasksUpdated,
 }: UseWorkloadStateParams) {
   const trpc = useTrpcClient();
+  const canToggleOoo = usePermission("members.role.update");
   const [expandedMembers, setExpandedMembers] = useState<
     Record<string, boolean>
   >({});
@@ -25,9 +27,9 @@ export function useWorkloadState({
   const [oooMembers, setOooMembers] = useState<
     Record<string, { untilDate?: string | null }>
   >({});
-  const [togglingOooMemberId, setTogglingOooMemberId] = useState<string | null>(
-    null,
-  );
+  const [togglingOooMemberIds, setTogglingOooMemberIds] = useState<
+    Record<string, boolean>
+  >({});
 
   useEffect(() => {
     let isMounted = true;
@@ -41,7 +43,10 @@ export function useWorkloadState({
         }
         setOooMembers(map);
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        if (!isMounted) return;
+        toastError(error, "Could not load Out of Office status");
+      });
     return () => {
       isMounted = false;
     };
@@ -53,11 +58,14 @@ export function useWorkloadState({
   }, [tasks]);
 
   const toggleMemberOoo = async (memberId: string, isAway: boolean) => {
-    if (togglingOooMemberId) return;
-    setTogglingOooMemberId(memberId);
+    if (!canToggleOoo || togglingOooMemberIds[memberId]) return;
+    setTogglingOooMemberIds((prev) => ({ ...prev, [memberId]: true }));
 
-    const prev = { ...oooMembers };
+    let hadPrev = false;
+    let prevEntry: { untilDate?: string | null } | undefined;
     setOooMembers((current) => {
+      hadPrev = memberId in current;
+      prevEntry = current[memberId];
       const next = { ...current };
       if (isAway) {
         next[memberId] = { untilDate: null };
@@ -76,10 +84,22 @@ export function useWorkloadState({
         isAway ? "Teammate marked Out of Office" : "Teammate marked Available",
       );
     } catch {
-      setOooMembers(prev);
+      setOooMembers((current) => {
+        const next = { ...current };
+        if (hadPrev && prevEntry) {
+          next[memberId] = prevEntry;
+        } else {
+          delete next[memberId];
+        }
+        return next;
+      });
       toastError("Error", "Could not update Out of Office status");
     } finally {
-      setTogglingOooMemberId(null);
+      setTogglingOooMemberIds((prev) => {
+        const next = { ...prev };
+        delete next[memberId];
+        return next;
+      });
     }
   };
 
@@ -182,7 +202,8 @@ export function useWorkloadState({
     expandedMembers,
     toggleExpand,
     reassigningKey,
-    togglingOooMemberId,
+    canToggleOoo,
+    togglingOooMemberIds,
     toggleMemberOoo,
     handleReassign,
     openTasks,

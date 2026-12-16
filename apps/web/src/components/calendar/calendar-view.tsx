@@ -21,6 +21,7 @@ export function CalendarView() {
     anchor,
     setAnchor,
     days,
+    loading,
     failed,
     load,
     draft,
@@ -54,7 +55,7 @@ export function CalendarView() {
   const today = new Date();
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-4">
       <PageHeader
         title="Calendar"
         description="Meetings, deadlines and time off, shared with your team."
@@ -104,6 +105,11 @@ export function CalendarView() {
         <h2 className="text-lg font-semibold" aria-live="polite">
           {title}
         </h2>
+        {loading ? (
+          <span className="text-xs text-ink-3" role="status">
+            Loading…
+          </span>
+        ) : null}
         <div className="ml-auto flex gap-1" role="group" aria-label="View">
           {modes.map((item) => (
             <Button
@@ -152,6 +158,7 @@ export function CalendarView() {
           days={days}
           events={shown}
           today={today}
+          canCreate={canCreate}
           onSlot={(day, hour) => canCreate && setDraft(blank(day, hour))}
           onEvent={open}
         />

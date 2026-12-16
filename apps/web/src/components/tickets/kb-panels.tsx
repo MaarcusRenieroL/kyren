@@ -44,7 +44,7 @@ export function Revisions({
           {history.data.map((revision) => (
             <li
               key={revision.id}
-              className="flex flex-col gap-1 rounded-md border border-line p-2 text-xs"
+              className="flex flex-col gap-1 rounded-md border border-hairline p-2 text-xs"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium text-ink">{revision.title}</span>

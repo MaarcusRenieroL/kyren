@@ -55,7 +55,6 @@ export function useComposerDraft({
 
   useEffect(() => {
     if (!draftKey || !draftScope || restored.current === draftKey) return;
-    if (!people.length) return;
 
     restored.current = draftKey;
     let live = true;
@@ -74,7 +73,7 @@ export function useComposerDraft({
     return () => {
       live = false;
     };
-  }, [draftKey, draftScope, people.length, trpc, fromBody, setText]);
+  }, [draftKey, draftScope, trpc, fromBody, setText]);
 
   useEffect(() => {
     if (!draftChannel || !draftKey || loaded.current !== draftKey) return;

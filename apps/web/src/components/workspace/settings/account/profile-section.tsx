@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { LockIcon } from "lucide-react";
 import { authClient } from "@kyren/auth/client";
 import { toastError, toastSuccess } from "@kyren/ui/index";
@@ -23,6 +24,7 @@ export function ProfileSection({
   email: string;
   organizationName: string;
 }) {
+  const router = useRouter();
   const [saved, setSaved] = useState(name);
   const [value, setValue] = useState(name);
   const [touched, setTouched] = useState(false);
@@ -55,6 +57,7 @@ export function ProfileSection({
 
     setSaved(value.trim());
     toastSuccess("Saved", "Your name is updated.");
+    router.refresh();
   };
 
   return (

@@ -45,7 +45,9 @@ export function handlePointerUp({
   view: View;
   commit: (els: El[], record?: boolean) => void;
   setTool: (tool: Tool) => void;
-  setEditing: React.Dispatch<React.SetStateAction<{ id: string; text: string } | null>>;
+  setEditing: React.Dispatch<
+    React.SetStateAction<{ id: string; text: string } | null>
+  >;
 }) {
   if (!drag) return;
   const finished = drag;
@@ -94,9 +96,7 @@ export function handlePointerUp({
   if (finished.kind === "end") {
     const p = toBoard(event);
     const over = topAtLinear(
-      live(latest.current).filter(
-        (one) => !isLinear(one) && one.id !== el.id,
-      ),
+      live(latest.current).filter((one) => !isLinear(one) && one.id !== el.id),
       p,
       4 / view.k,
     );
@@ -133,6 +133,14 @@ export function handlePointerUp({
   }
 
   if (finished.kind === "pen") {
+    if ((el.points?.length ?? 0) <= 2) {
+      commit(
+        latest.current.filter((one) => one.id !== el.id),
+        false,
+      );
+      history.current.past.pop();
+      return;
+    }
     dirty.current = true;
     setSave("dirty");
     return;
@@ -150,7 +158,7 @@ export function handlePointerUp({
             : el.type === "frame"
               ? { w: 480, h: 320 }
               : { w: 160, h: 100 };
-    sized = { ...el, ...size };
+    sized = touch(el, size);
   }
 
   commit(

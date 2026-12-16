@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
   Dialog,
@@ -38,8 +38,24 @@ export const CreateRoleDialog: FC<CreateRoleDialogProps> = ({
   onScopeChange,
   onCreate,
 }) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleCreate = async () => {
+    setSubmitting(true);
+    try {
+      await onCreate();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!submitting) onOpenChange(nextOpen);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>New role</DialogTitle>
@@ -78,10 +94,18 @@ export const CreateRoleDialog: FC<CreateRoleDialogProps> = ({
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            disabled={submitting}
+            onClick={() => onOpenChange(false)}
+          >
             Cancel
           </Button>
-          <Button disabled={name.trim().length < 2} onClick={onCreate}>
+          <Button
+            loading={submitting}
+            disabled={name.trim().length < 2 || submitting}
+            onClick={handleCreate}
+          >
             Create role
           </Button>
         </DialogFooter>
@@ -105,8 +129,22 @@ export const CloneRoleDialog: FC<CloneRoleDialogProps> = ({
   onNameChange,
   onClone,
 }) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleClone = async () => {
+    setSubmitting(true);
+    try {
+      await onClone();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <Dialog open={Boolean(cloning)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog
+      open={Boolean(cloning)}
+      onOpenChange={(open) => !open && !submitting && onClose()}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Clone {cloning?.name}</DialogTitle>
@@ -124,10 +162,14 @@ export const CloneRoleDialog: FC<CloneRoleDialogProps> = ({
           />
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={name.trim().length < 2} onClick={onClone}>
+          <Button
+            loading={submitting}
+            disabled={name.trim().length < 2 || submitting}
+            onClick={handleClone}
+          >
             Clone role
           </Button>
         </DialogFooter>
@@ -147,10 +189,21 @@ export const DeleteRoleDialog: FC<DeleteRoleDialogProps> = ({
   onClose,
   onDelete,
 }) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleDelete = async () => {
+    setSubmitting(true);
+    try {
+      await onDelete();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <Dialog
       open={Boolean(deleting)}
-      onOpenChange={(open) => !open && onClose()}
+      onOpenChange={(open) => !open && !submitting && onClose()}
     >
       <DialogContent>
         <DialogHeader>
@@ -162,13 +215,16 @@ export const DeleteRoleDialog: FC<DeleteRoleDialogProps> = ({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
           <Button
             variant="destructive"
-            disabled={Boolean(deleting && deleting.assignmentCount > 0)}
-            onClick={onDelete}
+            loading={submitting}
+            disabled={
+              submitting || Boolean(deleting && deleting.assignmentCount > 0)
+            }
+            onClick={handleDelete}
           >
             Delete role
           </Button>

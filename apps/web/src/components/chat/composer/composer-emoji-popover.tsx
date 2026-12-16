@@ -42,6 +42,7 @@ export function ComposerEmojiPopover({
               variant="custom"
               key={item}
               type="button"
+              aria-label={`Insert ${item}`}
               onClick={() => onInsert(item)}
               className="rounded-sm p-1 text-lg hover:bg-hover"
             >
@@ -57,6 +58,7 @@ export function ComposerEmojiPopover({
                 key={item.name}
                 type="button"
                 title={`:${item.name}:`}
+                aria-label={`Insert :${item.name}:`}
                 onClick={() => onInsert(`:${item.name}: `)}
                 className="flex items-center justify-center rounded-sm p-1 hover:bg-hover"
               >

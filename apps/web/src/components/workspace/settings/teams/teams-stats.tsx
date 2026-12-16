@@ -2,7 +2,12 @@
 
 import { PlusIcon } from "lucide-react";
 import { Button } from "@kyren/ui/components/shadcn/button";
-import { sortMembers, type AvailableMember, type Team, type TeamScopeCounts } from "./teams-types";
+import {
+  sortMembers,
+  type AvailableMember,
+  type Team,
+  type TeamScopeCounts,
+} from "./teams-types";
 
 type TeamsStatsProps = {
   teams: Team[];
@@ -84,7 +89,7 @@ export function TeamsEmptyState({
   onCreate: () => void;
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
       <p className="font-display font-semibold text-xl tracking-tight text-ink">
         No teams yet.
       </p>

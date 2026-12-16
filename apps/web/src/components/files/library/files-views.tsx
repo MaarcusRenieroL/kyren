@@ -159,7 +159,7 @@ export const FilesGridView: FC<FilesViewProps> = ({
       {files.map((file) => (
         <li
           key={file.id}
-          className="flex flex-col overflow-hidden rounded-xl border border-line"
+          className="flex flex-col overflow-hidden rounded-xl border border-hairline"
         >
           <div className="aspect-4/3 overflow-hidden">
             <FileThumb file={file} large />

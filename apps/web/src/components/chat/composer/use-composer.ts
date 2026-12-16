@@ -109,6 +109,7 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
     setIndex,
     options,
     slashQuery,
+    dismissSlash,
     detectTrigger,
     customList,
   } = useComposerOptions({ text, people, commands });
@@ -200,13 +201,17 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
     }
 
     const draft = { body, fileIds: ready.map((file) => file.id!) };
-    setText("");
-    setPending([]);
-    setTrigger(null);
-    chosen.current?.clear();
-    clearDraftRemote();
 
-    await onSend(draft);
+    try {
+      await onSend(draft);
+      setText("");
+      setPending([]);
+      setTrigger(null);
+      chosen.current?.clear();
+      clearDraftRemote();
+    } catch (error) {
+      toastError(error, "Could not send message");
+    }
     areaRef.current?.focus();
   };
 
@@ -222,11 +227,17 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
       return;
     }
 
-    setLater(false);
-    setText("");
-    setPending([]);
-    chosen.current?.clear();
-    await onSchedule(draft, at);
+    try {
+      await onSchedule(draft, at);
+      setLater(false);
+      setText("");
+      setPending([]);
+      setTrigger(null);
+      chosen.current?.clear();
+      clearDraftRemote();
+    } catch (error) {
+      toastError(error, "Could not schedule message");
+    }
     areaRef.current?.focus();
   };
 
@@ -240,7 +251,13 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
       }
       if (event.key === "Enter" || event.key === "Tab") {
         const selected = options[index]!;
-        if (!(selected.kind === "command" && event.key === "Enter" && slashQuery === selected.command.name)) {
+        if (
+          !(
+            selected.kind === "command" &&
+            event.key === "Enter" &&
+            slashQuery === selected.command.name
+          )
+        ) {
           event.preventDefault();
           pick(selected);
           return;
@@ -249,10 +266,15 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
       if (event.key === "Escape") {
         event.preventDefault();
         setTrigger(null);
+        dismissSlash();
         return;
       }
     }
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
       event.preventDefault();
       void send();
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { EditorContent } from "@tiptap/react";
 import { FileTextIcon, PlusIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
@@ -12,7 +12,7 @@ import { ActorAvatar } from "~/src/components/actor-avatar";
 import { formatDocDate, getDocProject } from "../../../lib/docs";
 import { MentionPopover } from "./mention-popover";
 import { VersionHistoryPanel } from "./version-history-panel";
-import { docsEditorClassName, markdownToHtml } from "./editor/doc-markdown";
+import { docsEditorClassName } from "./editor/doc-markdown";
 import { DocToolbar, slashCommands } from "./editor/doc-toolbar";
 import { DocHeader } from "./editor/doc-header";
 import { DocSidebar } from "./editor/doc-sidebar";
@@ -30,17 +30,35 @@ export function NotionEditorPage({ slug }: { slug: string }) {
   }, []);
 
   const d = useDocEditor({ slug });
+  const slashMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!d.showSlashMenu) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        slashMenuRef.current &&
+        !slashMenuRef.current.contains(event.target as Node)
+      ) {
+        d.setShowSlashMenu(false);
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [d.showSlashMenu, d.setShowSlashMenu]);
 
   if (d.isLoading) {
     return (
       <div className="flex min-h-[calc(100vh-3.5rem)] border-t">
-        <main className="min-w-0 flex-1 bg-background">
+        <div className="min-w-0 flex-1 bg-background">
+          <h1 className="sr-only">Loading document</h1>
           <div className="mx-auto max-w-4xl px-6 py-8">
             <div className="mb-8 h-6 w-72 animate-pulse rounded-md bg-muted" />
             <div className="h-12 w-full max-w-2xl animate-pulse rounded-md bg-muted" />
             <div className="mt-10 h-80 animate-pulse rounded-md bg-muted" />
           </div>
-        </main>
+        </div>
       </div>
     );
   }
@@ -89,7 +107,7 @@ export function NotionEditorPage({ slug }: { slug: string }) {
             : "xl:grid-cols-[minmax(0,1fr)_22rem]",
         )}
       >
-        <main
+        <div
           className={cn(
             "min-w-0 bg-canvas",
             splitCanvas && "border-r border-hairline",
@@ -118,6 +136,7 @@ export function NotionEditorPage({ slug }: { slug: string }) {
                 </span>
               </div>
 
+              <h1 className="sr-only">{d.title || "Untitled"}</h1>
               <Input
                 value={d.title}
                 onChange={(event) => d.setTitle(event.target.value)}
@@ -139,16 +158,21 @@ export function NotionEditorPage({ slug }: { slug: string }) {
                 onMention={() => d.setShowMentionMenu(true)}
               />
 
-              <div className="relative group">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-1 -left-10 hidden opacity-0 group-hover:opacity-100 lg:inline-flex"
-                  onClick={() => d.setShowSlashMenu((isOpen) => !isOpen)}
-                >
-                  <PlusIcon className="size-4" />
-                  <span className="sr-only">Insert block</span>
-                </Button>
+              <div ref={d.editorContainerRef} className="relative group">
+                {d.canEdit ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute top-1 -left-10 hidden opacity-0 group-hover:opacity-100 lg:inline-flex"
+                    onClick={() => {
+                      d.setSlashIndex(0);
+                      d.setShowSlashMenu((isOpen) => !isOpen);
+                    }}
+                  >
+                    <PlusIcon className="size-4" />
+                    <span className="sr-only">Insert block</span>
+                  </Button>
+                ) : null}
 
                 {d.editor ? (
                   <EditorContent
@@ -160,31 +184,67 @@ export function NotionEditorPage({ slug }: { slug: string }) {
                   <div className="min-h-[620px] animate-pulse rounded-lg bg-muted/40" />
                 )}
 
-                {d.showMentionMenu && (
+                {d.showMentionMenu && d.canEdit && (
                   <MentionPopover
                     isOpen={d.showMentionMenu}
                     onClose={() => d.setShowMentionMenu(false)}
                     onSelect={d.handleSelectMention}
+                    position={d.menuPosition}
                   />
                 )}
 
-                {d.showSlashMenu && (
+                {d.showSlashMenu && d.canEdit && (
                   <div
+                    ref={slashMenuRef}
                     role="menu"
                     aria-label="Insert block"
-                    className="absolute top-9 left-0 z-10 w-[300px] overflow-hidden rounded-2xl border border-hairline bg-overlay p-1.5 shadow-xl"
+                    style={
+                      d.menuPosition
+                        ? { top: d.menuPosition.top, left: d.menuPosition.left }
+                        : undefined
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        d.setShowSlashMenu(false);
+                        d.editor?.commands.focus();
+                      } else if (event.key === "ArrowDown") {
+                        event.preventDefault();
+                        d.setSlashIndex(
+                          (prev) => (prev + 1) % slashCommands.length,
+                        );
+                      } else if (event.key === "ArrowUp") {
+                        event.preventDefault();
+                        d.setSlashIndex(
+                          (prev) =>
+                            (prev - 1 + slashCommands.length) %
+                            slashCommands.length,
+                        );
+                      } else if (event.key === "Enter") {
+                        const cmd = slashCommands[d.slashIndex];
+                        if (cmd) {
+                          event.preventDefault();
+                          d.runEditorAction(cmd.action, true);
+                        }
+                      }
+                    }}
+                    className="absolute top-9 left-0 z-20 w-[300px] overflow-hidden rounded-2xl border border-hairline bg-overlay p-1.5 shadow-xl"
                   >
                     <div className="eyebrow px-2.5 pt-2 pb-1 text-[10px]">
                       Basic
                     </div>
-                    {slashCommands.map((command) => (
+                    {slashCommands.map((command, index) => (
                       <Button
                         variant="custom"
                         key={command.label}
                         type="button"
                         role="menuitem"
+                        onMouseEnter={() => d.setSlashIndex(index)}
                         onClick={() => d.runEditorAction(command.action, true)}
-                        className="flex h-9 w-full items-center gap-3 rounded-[10px] px-2 text-left text-sm outline-none hover:bg-hover focus-visible:bg-hover"
+                        className={cn(
+                          "flex h-9 w-full items-center gap-3 rounded-[10px] px-2 text-left text-sm outline-none hover:bg-hover focus-visible:bg-hover",
+                          index === d.slashIndex && "bg-hover",
+                        )}
                       >
                         <span className="flex size-6 shrink-0 items-center justify-center rounded-sm border border-hairline text-ink-2">
                           <command.icon className="size-3.5" />
@@ -213,7 +273,7 @@ export function NotionEditorPage({ slug }: { slug: string }) {
               selector={{ targetType: "doc", targetId: d.doc.id }}
             />
           </section>
-        </main>
+        </div>
 
         <DocSidebar
           splitCanvas={splitCanvas}
@@ -253,18 +313,11 @@ export function NotionEditorPage({ slug }: { slug: string }) {
         {historyOpen && d.doc ? (
           <VersionHistoryPanel
             docId={d.doc.id}
+            canEdit={d.canEdit}
             isOpen={historyOpen}
             onClose={() => setHistoryOpen(false)}
             currentUpdatedAt={d.doc.updatedAt}
-            onRestore={(restoredContent, updatedAt) => {
-              d.setDoc((currentDoc) =>
-                currentDoc
-                  ? { ...currentDoc, content: restoredContent, updatedAt }
-                  : currentDoc,
-              );
-              d.setContent(restoredContent);
-              d.editor?.commands.setContent(markdownToHtml(restoredContent));
-            }}
+            onRestore={d.restoreContent}
           />
         ) : null}
       </div>

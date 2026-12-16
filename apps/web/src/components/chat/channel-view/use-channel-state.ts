@@ -38,10 +38,13 @@ export function useChannelState({
 
   const readMarkFor = useRef<string | null>(null);
   const scrolledToUnread = useRef(false);
+  const scrolledAnchor = useRef<string | null>(null);
+  const markedUnread = useRef(false);
   const lastTyping = useRef(0);
   const list = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const lastCount = useRef(0);
+  const lastNewestId = useRef<string | null>(null);
 
   const channelId = channel?.id;
   const full = channel?.access === "full" ? channel : null;
@@ -55,6 +58,7 @@ export function useChannelState({
     sidebar,
     people,
   });
+  const { setMessages, setLocal, loadError, refresh: refreshMessages } = msgs;
 
   const loadChannel = useCallback(async () => {
     try {
@@ -68,16 +72,20 @@ export function useChannelState({
 
   useEffect(() => {
     setChannel(null);
-    msgs.setMessages(null);
-    msgs.setLocal([]);
+    setMessages(null);
+    setLocal([]);
     setError(null);
     setReadMark(null);
     setTypers([]);
     setReaders([]);
     readMarkFor.current = null;
     scrolledToUnread.current = false;
+    scrolledAnchor.current = null;
+    markedUnread.current = false;
+    lastCount.current = 0;
+    lastNewestId.current = null;
     void loadChannel();
-  }, [loadChannel]);
+  }, [loadChannel, setMessages, setLocal]);
 
   useEffect(() => {
     if (!full || readMarkFor.current === full.id) return;
@@ -88,24 +96,33 @@ export function useChannelState({
   }, [full]);
 
   useEffect(() => {
-    if (online && !msgs.loadError) return;
+    if (online && !loadError) return;
     setRetryIn(8);
     const intervalId = setInterval(() => {
       setRetryIn((v) => {
         if (v <= 1) {
-          void msgs.refresh();
+          void refreshMessages();
           return 8;
         }
         return v - 1;
       });
     }, 1000);
     return () => clearInterval(intervalId);
-  }, [online, msgs.loadError, msgs.refresh]);
+  }, [online, loadError, refreshMessages]);
 
   useEffect(() => {
     if (!channelId || !msgs.messages || !full?.joined) return;
-    if (msgs.messages.length === lastCount.current) return;
+    const newestId = msgs.messages[msgs.messages.length - 1]?.id ?? null;
+    if (markedUnread.current) return;
+    if (
+      msgs.messages.length === lastCount.current ||
+      (newestId && newestId === lastNewestId.current)
+    ) {
+      lastCount.current = msgs.messages.length;
+      return;
+    }
     lastCount.current = msgs.messages.length;
+    lastNewestId.current = newestId;
 
     if (document.visibilityState === "visible") {
       void trpc.chat.markRead
@@ -120,9 +137,14 @@ export function useChannelState({
     if (!el || !msgs.messages) return;
 
     if (anchor) {
-      document
-        .getElementById(`message-${anchor}`)
-        ?.scrollIntoView({ block: "center" });
+      if (scrolledAnchor.current !== anchor) {
+        const target = document.getElementById(`message-${anchor}`);
+        if (target) {
+          scrolledAnchor.current = anchor;
+          stickToBottom.current = false;
+          target.scrollIntoView({ block: "center" });
+        }
+      }
       return;
     }
 
@@ -192,7 +214,13 @@ export function useChannelState({
     typers,
     readers,
     readMark,
-    setReadMark,
+    setReadMark: (value: React.SetStateAction<Date | null>) => {
+      setReadMark((prev) => {
+        const next = typeof value === "function" ? value(prev) : value;
+        markedUnread.current = next !== null;
+        return next;
+      });
+    },
     retryIn,
     list,
     stickToBottom,

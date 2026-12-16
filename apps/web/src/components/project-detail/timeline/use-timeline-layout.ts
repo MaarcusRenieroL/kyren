@@ -82,15 +82,22 @@ export function useTimelineLayout({
   const timelineTasks: TimelineTask[] = useMemo(() => {
     const totalMs = endDate.getTime() - startDate.getTime();
 
-    return tasks.map((task, idx) => {
-      let taskDue: Date;
-      if (task.dueAt) {
-        taskDue = new Date(task.dueAt);
-        taskDue.setHours(0, 0, 0, 0);
-      } else {
-        taskDue = new Date(today);
-        taskDue.setDate(taskDue.getDate() + 3 + (idx % 7));
+    return tasks.map((task) => {
+      const isCritical = criticalSet.has(task.key);
+
+      if (!task.dueAt) {
+        return {
+          ...task,
+          computedStart: null,
+          computedDue: null,
+          startPercent: null,
+          widthPercent: null,
+          isCritical,
+        };
       }
+
+      const taskDue = new Date(task.dueAt);
+      taskDue.setHours(0, 0, 0, 0);
 
       const durationDays = Math.max(1, Math.min(10, task.estimatePoints ?? 2));
       const taskStart = new Date(taskDue);
@@ -98,18 +105,18 @@ export function useTimelineLayout({
 
       const startOffsetMs = taskStart.getTime() - startDate.getTime();
       const endOffsetMs = taskDue.getTime() - startDate.getTime();
+      const inWindow = endOffsetMs > 0 && startOffsetMs < totalMs;
 
-      const startPercent = Math.max(
-        0,
-        Math.min(100, (startOffsetMs / totalMs) * 100),
-      );
-      const endPercent = Math.max(
-        0,
-        Math.min(100, (endOffsetMs / totalMs) * 100),
-      );
-      const widthPercent = Math.max(2.5, endPercent - startPercent);
-
-      const isCritical = criticalSet.has(task.key);
+      const startPercent = inWindow
+        ? Math.max(0, Math.min(100, (startOffsetMs / totalMs) * 100))
+        : null;
+      const endPercent = inWindow
+        ? Math.max(0, Math.min(100, (endOffsetMs / totalMs) * 100))
+        : null;
+      const widthPercent =
+        startPercent !== null && endPercent !== null
+          ? Math.max(2.5, endPercent - startPercent)
+          : null;
 
       return {
         ...task,
@@ -120,7 +127,7 @@ export function useTimelineLayout({
         isCritical,
       };
     });
-  }, [tasks, startDate, endDate, today, criticalSet]);
+  }, [tasks, startDate, endDate, criticalSet]);
 
   return {
     timeBuckets,

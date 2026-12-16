@@ -2,8 +2,9 @@
 
 import { Button } from "@kyren/ui/shadcn/button";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
+import { toastError } from "@kyren/ui/index";
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { cn } from "@kyren/ui/lib/utils";
 import { ActorAvatar } from "~/src/components/actor-avatar";
@@ -14,6 +15,10 @@ export function TaskCard({ task }: { task: MessageView["tasks"][number] }) {
   const trpc = useTrpcClient();
   const [currentStatus, setCurrentStatus] = useState(task.status);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setCurrentStatus(task.status);
+  }, [task.status]);
 
   const toggleStatus = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -29,8 +34,9 @@ export function TaskCard({ task }: { task: MessageView["tasks"][number] }) {
         key: task.key,
         status: nextStatus,
       });
-    } catch {
+    } catch (error) {
       setCurrentStatus(prev);
+      toastError(error, "Could not update task status");
     } finally {
       setLoading(false);
     }

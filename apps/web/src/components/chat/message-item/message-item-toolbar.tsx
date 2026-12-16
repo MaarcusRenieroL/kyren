@@ -88,6 +88,7 @@ export function MessageItemToolbar({
 
       <MessageActionsMenu
         message={message}
+        canPost={canPost}
         canModerate={canModerate}
         inThread={inThread}
         actions={actions}

@@ -41,7 +41,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         title="Administration"
         description="Usage, security and setup for the whole organization."
@@ -78,11 +78,25 @@ export function useAdminData<K extends keyof Out>(
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+
     const procedure = trpc.admin[key] as unknown as {
       query: () => Promise<Out[K]>;
     };
 
-    procedure.query().then(setData, () => setFailed(true));
+    procedure.query().then(
+      (next) => {
+        if (!cancelled) setData(next);
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
   }, [trpc, key]);
 
   return { data, failed };
@@ -110,7 +124,7 @@ export const Stat = ({
   value: string;
   hint?: string;
 }) => (
-  <div className="rounded-xl border border-line p-4">
+  <div className="rounded-xl border border-hairline p-4">
     <dt className="text-xs text-ink-2">{label}</dt>
     <dd className="font-mono text-xl text-ink">{value}</dd>
     {hint ? <dd className="text-xs text-ink-3">{hint}</dd> : null}

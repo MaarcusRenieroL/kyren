@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  Shell,
-  Loading,
-  Stat,
-  formatBytes,
-  useAdminData,
-} from "./admin-shell";
+import { Shell, Loading, Stat, formatBytes, useAdminData } from "./admin-shell";
 
 export function AdminUsage() {
   const { data, failed } = useAdminData("usage");
@@ -26,7 +20,7 @@ export function AdminUsage() {
               Storage by uploader
             </h2>
             {data.uploaders.length ? (
-              <ul className="divide-y divide-line rounded-xl border border-line">
+              <ul className="divide-y divide-hairline rounded-xl border border-hairline">
                 {data.uploaders.map((row) => (
                   <li
                     key={row.name}

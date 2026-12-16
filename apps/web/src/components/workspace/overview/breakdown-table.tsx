@@ -88,7 +88,11 @@ export function Breakdown({
           </div>
         ))
       ) : (
-        <p className="px-3 py-4 text-sm text-ink-2">{empty}</p>
+        <div role="row">
+          <p role="cell" className="px-3 py-4 text-sm text-ink-2">
+            {empty}
+          </p>
+        </div>
       )}
     </div>
   );

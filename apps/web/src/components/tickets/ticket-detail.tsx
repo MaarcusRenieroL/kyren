@@ -42,13 +42,18 @@ export function TicketDetail({ id }: { id: string }) {
 
   usePageCrumb(`/tickets/${id}`, ticket?.ref ?? "Ticket");
 
-  async function run(action: () => Promise<unknown>, failure: string) {
+  async function run(
+    action: () => Promise<unknown>,
+    failure: string,
+  ): Promise<boolean> {
     setBusy(true);
     try {
       await action();
       reload();
+      return true;
     } catch (err) {
       toastError(failure, messageOf(err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -59,7 +64,7 @@ export function TicketDetail({ id }: { id: string }) {
       <div className="p-6">
         <EmptyState
           title="The ticket did not load"
-          description="Check your connection and try again."
+          description={messageOf(error)}
           action={<Button onClick={reload}>Retry</Button>}
         />
       </div>
@@ -108,7 +113,7 @@ export function TicketDetail({ id }: { id: string }) {
       : `${window.location.origin}${apiPath(`/support/${ticket.portalToken}`)}`;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         breadcrumbs={
           <Link
@@ -197,9 +202,7 @@ export function TicketDetail({ id }: { id: string }) {
                   id: ticket.id,
                   taskKey,
                 }),
-              taskKey
-                ? "Could not link the task"
-                : "Could not unlink the task",
+              taskKey ? "Could not link the task" : "Could not unlink the task",
             )
           }
         />

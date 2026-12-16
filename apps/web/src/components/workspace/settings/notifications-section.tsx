@@ -2,7 +2,7 @@
 
 import { Label } from "@kyren/ui/shadcn/label";
 import { Checkbox } from "@kyren/ui/shadcn/checkbox";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError } from "@kyren/ui/index";
@@ -32,21 +32,44 @@ export function NotificationsSection() {
     [trpc],
   );
   const [overrides, setOverrides] = useState<string[] | null>(null);
+  const [pendingKeys, setPendingKeys] = useState<Set<string>>(new Set());
   const muted = overrides ?? data?.mutedKinds ?? [];
+  const mutedRef = useRef<string[]>(muted);
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
 
-  async function toggle(kind: string, on: boolean) {
-    const previous = muted;
-    const next = on ? muted.filter((k) => k !== kind) : [...muted, kind];
+  useEffect(() => {
+    mutedRef.current = overrides ?? data?.mutedKinds ?? [];
+  }, [overrides, data?.mutedKinds]);
 
-    setOverrides(next);
-    try {
-      await trpc.notification.setPreferences.mutate({
-        mutedKinds: next as never,
-      });
-    } catch {
-      setOverrides(previous);
-      toastError("Could not save", "Check your connection and try again.");
-    }
+  function toggle(kind: string, on: boolean) {
+    const nextMuted = on
+      ? mutedRef.current.filter((k) => k !== kind)
+      : [...new Set([...mutedRef.current, kind])];
+
+    mutedRef.current = nextMuted;
+    setOverrides(nextMuted);
+    setPendingKeys((prev) => new Set(prev).add(kind));
+
+    queueRef.current = queueRef.current.then(async () => {
+      try {
+        await trpc.notification.setPreferences.mutate({
+          mutedKinds: mutedRef.current as never,
+        });
+      } catch {
+        const reverted = on
+          ? [...new Set([...mutedRef.current, kind])]
+          : mutedRef.current.filter((k) => k !== kind);
+        mutedRef.current = reverted;
+        setOverrides(reverted);
+        toastError("Could not save", "Check your connection and try again.");
+      } finally {
+        setPendingKeys((prev) => {
+          const next = new Set(prev);
+          next.delete(kind);
+          return next;
+        });
+      }
+    });
   }
 
   return (
@@ -74,9 +97,8 @@ export function NotificationsSection() {
                   aria-label={`Show ${label.toLowerCase()} in my inbox`}
                   className="size-4 accent-[var(--signal)]"
                   checked={!muted.includes(kind)}
-                  onCheckedChange={(checked) =>
-                    void toggle(kind, checked === true)
-                  }
+                  disabled={pendingKeys.has(kind)}
+                  onCheckedChange={(checked) => toggle(kind, checked === true)}
                 />
                 Show in my inbox
               </Label>
@@ -91,8 +113,9 @@ export function NotificationsSection() {
                 aria-label="Email me when I'm mentioned in chat"
                 className="size-4 accent-[var(--signal)]"
                 checked={!muted.includes("mention_email")}
+                disabled={pendingKeys.has("mention_email")}
                 onCheckedChange={(checked) =>
-                  void toggle("mention_email", checked === true)
+                  toggle("mention_email", checked === true)
                 }
               />
               Email me

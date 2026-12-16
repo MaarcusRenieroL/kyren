@@ -4,10 +4,7 @@ import Link from "next/link";
 import { ArrowRightIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Kbd } from "@kyren/ui/components/kbd";
-import {
-  StatusGlyph,
-  priorityLabels,
-} from "@kyren/ui/components/status-glyph";
+import { StatusGlyph, priorityLabels } from "@kyren/ui/components/status-glyph";
 import { cn } from "@kyren/ui/lib/utils";
 import { describeFocusReason } from "@kyren/utils";
 import { CreateTaskModal } from "~/src/features/tasks/components/create-task-modal";
@@ -261,7 +258,7 @@ export function TodayFocusHero({
               </h2>
               <p className="max-w-[520px] text-[15px] leading-[22px] text-ink-2">
                 Tasks you create or get assigned show up here, with the most
-                important one in this spot. Each gets a key like ZEN-1.
+                important one in this spot. Each gets a key like KYR-1.
               </p>
               {canCreateTask ? (
                 <div className="flex items-center gap-3.5">

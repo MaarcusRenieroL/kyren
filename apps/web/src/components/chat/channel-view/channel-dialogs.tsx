@@ -73,32 +73,18 @@ export function ChannelDialogs({
   newTask: string | null;
   setNewTask: (task: string | null) => void;
   preview: { file: AttachmentView; all: AttachmentView[] } | null;
-  setPreview: (p: { file: AttachmentView; all: AttachmentView[] } | null) => void;
+  setPreview: (
+    p: { file: AttachmentView; all: AttachmentView[] } | null,
+  ) => void;
   taskFrom: MessageView | null;
   setTaskFrom: (m: MessageView | null) => void;
 }) {
   return (
     <>
       {thread ? (
-        <div className="hidden w-[380px] shrink-0 lg:block">
+        <div className="fixed inset-0 z-40 bg-canvas lg:static lg:inset-auto lg:z-auto lg:w-[380px] lg:shrink-0 lg:bg-transparent">
           <ThreadPanel
-            messageId={thread}
-            channelName={isDm ? data.title : data.name}
-            meId={meId}
-            people={people}
-            canPost={canPost}
-            canAttach={canUpload && canPost}
-            offline={offline}
-            actions={actions}
-            onClose={() => setThread(null)}
-            onChanged={() => void refresh()}
-          />
-        </div>
-      ) : null}
-
-      {thread ? (
-        <div className="fixed inset-0 z-40 bg-canvas lg:hidden">
-          <ThreadPanel
+            key={thread}
             messageId={thread}
             channelName={isDm ? data.title : data.name}
             meId={meId}

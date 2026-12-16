@@ -122,7 +122,7 @@ export function TaskSubtasks({
       </div>
 
       {total > 0 && (
-        <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-surface-subtle">
+        <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-sunken">
           <div
             className="h-full bg-primary transition-all duration-300"
             style={{ width: `${percent}%` }}
@@ -191,7 +191,7 @@ export function TaskSubtasks({
               placeholder="Add a subtask..."
               aria-label="New subtask"
               disabled={isCreating}
-              className="h-8 w-full rounded-md border border-hairline bg-surface-subtle px-2.5 text-xs text-ink placeholder:text-ink-3 focus:border-ink-3 focus:bg-surface focus:outline-none"
+              className="h-8 w-full rounded-md border border-hairline bg-sunken px-2.5 text-xs text-ink placeholder:text-ink-3 focus:border-ink-3 focus:bg-surface focus:outline-none"
             />
           </div>
           <Button

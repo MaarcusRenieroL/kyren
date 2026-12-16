@@ -4,13 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const values = vi.fn();
 const onConflictDoNothing = vi.fn();
+const onConflictDoUpdate = vi.fn();
 
 vi.mock("@kyren/db", () => ({
   db: {
     insert: () => ({
       values: (rows: unknown) => {
         values(rows);
-        return { onConflictDoNothing };
+        return { onConflictDoNothing, onConflictDoUpdate };
       },
     }),
   },
@@ -47,18 +48,23 @@ describe("POST /api/email/events", () => {
     process.env.RESEND_WEBHOOK_SECRET = secret;
   });
 
-  it("puts a hard-bounced address on the suppression list", async () => {
+  it("puts a hard-bounced address on the suppression list and parses display names", async () => {
     const response = await POST(
       signed({
         type: "email.bounced",
-        data: { to: ["Gone@Example.com"], bounce: { type: "Permanent" } },
+        data: {
+          to: ["Gone@Example.com", "Alice <Alice@Example.com> "],
+          bounce: { type: "Permanent" },
+        },
       }),
     );
 
     expect(response.status).toBe(204);
     expect(values).toHaveBeenCalledWith([
       { email: "gone@example.com", reason: "bounced" },
+      { email: "alice@example.com", reason: "bounced" },
     ]);
+    expect(onConflictDoUpdate).toHaveBeenCalled();
   });
 
   it("suppresses a spam complaint, but not a temporary bounce", async () => {

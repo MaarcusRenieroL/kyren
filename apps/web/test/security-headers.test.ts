@@ -15,7 +15,10 @@ describe("security headers", () => {
 
   it("limits referrers and powerful browser features", () => {
     expect(byKey["Referrer-Policy"]).toBe("strict-origin-when-cross-origin");
-    expect(byKey["Permissions-Policy"]).toContain("camera=()");
+    expect(byKey["Permissions-Policy"]).toContain("camera=(self)");
+    expect(byKey["Permissions-Policy"]).toContain("microphone=(self)");
+    expect(byKey["Permissions-Policy"]).toContain("geolocation=()");
+    expect(byKey["Permissions-Policy"]).toContain("payment=()");
   });
 
   it("limits where scripts, frames, forms and plugins may come from", () => {

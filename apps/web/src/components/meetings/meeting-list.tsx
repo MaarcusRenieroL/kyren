@@ -18,7 +18,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Checkbox } from "@kyren/ui/shadcn/checkbox";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 
 import { useTrpcClient } from "@kyren/api/react";
@@ -29,6 +29,7 @@ import { Input } from "@kyren/ui/shadcn/input";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import { toastError } from "@kyren/ui/index";
 
+import { useCurrentUserId } from "~/src/components/permissions/permission-provider";
 import { useAsyncData } from "~/src/lib/use-async-data";
 
 const when = new Intl.DateTimeFormat(undefined, {
@@ -64,12 +65,26 @@ const meetingSchema = z.object({
 });
 type MeetingForm = z.infer<typeof meetingSchema>;
 
+const responseLabel: Record<string, string> = {
+  yes: "Going",
+  maybe: "Maybe",
+  no: "Not going",
+  invited: "Not answered",
+};
+
 /** Meetings the person organizes or is invited to, and a form to schedule one. */
 export function MeetingList({ canCreate }: { canCreate: boolean }) {
   const trpc = useTrpcClient();
+  const currentUserId = useCurrentUserId();
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [open, setOpen] = useState(false);
   const [inviteSearch, setInviteSearch] = useState("");
+  const tabRefs = useRef<Record<"upcoming" | "past", HTMLButtonElement | null>>(
+    {
+      upcoming: null,
+      past: null,
+    },
+  );
   const {
     register,
     handleSubmit,
@@ -95,10 +110,12 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
   );
   const people = useAsyncData(() => trpc.member.getMembers.query(), [trpc]);
 
-  const matches = (people.data ?? []).filter((person) =>
-    `${person.name ?? ""} ${person.email}`
-      .toLowerCase()
-      .includes(inviteSearch.trim().toLowerCase()),
+  const matches = (people.data ?? []).filter(
+    (person) =>
+      person.userId !== currentUserId &&
+      `${person.name ?? ""} ${person.email}`
+        .toLowerCase()
+        .includes(inviteSearch.trim().toLowerCase()),
   );
 
   async function schedule({
@@ -133,13 +150,20 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
   }
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-5 p-6">
+    <div className="flex w-full min-w-0 flex-col gap-5">
       <PageHeader
         title="Meetings"
         description="Video meetings with an agenda, shared notes and an AI recap."
         actions={
           canCreate ? (
-            <Button onClick={() => setOpen(true)}>Schedule a meeting</Button>
+            <Button
+              onClick={() => {
+                setValue("start", defaultStart());
+                setOpen(true);
+              }}
+            >
+              Schedule a meeting
+            </Button>
           ) : undefined
         }
       />
@@ -209,7 +233,7 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
               Agenda
               <Textarea {...register("agenda")} rows={3} maxLength={5000} />
             </Label>
-            <Collapsible className="rounded-lg border border-line">
+            <Collapsible className="rounded-lg border border-hairline">
               <CollapsibleTrigger asChild>
                 <Button
                   type="button"
@@ -219,7 +243,7 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
                   Invite people <span>{invited.length} selected</span>
                 </Button>
               </CollapsibleTrigger>
-              <CollapsibleContent className="grid gap-2 border-t border-line p-3">
+              <CollapsibleContent className="grid gap-2 border-t border-hairline p-3">
                 <Input
                   type="search"
                   aria-label="Search invitees"
@@ -249,13 +273,24 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
                       </span>
                     </Label>
                   ))}
-                  {!matches.length && (
+                  {people.status === "error" ? (
+                    <p role="alert" className="text-sm text-danger-text">
+                      Could not load people.{" "}
+                      <Button
+                        variant="custom"
+                        className="underline"
+                        onClick={people.reload}
+                      >
+                        Retry
+                      </Button>
+                    </p>
+                  ) : !matches.length ? (
                     <p className="text-sm text-ink-2">
                       {people.status === "loading"
                         ? "Loading people…"
                         : "No matching people."}
                     </p>
-                  )}
+                  ) : null}
                 </div>
               </CollapsibleContent>
             </Collapsible>
@@ -276,67 +311,89 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
         </DialogContent>
       </Dialog>
 
-      <div role="tablist" className="flex gap-2">
+      <div role="tablist" aria-label="Meetings" className="flex gap-2">
         {(["upcoming", "past"] as const).map((value) => (
           <Button
             key={value}
+            ref={(el) => {
+              tabRefs.current[value] = el;
+            }}
+            id={`meetings-tab-${value}`}
             role="tab"
             aria-selected={tab === value}
-            variant={tab === value ? "default" : "outline"}
+            aria-controls="meetings-panel"
+            tabIndex={tab === value ? 0 : -1}
+            variant={tab === value ? "secondary" : "outline"}
             size="sm"
             onClick={() => setTab(value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                const next = value === "upcoming" ? "past" : "upcoming";
+                setTab(next);
+                tabRefs.current[next]?.focus();
+              }
+            }}
           >
             {value === "upcoming" ? "Upcoming" : "Past"}
           </Button>
         ))}
       </div>
 
-      {meetings.status === "error" ? (
-        <p role="alert" className="text-sm text-danger-text">
-          Could not load your meetings.{" "}
-          <Button
-            variant="custom"
-            className="underline"
-            onClick={meetings.reload}
-          >
-            Try again
-          </Button>
-        </p>
-      ) : meetings.status === "ready" && !meetings.data.length ? (
-        <EmptyState
-          title={
-            tab === "upcoming" ? "No upcoming meetings" : "No past meetings"
-          }
-          description="Meetings you organize or are invited to show up here."
-        />
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {(meetings.data ?? []).map((meeting) => (
-            <li key={meeting.id}>
-              <Link
-                href={`/calendar/meetings/${meeting.id}`}
-                className="tile flex items-center justify-between gap-3 px-4 py-3 hover:bg-hover"
-              >
-                <span className="min-w-0">
-                  <span className="block truncate font-medium text-ink">
-                    {meeting.title}
-                    {meeting.status === "canceled" ? " (canceled)" : ""}
+      <div
+        id="meetings-panel"
+        role="tabpanel"
+        aria-labelledby={`meetings-tab-${tab}`}
+      >
+        {meetings.status === "loading" ? (
+          <p role="status" className="text-sm text-ink-2">
+            Loading meetings…
+          </p>
+        ) : meetings.status === "error" ? (
+          <p role="alert" className="text-sm text-danger-text">
+            Could not load your meetings.{" "}
+            <Button
+              variant="custom"
+              className="underline"
+              onClick={meetings.reload}
+            >
+              Try again
+            </Button>
+          </p>
+        ) : meetings.status === "ready" && !meetings.data.length ? (
+          <EmptyState
+            title={
+              tab === "upcoming" ? "No upcoming meetings" : "No past meetings"
+            }
+            description="Meetings you organize or are invited to show up here."
+          />
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {(meetings.data ?? []).map((meeting) => (
+              <li key={meeting.id}>
+                <Link
+                  href={`/calendar/meetings/${meeting.id}`}
+                  className="tile flex items-center justify-between gap-3 px-4 py-3 hover:bg-hover"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-ink">
+                      {meeting.title}
+                      {meeting.status === "canceled" ? " (canceled)" : ""}
+                    </span>
+                    <span className="text-sm text-ink-2">
+                      {when.format(new Date(meeting.startsAt))} ·{" "}
+                      {meeting.durationMinutes} min
+                    </span>
                   </span>
-                  <span className="text-sm text-ink-2">
-                    {when.format(new Date(meeting.startsAt))} ·{" "}
-                    {meeting.durationMinutes} min
+                  <span className="shrink-0 text-xs text-ink-3">
+                    {responseLabel[meeting.response] ?? meeting.response}
                   </span>
-                </span>
-                <span className="shrink-0 text-xs text-ink-3">
-                  {meeting.response === "invited"
-                    ? "Not answered"
-                    : meeting.response}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }

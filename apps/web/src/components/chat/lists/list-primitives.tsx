@@ -31,7 +31,7 @@ export function ListPage({
         <span className="flex size-9 items-center justify-center rounded-md bg-tint-teams">
           {icon}
         </span>
-        <h2 className="text-xl font-semibold">{title}</h2>
+        <h1 className="text-xl font-semibold">{title}</h1>
         {count ? (
           <span className="rounded-full border border-hairline px-2 py-px font-mono text-xs text-ink-2">
             {count}

@@ -103,7 +103,7 @@ export function CreateTaskFields({
                 ) : (
                   <span
                     aria-hidden="true"
-                    className="size-[22px] shrink-0 rounded-[7px] border-[1.5px] border-dashed border-line-strong"
+                    className="size-[22px] shrink-0 rounded-[7px] border-[1.5px] border-dashed border-hairline-strong"
                   />
                 )}
                 <SelectValue

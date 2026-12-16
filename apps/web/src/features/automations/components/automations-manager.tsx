@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@kyren/ui/shadcn/button";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { FC, useEffect, useState } from "react";
 import { ClockIcon, ZapIcon } from "lucide-react";
 
@@ -218,8 +219,9 @@ export const AutomationsManager: FC = () => {
       </div>
 
       {loading ? (
-        <div className="tile p-12 text-center text-ink-3 text-sm">
-          Loading automations...
+        <div className="flex flex-col gap-3" aria-busy="true">
+          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
         </div>
       ) : rules.length === 0 ? (
         <AutomationsEmptyState

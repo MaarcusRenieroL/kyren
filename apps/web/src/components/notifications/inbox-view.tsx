@@ -82,7 +82,7 @@ export function InboxView({
         </span>
         <div className="flex-1" />
         <Link
-          href={paths.settings()}
+          href={paths.accountNotifications()}
           className="rounded-sm text-xs text-ink-2 underline-offset-4 hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Notification settings

@@ -24,7 +24,9 @@ import { scopeLabels } from "./use-catalog";
 import type { AssignmentRow, Option, RoleOption } from "./assignments-types";
 import { AssignRoleCard } from "./assign-role-card";
 
-export const AssignmentsView: FC = () => {
+export const AssignmentsView: FC<{ organizationId?: string }> = ({
+  organizationId: initialOrganizationId = "",
+}) => {
   const trpc = useTrpcClient();
   const canAssign = usePermission("roles.assign");
   const [rows, setRows] = useState<AssignmentRow[] | null>(null);
@@ -37,7 +39,9 @@ export const AssignmentsView: FC = () => {
   const [principalType, setPrincipalType] = useState<"user" | "team">("user");
   const [principalId, setPrincipalId] = useState("");
   const [scopeId, setScopeId] = useState("");
-  const [organizationId, setOrganizationId] = useState("");
+  const [organizationId, setOrganizationId] = useState(initialOrganizationId);
+  const [assigning, setAssigning] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [assignments, roleList, memberList, teamList, projectList] =
@@ -70,8 +74,10 @@ export const AssignmentsView: FC = () => {
         label: project.name,
       })),
     );
-    setOrganizationId(roleList.data?.[0]?.organizationId ?? "");
-  }, [trpc]);
+    setOrganizationId(
+      initialOrganizationId || roleList.data?.[0]?.organizationId || "",
+    );
+  }, [trpc, initialOrganizationId]);
 
   useEffect(() => {
     void load();
@@ -80,44 +86,57 @@ export const AssignmentsView: FC = () => {
   const selectedRole = roles.find((role) => role.id === roleId);
 
   const assign = async () => {
-    if (!selectedRole) return;
+    if (!selectedRole || assigning) return;
 
     const resolvedScopeId =
       selectedRole.scope === "organization" ? organizationId : scopeId;
 
-    const { error } = await trpcResult(
-      trpc.permissions.assignments.assign.mutate({
-        roleId,
-        principalType,
-        principalId,
-        scopeType: selectedRole.scope as "organization" | "team" | "project",
-        scopeId: resolvedScopeId,
-      }),
-    );
+    if (!resolvedScopeId) return;
 
-    if (error) {
-      toastError(error.statusText, error.message);
+    setAssigning(true);
+    try {
+      const { error } = await trpcResult(
+        trpc.permissions.assignments.assign.mutate({
+          roleId,
+          principalType,
+          principalId,
+          scopeType: selectedRole.scope as "organization" | "team" | "project",
+          scopeId: resolvedScopeId,
+        }),
+      );
 
-      return;
+      if (error) {
+        toastError(error.statusText, error.message);
+
+        return;
+      }
+
+      toastSuccess("Role assigned");
+      await load();
+    } finally {
+      setAssigning(false);
     }
-
-    toastSuccess("Role assigned");
-    await load();
   };
 
   const unassign = async (id: string) => {
-    const { error } = await trpcResult(
-      trpc.permissions.assignments.unassign.mutate({ assignmentId: id }),
-    );
+    if (removingId) return;
+    setRemovingId(id);
+    try {
+      const { error } = await trpcResult(
+        trpc.permissions.assignments.unassign.mutate({ assignmentId: id }),
+      );
 
-    if (error) {
-      toastError(error.statusText, error.message);
+      if (error) {
+        toastError(error.statusText, error.message);
 
-      return;
+        return;
+      }
+
+      toastSuccess("Assignment removed");
+      await load();
+    } finally {
+      setRemovingId(null);
     }
-
-    toastSuccess("Assignment removed");
-    await load();
   };
 
   if (!rows) {
@@ -147,6 +166,8 @@ export const AssignmentsView: FC = () => {
           people={people}
           teams={teams}
           projects={projects}
+          organizationId={organizationId}
+          assigning={assigning}
           onAssign={assign}
         />
       ) : null}
@@ -181,6 +202,8 @@ export const AssignmentsView: FC = () => {
                         <Button
                           variant="outline"
                           size="icon-sm"
+                          loading={removingId === row.id}
+                          disabled={removingId !== null}
                           aria-label={`Remove ${row.roleName} from ${row.principalName}`}
                           onClick={() => unassign(row.id)}
                         >

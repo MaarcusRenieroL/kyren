@@ -93,6 +93,7 @@ export const GeneralFormFields: FC<{
                 /projects/
               </span>
               <Input
+                appearance="native"
                 id="project-slug"
                 autoComplete="off"
                 aria-invalid={Boolean(errors.slug)}

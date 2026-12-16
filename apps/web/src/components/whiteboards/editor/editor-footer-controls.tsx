@@ -47,7 +47,11 @@ export function EditorFooterControls({
   return (
     <>
       {presenting !== null ? (
-        <div className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-line bg-canvas px-3 py-2 text-sm shadow-lg">
+        <div
+          role="region"
+          aria-label="Presentation controls"
+          className="absolute bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-xl border border-hairline bg-canvas px-3 py-2 text-sm shadow-lg"
+        >
           <Button
             size="sm"
             variant="ghost"
@@ -73,7 +77,7 @@ export function EditorFooterControls({
           </Button>
         </div>
       ) : (
-        <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-xl border border-line bg-canvas p-1 shadow-sm">
+        <div className="absolute bottom-3 left-3 z-10 flex items-center gap-1 rounded-xl border border-hairline bg-canvas p-1 shadow-sm">
           <Button
             size="icon-sm"
             variant="ghost"
@@ -128,7 +132,7 @@ export function EditorFooterControls({
           </Button>
           {canEdit ? (
             <>
-              <span className="mx-1 h-5 w-px bg-line" aria-hidden />
+              <span className="mx-1 h-5 w-px bg-hairline" aria-hidden />
               <Button
                 size="icon-sm"
                 variant="ghost"

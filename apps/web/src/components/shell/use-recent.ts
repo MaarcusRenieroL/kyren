@@ -4,12 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 
 export type RecentItem = { href: string; label: string };
 
-const storageKey = "zentro:recent";
+const storageKey = "kyren:recent";
+const legacyStorageKey = "zentro:recent";
 const limit = 5;
 
 function read(): RecentItem[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    const raw =
+      localStorage.getItem(storageKey) ??
+      localStorage.getItem(legacyStorageKey);
+    const parsed = JSON.parse(raw ?? "[]");
 
     return Array.isArray(parsed) ? (parsed as RecentItem[]) : [];
   } catch {

@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  type FC,
-  type KeyboardEvent,
-  useState,
-} from "react";
+import { type FC, type KeyboardEvent, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
@@ -95,7 +91,7 @@ const CreateTaskModalInner: FC<Props> = (props) => {
             <DialogTitle className="text-lg font-semibold">
               New task
             </DialogTitle>
-            <span className="rounded-sm border border-dashed border-line-strong px-2 py-px font-mono text-xs text-ink-3">
+            <span className="rounded-sm border border-dashed border-hairline-strong px-2 py-px font-mono text-xs text-ink-3">
               {selected ? `${selected.taskKeyPrefix}-…` : "No key yet"}
             </span>
             <span className="flex-1" />

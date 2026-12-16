@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@kyren/ui/shadcn/button";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import {
   Select,
@@ -29,12 +30,16 @@ export function ProjectDocsPage() {
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [docs, setDocs] = useState<DocsListItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
 
     async function fetchProjectDocs() {
       try {
+        setIsLoading(true);
+        setLoadError(null);
         const [projectList, docsList] = await Promise.all([
           // The Projects module may be turned off; docs then fall back to the
           // workspace group.
@@ -45,6 +50,14 @@ export function ProjectDocsPage() {
         if (isMounted) {
           setProjects(projectList);
           setDocs(docsList);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setLoadError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load project docs",
+          );
         }
       } finally {
         if (isMounted) {
@@ -58,7 +71,7 @@ export function ProjectDocsPage() {
     return () => {
       isMounted = false;
     };
-  }, [trpc]);
+  }, [trpc, reloadTick]);
 
   const [project, setProject] = useState("all");
   const shown = useMemo(
@@ -112,10 +125,24 @@ export function ProjectDocsPage() {
             <Skeleton key={row} className="h-12" />
           ))}
         </div>
+      ) : loadError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-xl border border-danger/30 bg-danger/5 px-6 py-10 text-center"
+        >
+          <p className="text-sm text-danger-text">{loadError}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setReloadTick((tick) => tick + 1)}
+          >
+            Retry
+          </Button>
+        </div>
       ) : shown.length ? (
         <DocTable docs={shown} />
       ) : (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
           <p className="font-display font-semibold text-xl tracking-tight text-ink">
             No docs in this project yet.
           </p>

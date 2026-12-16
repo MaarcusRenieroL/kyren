@@ -15,48 +15,73 @@ export type FavoriteItem = {
   href: string;
 };
 
-// One list per page load, shared by every star and list that shows it.
-let cache: FavoriteItem[] | null = null;
-let inflight: Promise<FavoriteItem[] | null> | null = null;
-const listeners = new Set<(items: FavoriteItem[]) => void>();
+type CacheStore = {
+  cache: FavoriteItem[] | null;
+  inflight: Promise<FavoriteItem[] | null> | null;
+  listeners: Set<(items: FavoriteItem[] | null) => void>;
+};
 
-function publish(items: FavoriteItem[]) {
-  cache = items;
-  listeners.forEach((listener) => listener(items));
+// Scoped per tRPC client instance and cleared on organization switches.
+let stores = new WeakMap<object, CacheStore>();
+
+function getStore(key: object): CacheStore {
+  let store = stores.get(key);
+  if (!store) {
+    store = {
+      cache: null,
+      inflight: null,
+      listeners: new Set(),
+    };
+    stores.set(key, store);
+  }
+  return store;
+}
+
+export function invalidateFavoritesCache() {
+  stores = new WeakMap<object, CacheStore>();
+}
+
+function publish(store: CacheStore, items: FavoriteItem[]) {
+  store.cache = items;
+  store.listeners.forEach((listener) => listener(items));
 }
 
 /** The caller's stars, saved on the server and filtered by access. */
 export function useFavorites() {
   const trpc = useTrpcClient();
-  const [items, setItems] = useState<FavoriteItem[] | null>(cache);
+  const store = getStore(trpc);
+  const [items, setItems] = useState<FavoriteItem[] | null>(store.cache);
 
   useEffect(() => {
-    listeners.add(setItems);
+    const activeStore = getStore(trpc);
+    setItems(activeStore.cache);
+    activeStore.listeners.add(setItems);
 
-    if (!cache) {
-      inflight ??= trpc.favorite.list
+    if (!activeStore.cache) {
+      activeStore.inflight ??= trpc.favorite.list
         .query()
         .then((rows) => rows as FavoriteItem[])
         .catch(() => null);
-      void inflight.then((rows) => {
-        inflight = null;
+      void activeStore.inflight.then((rows) => {
+        activeStore.inflight = null;
 
         // A failed load is not "no favorites": leave the cache empty so the
         // next mount tries again, and a toggle never starts from a false list.
-        if (rows) publish(rows);
+        if (rows) publish(activeStore, rows);
       });
     }
 
     return () => {
-      listeners.delete(setItems);
+      activeStore.listeners.delete(setItems);
     };
   }, [trpc]);
 
   const toggle = useCallback(
     async (target: Omit<FavoriteItem, "key"> & { key?: string | null }) => {
+      const activeStore = getStore(trpc);
       // The server flips the star, so toggling from a list that never loaded
       // could undo the wrong thing.
-      if (!cache) {
+      if (!activeStore.cache) {
         toastError(
           new Error("Stars haven't loaded yet."),
           "Try again in a moment.",
@@ -64,13 +89,14 @@ export function useFavorites() {
         return;
       }
 
-      const current = cache;
+      const current = activeStore.cache;
       const starred = current.some(
         (item) => item.type === target.type && item.id === target.id,
       );
 
       // Show the change at once; undo it if the server says no.
       publish(
+        activeStore,
         starred
           ? current.filter(
               (item) => !(item.type === target.type && item.id === target.id),
@@ -81,7 +107,7 @@ export function useFavorites() {
       try {
         await trpc.favorite.toggle.mutate({ type: target.type, id: target.id });
       } catch (error) {
-        publish(current);
+        publish(activeStore, current);
         toastError(error, "Could not update the star");
       }
     },

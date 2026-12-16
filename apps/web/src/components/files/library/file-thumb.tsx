@@ -30,8 +30,8 @@ export function FileThumb({
           large
             ? "size-full object-cover"
             : compact
-              ? "size-7 shrink-0 rounded-md border border-line object-cover"
-              : "size-10 rounded-md border border-line object-cover"
+              ? "size-7 shrink-0 rounded-md border border-hairline object-cover"
+              : "size-10 rounded-md border border-hairline object-cover"
         }
       />
     );
@@ -43,8 +43,8 @@ export function FileThumb({
         large
           ? "flex size-full items-center justify-center bg-sunken text-ink-2"
           : compact
-            ? "flex size-7 shrink-0 items-center justify-center rounded-md border border-line bg-sunken text-ink-2"
-            : "flex size-10 items-center justify-center rounded-md border border-line bg-sunken text-ink-2"
+            ? "flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline bg-sunken text-ink-2"
+            : "flex size-10 items-center justify-center rounded-md border border-hairline bg-sunken text-ink-2"
       }
     >
       <FileIcon className={large ? "size-8" : "size-4"} aria-hidden />

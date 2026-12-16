@@ -53,30 +53,36 @@ export const PermissionLog: FC = () => {
     [],
   );
   const [actorUserId, setActorUserId] = useState<string>(allValue);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(
     async (next?: string) => {
-      const { data, error } = await trpcResult(
-        trpc.permissions.log.list.query({
-          limit: 30,
-          cursor: next,
-          actorUserId: actorUserId === allValue ? undefined : actorUserId,
-        }),
-      );
+      if (next) setLoadingMore(true);
+      try {
+        const { data, error } = await trpcResult(
+          trpc.permissions.log.list.query({
+            limit: 30,
+            cursor: next,
+            actorUserId: actorUserId === allValue ? undefined : actorUserId,
+          }),
+        );
 
-      if (error) {
-        toastError(error.statusText, error.message);
-        setItems([]);
+        if (error) {
+          toastError(error.statusText, error.message);
+          setItems([]);
 
-        return;
+          return;
+        }
+
+        setItems((current) =>
+          next
+            ? [...(current ?? []), ...(data.items as LogItem[])]
+            : (data.items as LogItem[]),
+        );
+        setCursor(data.nextCursor);
+      } finally {
+        if (next) setLoadingMore(false);
       }
-
-      setItems((current) =>
-        next
-          ? [...(current ?? []), ...(data.items as LogItem[])]
-          : (data.items as LogItem[]),
-      );
-      setCursor(data.nextCursor);
     },
     [trpc, actorUserId],
   );
@@ -187,7 +193,12 @@ export const PermissionLog: FC = () => {
       </Card>
 
       {cursor ? (
-        <Button variant="outline" onClick={() => load(cursor)}>
+        <Button
+          variant="outline"
+          loading={loadingMore}
+          disabled={loadingMore}
+          onClick={() => void load(cursor)}
+        >
           Load more
         </Button>
       ) : null}

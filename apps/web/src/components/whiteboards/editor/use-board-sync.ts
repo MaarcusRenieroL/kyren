@@ -1,8 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { bounds, clamp, live, union, type El } from "../canvas/model";
 import { mergeIn } from "../canvas/sync";
-import { POLL_MS, PRESENCE_MS, type Other, type SaveState, type View } from "./editor-types";
+import {
+  POLL_MS,
+  PRESENCE_MS,
+  type Other,
+  type SaveState,
+  type View,
+} from "./editor-types";
 
 export function useBoardSync({
   id,
@@ -27,7 +39,9 @@ export function useBoardSync({
 }) {
   const trpc = useTrpcClient();
   const [title, setTitle] = useState("");
-  const [state, setState] = useState<"loading" | "ready" | "missing">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "missing">(
+    "loading",
+  );
   const [canEdit, setCanEdit] = useState(false);
   const [viewerName, setViewerName] = useState("");
   const [save, setSave] = useState<SaveState>("saved");
@@ -39,6 +53,7 @@ export function useBoardSync({
   const seen = useRef<string | null>(null);
   const remote = useRef(new Map<string, number>());
   const pointer = useRef<{ x: number; y: number } | null>(null);
+  const needsInitialFit = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,32 +66,40 @@ export function useBoardSync({
         setCanEdit(board.canEdit);
         setViewerName(board.viewerName);
         seen.current = board.updatedAt;
+        needsInitialFit.current = true;
         setElements(board.elements as El[]);
         setState("ready");
-
-        const box = union(live(board.elements as El[]).map(bounds));
-        const rect = svgRef.current?.getBoundingClientRect();
-
-        if (box && rect) {
-          const k = clamp(
-            Math.min((rect.width - 120) / box.w, (rect.height - 160) / box.h),
-            0.2,
-            1,
-          );
-
-          setView({
-            k,
-            x: rect.width / 2 - (box.x + box.w / 2) * k,
-            y: rect.height / 2 - (box.y + box.h / 2) * k,
-          });
-        }
       })
       .catch(() => !cancelled && setState("missing"));
 
     return () => {
       cancelled = true;
     };
-  }, [trpc, id, setElements, setView, svgRef]);
+  }, [trpc, id, setElements]);
+
+  useEffect(() => {
+    if (state !== "ready" || !needsInitialFit.current) return;
+    const svg = svgRef.current;
+    if (!svg) return;
+    needsInitialFit.current = false;
+
+    const box = union(live(latest.current).map(bounds));
+    const rect = svg.getBoundingClientRect();
+
+    if (box && rect.width > 0 && rect.height > 0) {
+      const k = clamp(
+        Math.min((rect.width - 120) / box.w, (rect.height - 160) / box.h),
+        0.2,
+        1,
+      );
+
+      setView({
+        k,
+        x: rect.width / 2 - (box.x + box.w / 2) * k,
+        y: rect.height / 2 - (box.y + box.h / 2) * k,
+      });
+    }
+  }, [state, latest, setView, svgRef]);
 
   const busyIds = useRef(() => new Set<string>());
   busyIds.current = () => {

@@ -197,9 +197,6 @@ export function useChannelCommands({
         const until = parseWhen(args);
 
         await trpc.chat.statusSet.mutate({
-          emoji: null,
-          text: null,
-          clearInMinutes: null,
           dndMinutes:
             args === "off" || !until
               ? 0

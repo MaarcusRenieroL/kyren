@@ -25,8 +25,14 @@ export function UnreadDot({ unread }: { unread: boolean }) {
   );
 }
 
-/** "Arjun mentioned you in ZEN-18 Fix login…" with keys set in mono. */
-export function NotificationSentence({ item }: { item: NotificationItem }) {
+/** "Arjun mentioned you in KYR-18 Fix login…" with keys set in mono. */
+export function NotificationSentence({
+  item,
+  onNavigate,
+}: {
+  item: NotificationItem;
+  onNavigate?: () => void;
+}) {
   const { markRead } = useNotifications();
   const objectClass = item.objectIsKey
     ? "font-mono text-[13px]"
@@ -40,7 +46,10 @@ export function NotificationSentence({ item }: { item: NotificationItem }) {
         // The link covers the whole row; opening it marks the item read.
         <Link
           href={item.href}
-          onClick={() => markRead(item.id)}
+          onClick={() => {
+            markRead(item.id);
+            onNavigate?.();
+          }}
           className={cn(
             objectClass,
             "outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring",

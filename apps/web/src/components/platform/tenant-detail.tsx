@@ -1,23 +1,24 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useTrpcClient } from "@kyren/api/react";
 import { InlineAlert } from "@kyren/ui/components/inline-alert";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
 import { useAsyncData } from "~/src/lib/use-async-data";
-import {
-  Failed,
-  Title,
-  formatBytes,
-  formatDate,
-} from "./common";
+import { Failed, Title, formatBytes, formatDate } from "./common";
 import { Panel } from "./tenant-detail/panel";
-import { InspectionPanel, type InspectionData } from "./tenant-detail/inspection-panel";
+import {
+  InspectionPanel,
+  type InspectionData,
+} from "./tenant-detail/inspection-panel";
 import { DeletionPanel } from "./tenant-detail/deletion-panel";
 import { TenantActionsPanel } from "./tenant-detail/tenant-actions-panel";
-import { FeatureFlagsPanel, LimitsPanel } from "./tenant-detail/tenant-config-panels";
+import {
+  FeatureFlagsPanel,
+  LimitsPanel,
+} from "./tenant-detail/tenant-config-panels";
 
 export function TenantDetail({ id }: { id: string }) {
   const trpc = useTrpcClient();
@@ -31,6 +32,14 @@ export function TenantDetail({ id }: { id: string }) {
   const [members, setMembers] = useState<string | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
   const [inspection, setInspection] = useState<InspectionData | null>(null);
+
+  useEffect(() => {
+    setReason("");
+    setFlagsText(null);
+    setMembers(null);
+    setStorage(null);
+    setInspection(null);
+  }, [id]);
 
   async function run(work: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -145,7 +154,7 @@ export function TenantDetail({ id }: { id: string }) {
               link.href = url;
               link.download = `${organization.slug}-export.json`;
               link.click();
-              URL.revokeObjectURL(url);
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
             }, "Export downloaded")
           }
           onSuspend={() =>
@@ -168,11 +177,26 @@ export function TenantDetail({ id }: { id: string }) {
           busy={busy}
           onSaveFlags={() =>
             void run(async () => {
-              const flags = JSON.parse(flagsValue || "{}") as Record<
-                string,
-                boolean
-              >;
-              await trpc.platform.tenants.setFlags.mutate({ id, flags });
+              let parsed: unknown;
+              try {
+                parsed = JSON.parse(flagsValue || "{}");
+              } catch {
+                throw new Error("Feature flags must be valid JSON.");
+              }
+              if (
+                !parsed ||
+                typeof parsed !== "object" ||
+                Array.isArray(parsed) ||
+                Object.values(parsed).some((v) => typeof v !== "boolean")
+              ) {
+                throw new Error(
+                  "Feature flags must be a JSON object mapping names to true or false.",
+                );
+              }
+              await trpc.platform.tenants.setFlags.mutate({
+                id,
+                flags: parsed as Record<string, boolean>,
+              });
               setFlagsText(null);
             }, "Flags saved")
           }
@@ -186,10 +210,36 @@ export function TenantDetail({ id }: { id: string }) {
           busy={busy}
           onSaveLimits={() =>
             void run(async () => {
+              const membersTrimmed = membersValue.trim();
+              const storageTrimmed = storageValue.trim();
+              const parsedMembers = membersTrimmed
+                ? Number(membersTrimmed)
+                : null;
+              const parsedStorage = storageTrimmed
+                ? Number(storageTrimmed)
+                : null;
+
+              if (
+                parsedMembers !== null &&
+                (!Number.isInteger(parsedMembers) || parsedMembers < 1)
+              ) {
+                throw new Error(
+                  "Member limit must be a positive whole number.",
+                );
+              }
+              if (
+                parsedStorage !== null &&
+                (!Number.isInteger(parsedStorage) || parsedStorage < 1)
+              ) {
+                throw new Error(
+                  "Storage limit must be a positive whole number.",
+                );
+              }
+
               await trpc.platform.tenants.setLimits.mutate({
                 id,
-                members: membersValue.trim() ? Number(membersValue) : null,
-                storageMb: storageValue.trim() ? Number(storageValue) : null,
+                members: parsedMembers,
+                storageMb: parsedStorage,
               });
               setMembers(null);
               setStorage(null);

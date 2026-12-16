@@ -19,6 +19,7 @@ type VersionEntry = {
 
 type Props = {
   docId: string;
+  canEdit?: boolean;
   isOpen: boolean;
   onClose: () => void;
   /** The doc version on screen; a restore over a newer one is refused. */
@@ -29,6 +30,7 @@ type Props = {
 
 export const VersionHistoryPanel: FC<Props> = ({
   docId,
+  canEdit = true,
   isOpen,
   onClose,
   currentUpdatedAt,
@@ -68,6 +70,17 @@ export const VersionHistoryPanel: FC<Props> = ({
       active = false;
     };
   }, [docId, isOpen, trpc]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -118,125 +131,136 @@ export const VersionHistoryPanel: FC<Props> = ({
   };
 
   return (
-    <aside
-      aria-label="Document version history"
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-sm flex-col border-l border-hairline bg-surface/95 p-5 backdrop-blur-md shadow-2xl transition-all sm:w-96 dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-hairline/80 pb-3">
-        <div className="flex items-center gap-2">
-          <HistoryIcon className="size-4 text-signal" />
-          <h2 className="text-sm font-semibold text-ink">Version History</h2>
+    <>
+      <div
+        className="fixed inset-0 z-40 bg-ink/40"
+        aria-hidden="true"
+        onClick={onClose}
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Document version history"
+        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-sm flex-col border-l border-hairline bg-surface/95 p-5 backdrop-blur-md shadow-2xl transition-all sm:w-96 dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-hairline/80 pb-3">
+          <div className="flex items-center gap-2">
+            <HistoryIcon className="size-4 text-signal" />
+            <h2 className="text-sm font-semibold text-ink">Version History</h2>
+          </div>
+          <Button
+            variant="custom"
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-1 text-ink-3 transition-colors hover:bg-hover hover:text-ink cursor-pointer"
+            aria-label="Close version history"
+          >
+            <XIcon className="size-4" />
+          </Button>
         </div>
-        <Button
-          variant="custom"
-          type="button"
-          onClick={onClose}
-          className="rounded-lg p-1 text-ink-3 transition-colors hover:bg-hover hover:text-ink cursor-pointer"
-          aria-label="Close version history"
-        >
-          <XIcon className="size-4" />
-        </Button>
-      </div>
 
-      <div className="flex-1 overflow-y-auto divide-y divide-hairline/50 py-3">
-        {loading ? (
-          <div className="flex flex-col gap-3 py-4">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-16 animate-pulse rounded-xl bg-muted/40"
-              />
-            ))}
-          </div>
-        ) : history.length === 0 ? (
-          <div className="py-12 text-center text-xs text-ink-3">
-            No past versions recorded for this document yet.
-          </div>
-        ) : (
-          history.map((entry, index) => {
-            const isPreviewing = preview?.id === entry.id;
-            const isLatest = index === 0;
+        <div className="flex-1 overflow-y-auto divide-y divide-hairline/50 py-3">
+          {loading ? (
+            <div className="flex flex-col gap-3 py-4">
+              {[1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-16 animate-pulse rounded-xl bg-muted/40"
+                />
+              ))}
+            </div>
+          ) : history.length === 0 ? (
+            <div className="py-12 text-center text-xs text-ink-3">
+              No past versions recorded for this document yet.
+            </div>
+          ) : (
+            history.map((entry, index) => {
+              const isPreviewing = preview?.id === entry.id;
+              const isLatest = index === 0;
 
-            return (
-              <div
-                key={entry.id}
-                className={cn(
-                  "flex flex-col gap-2 rounded-xl p-3 transition-colors",
-                  isPreviewing ? "bg-hover/80" : "hover:bg-hover/40",
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <ActorAvatar name={entry.authorName} size={18} />
-                    <span className="truncate text-xs font-medium text-ink">
-                      {entry.authorName}
-                    </span>
-                    {isLatest && (
-                      <span className="rounded-full bg-signal/15 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-signal">
-                        Current
+              return (
+                <div
+                  key={entry.id}
+                  className={cn(
+                    "flex flex-col gap-2 rounded-xl p-3 transition-colors",
+                    isPreviewing ? "bg-hover/80" : "hover:bg-hover/40",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ActorAvatar name={entry.authorName} size={18} />
+                      <span className="truncate text-xs font-medium text-ink">
+                        {entry.authorName}
                       </span>
-                    )}
-                  </div>
-                  <span className="font-mono text-[11px] text-ink-3 shrink-0">
-                    {new Date(entry.savedAt).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                </div>
-
-                {entry.snippet ? (
-                  <p className="line-clamp-2 text-xs text-ink-3 font-mono bg-canvas/40 rounded-lg p-1.5 border border-hairline/40">
-                    {entry.snippet}
-                  </p>
-                ) : null}
-
-                {isPreviewing && (
-                  <div className="mt-1 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas p-2.5 text-xs text-ink">
-                    <div className="flex items-center justify-between text-[11px] text-ink-3 border-b border-hairline/60 pb-1">
-                      <span>Preview</span>
-                      <span>{entry.length} chars</span>
+                      {isLatest && (
+                        <span className="rounded-full bg-signal/15 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-signal">
+                          Current
+                        </span>
+                      )}
                     </div>
-                    <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-ink-2">
-                      {preview?.content ?? "Loading…"}
-                    </pre>
+                    <span className="font-mono text-[11px] text-ink-3 shrink-0">
+                      {new Date(entry.savedAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
                   </div>
-                )}
 
-                <div className="mt-1 flex items-center justify-end gap-2">
-                  <Button
-                    variant="custom"
-                    type="button"
-                    onClick={() => void togglePreview(entry)}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-ink-2 hover:bg-surface hover:text-ink transition-colors cursor-pointer"
-                  >
-                    <EyeIcon className="size-3" />
-                    <span>{isPreviewing ? "Hide" : "Preview"}</span>
-                  </Button>
+                  {entry.snippet ? (
+                    <p className="line-clamp-2 text-xs text-ink-3 font-mono bg-canvas/40 rounded-lg p-1.5 border border-hairline/40">
+                      {entry.snippet}
+                    </p>
+                  ) : null}
 
-                  {!isLatest && (
+                  {isPreviewing && (
+                    <div className="mt-1 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas p-2.5 text-xs text-ink">
+                      <div className="flex items-center justify-between text-[11px] text-ink-3 border-b border-hairline/60 pb-1">
+                        <span>Preview</span>
+                        <span>{entry.length} chars</span>
+                      </div>
+                      <pre className="max-h-36 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-ink-2">
+                        {preview?.content ?? "Loading…"}
+                      </pre>
+                    </div>
+                  )}
+
+                  <div className="mt-1 flex items-center justify-end gap-2">
                     <Button
                       variant="custom"
                       type="button"
-                      onClick={() => handleRestore(entry)}
-                      disabled={restoringId === entry.id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-ink px-2.5 py-1 text-[11px] font-semibold text-ink-inverse hover:opacity-90 transition-opacity cursor-pointer"
+                      onClick={() => void togglePreview(entry)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium text-ink-2 hover:bg-surface hover:text-ink transition-colors cursor-pointer"
                     >
-                      <RotateCcwIcon className="size-3" />
-                      <span>
-                        {restoringId === entry.id ? "Restoring..." : "Restore"}
-                      </span>
+                      <EyeIcon className="size-3" />
+                      <span>{isPreviewing ? "Hide" : "Preview"}</span>
                     </Button>
-                  )}
+
+                    {!isLatest && canEdit && (
+                      <Button
+                        variant="custom"
+                        type="button"
+                        onClick={() => handleRestore(entry)}
+                        disabled={restoringId === entry.id}
+                        className="inline-flex items-center gap-1 rounded-lg bg-ink px-2.5 py-1 text-[11px] font-semibold text-ink-inverse hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <RotateCcwIcon className="size-3" />
+                        <span>
+                          {restoringId === entry.id
+                            ? "Restoring..."
+                            : "Restore"}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </aside>
+              );
+            })
+          )}
+        </div>
+      </aside>
+    </>
   );
 };

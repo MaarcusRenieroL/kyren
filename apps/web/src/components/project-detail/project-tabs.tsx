@@ -2,7 +2,13 @@
 
 import { Button } from "@kyren/ui/shadcn/button";
 import Link from "next/link";
-import { FC, useState, type ReactNode } from "react";
+import {
+  FC,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 
 import { cn } from "@kyren/ui/lib/utils";
 
@@ -54,6 +60,7 @@ export const ProjectTabs: FC<Props> = ({
   brief,
 }) => {
   const [tab, setTab] = useState<TabId>("overview");
+  const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
 
   const tabs: Array<{
     id: TabId;
@@ -90,34 +97,66 @@ export const ProjectTabs: FC<Props> = ({
     { id: "activity", label: "Activity" },
   ];
 
+  const handleTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % tabs.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = tabs.length - 1;
+    }
+
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    if (!nextTab) return;
+    setTab(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
+
   return (
     <div className="w-full">
-      <div
-        role="tablist"
-        aria-label="Project sections"
-        className="tab-scroll flex gap-5 border-b border-hairline text-[15px]"
-      >
-        {tabs.map(({ id, label, count }) => (
-          <Button
-            variant="custom"
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={cn(
-              "-mb-px flex items-center gap-1.5 border-b-2 py-2.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors",
-              tab === id
-                ? "border-signal font-medium text-ink"
-                : "border-transparent text-ink-2 hover:text-ink",
-            )}
-          >
-            {label}
-            {count !== undefined ? (
-              <span className="font-mono text-xs text-ink-3">{count}</span>
-            ) : null}
-          </Button>
-        ))}
+      <div className="tab-scroll flex gap-5 border-b border-hairline text-[15px]">
+        <div
+          role="tablist"
+          aria-label="Project sections"
+          className="flex gap-5"
+        >
+          {tabs.map(({ id, label, count }, index) => (
+            <Button
+              variant="custom"
+              key={id}
+              ref={(el) => {
+                tabRefs.current[id] = el;
+              }}
+              id={`project-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={`project-tabpanel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              className={cn(
+                "-mb-px flex items-center gap-1.5 border-b-2 py-2.5 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring transition-colors",
+                tab === id
+                  ? "border-signal font-medium text-ink"
+                  : "border-transparent text-ink-2 hover:text-ink",
+              )}
+            >
+              {label}
+              {count !== undefined ? (
+                <span className="font-mono text-xs text-ink-3">{count}</span>
+              ) : null}
+            </Button>
+          ))}
+        </div>
         {/* Planned: shown dim so the tab bar tells the truth. */}
         <span
           aria-disabled="true"
@@ -131,7 +170,12 @@ export const ProjectTabs: FC<Props> = ({
       </div>
 
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <div role="tabpanel" className="min-w-0">
+        <div
+          role="tabpanel"
+          id={`project-tabpanel-${tab}`}
+          aria-labelledby={`project-tab-${tab}`}
+          className="min-w-0"
+        >
           {tab === "overview" ? (
             <div className="flex flex-col gap-7">
               <section

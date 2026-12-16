@@ -5,6 +5,7 @@ import { useTrpcClient } from "@kyren/api/react";
 import { EmptyState } from "@kyren/ui/components/empty-state";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
+import { NativeSelect } from "@kyren/ui/shadcn/native-select";
 import { toast, toastError } from "@kyren/ui/index";
 
 import { messageOf } from "../../tickets/labels";
@@ -12,11 +13,25 @@ import { formatMoney, toMajor, toMinor } from "../money";
 import type { Salaries } from "./payroll-types";
 import { SalaryHistory } from "./salary-history";
 
+const CURRENCIES = [
+  "USD",
+  "EUR",
+  "GBP",
+  "CAD",
+  "AUD",
+  "JPY",
+  "CHF",
+  "INR",
+  "SGD",
+  "NZD",
+] as const;
+
 export function SalariesTab() {
   const trpc = useTrpcClient();
   const [data, setData] = useState<Salaries | null>(null);
   const [failed, setFailed] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [currencies, setCurrencies] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -32,7 +47,14 @@ export function SalariesTab() {
   }, [load]);
 
   async function save(person: Salaries["people"][number]) {
-    const value = Number(drafts[person.id]);
+    const baseCurrency = person.currency ?? "USD";
+    const currency = currencies[person.id] ?? baseCurrency;
+    const raw =
+      drafts[person.id] ??
+      (person.annualSalary !== null
+        ? String(toMajor(person.annualSalary, baseCurrency))
+        : "");
+    const value = raw.trim() === "" ? NaN : Number(raw.trim());
 
     if (!Number.isFinite(value) || value < 0) {
       return toastError("Enter a salary", "Use a number such as 60000.");
@@ -41,10 +63,15 @@ export function SalariesTab() {
     try {
       await trpc.payroll.setSalary.mutate({
         employeeId: person.id,
-        annualSalary: toMinor(value, person.currency ?? "USD"),
-        currency: person.currency ?? "USD",
+        annualSalary: toMinor(value, currency),
+        currency,
       });
       setDrafts((current) => {
+        const next = { ...current };
+        delete next[person.id];
+        return next;
+      });
+      setCurrencies((current) => {
         const next = { ...current };
         delete next[person.id];
         return next;
@@ -81,9 +108,20 @@ export function SalariesTab() {
     );
 
   return (
-    <ul className="divide-y divide-line rounded-xl border border-line">
+    <ul className="divide-y divide-hairline rounded-xl border border-hairline">
       {data.people.map((person) => {
         const draft = drafts[person.id];
+        const baseCurrency = person.currency ?? "USD";
+        const currency = currencies[person.id] ?? baseCurrency;
+        const currencyOptions = CURRENCIES.includes(
+          baseCurrency as (typeof CURRENCIES)[number],
+        )
+          ? CURRENCIES
+          : [baseCurrency, ...CURRENCIES];
+        const dirty =
+          draft !== undefined ||
+          (currencies[person.id] !== undefined &&
+            currencies[person.id] !== baseCurrency);
 
         return (
           <li
@@ -112,12 +150,7 @@ export function SalariesTab() {
                   value={
                     draft ??
                     (person.annualSalary !== null
-                      ? String(
-                          toMajor(
-                            person.annualSalary,
-                            person.currency ?? "USD",
-                          ),
-                        )
+                      ? String(toMajor(person.annualSalary, baseCurrency))
                       : "")
                   }
                   onChange={(e) =>
@@ -127,14 +160,28 @@ export function SalariesTab() {
                     }))
                   }
                 />
-                <span className="w-10 text-xs text-ink-3">
-                  {person.currency ?? "USD"}
-                </span>
+                <NativeSelect
+                  aria-label={`Currency for ${person.name}`}
+                  value={currency}
+                  className="w-20"
+                  onChange={(e) =>
+                    setCurrencies((current) => ({
+                      ...current,
+                      [person.id]: e.target.value,
+                    }))
+                  }
+                >
+                  {currencyOptions.map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </NativeSelect>
                 <Button
                   type="submit"
                   size="sm"
                   variant="outline"
-                  disabled={draft === undefined}
+                  disabled={!dirty}
                 >
                   Save
                 </Button>

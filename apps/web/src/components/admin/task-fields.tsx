@@ -15,18 +15,27 @@ import { Shell } from "./admin-console";
 
 type Field = inferRouterOutputs<AppRouter>["customField"]["list"][number];
 
-const types = ["text", "number", "date", "select"] as const;
+const types = [
+  { value: "text", label: "Text" },
+  { value: "number", label: "Number" },
+  { value: "date", label: "Date" },
+  { value: "select", label: "Select" },
+] as const;
+
+type FieldType = (typeof types)[number]["value"];
 
 export function TaskFields() {
   const trpc = useTrpcClient();
   const [fields, setFields] = useState<Field[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [name, setName] = useState("");
-  const [type, setType] = useState<(typeof types)[number]>("text");
+  const [type, setType] = useState<FieldType>("text");
   const [choices, setChoices] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actingId, setActingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       setFields(await trpc.customField.list.query());
     } catch {
@@ -38,19 +47,29 @@ export function TaskFields() {
     void load();
   }, [load]);
 
+  const parsedOptions = choices
+    .split(",")
+    .map((choice) => choice.trim())
+    .filter(Boolean);
+
   async function create(event: FormEvent) {
     event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    if (type === "select" && parsedOptions.length === 0) {
+      toastError("Add at least one choice", "Separate choices with commas.");
+      return;
+    }
+
     setBusy(true);
 
     try {
       await trpc.customField.create.mutate({
-        name,
+        name: trimmedName,
         type,
-        options: choices
-          .split(",")
-          .map((choice) => choice.trim())
-          .filter(Boolean),
+        options: type === "select" ? parsedOptions : [],
       });
+      toastSuccess("Field added");
       setName("");
       setChoices("");
       await load();
@@ -68,12 +87,15 @@ export function TaskFields() {
       return;
     }
 
+    setActingId(field.id);
     try {
       await trpc.customField.remove.mutate({ id: field.id });
       toastSuccess("Field removed");
       await load();
     } catch (error) {
       toastError(error, "Could not remove the field.");
+    } finally {
+      setActingId(null);
     }
   }
 
@@ -106,14 +128,12 @@ export function TaskFields() {
             <span className="text-ink-2">Type</span>
             <NativeSelect
               value={type}
-              onChange={(event) =>
-                setType(event.target.value as (typeof types)[number])
-              }
-              className="h-9 w-32 capitalize"
+              onChange={(event) => setType(event.target.value as FieldType)}
+              className="h-9 w-32"
             >
               {types.map((option) => (
-                <option key={option} value={option} className="capitalize">
-                  {option}
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </NativeSelect>
@@ -127,7 +147,14 @@ export function TaskFields() {
               />
             </Label>
           ) : null}
-          <Button type="submit" disabled={busy || !name.trim()}>
+          <Button
+            type="submit"
+            disabled={
+              busy ||
+              !name.trim() ||
+              (type === "select" && parsedOptions.length === 0)
+            }
+          >
             Add field
           </Button>
         </form>
@@ -136,10 +163,14 @@ export function TaskFields() {
           <p role="alert" className="text-sm text-danger-text">
             Could not load the fields.
           </p>
-        ) : fields === null ? null : fields.length === 0 ? (
+        ) : fields === null ? (
+          <p role="status" className="text-sm text-ink-2">
+            Loading…
+          </p>
+        ) : fields.length === 0 ? (
           <p className="text-sm text-ink-3">No task fields yet.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-xl border border-line">
+          <ul className="divide-y divide-hairline rounded-xl border border-hairline">
             {fields.map((field) => (
               <li
                 key={field.id}
@@ -157,6 +188,7 @@ export function TaskFields() {
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={actingId === field.id}
                   aria-label={`Remove ${field.name}`}
                   onClick={() => void remove(field)}
                 >

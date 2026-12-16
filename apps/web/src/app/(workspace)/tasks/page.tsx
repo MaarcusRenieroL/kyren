@@ -38,6 +38,9 @@ export default function TasksPage() {
   const projectSlug = searchParams.get("project") ?? undefined;
   const initialStatus = toInitialStatus(searchParams.get("status"));
   const [tasks, setTasks] = useState<WorkspaceTask[] | null>(null);
+  const [projectNameFallback, setProjectNameFallback] = useState<
+    string | undefined
+  >(undefined);
   const [refreshToken, setRefreshToken] = useState(0);
   const [failed, setFailed] = useState(false);
   const trpc = useTrpcClient();
@@ -149,15 +152,18 @@ export default function TasksPage() {
       );
       setRefreshToken((token) => token + 1);
     } else {
-      toastSuccess(
-        `${plural(targets.length, "Task", "tasks")} ${
-          "status" in change
-            ? "moved"
-            : "dueAt" in change
-              ? "rescheduled"
-              : "reassigned"
-        }`,
-      );
+      const actionLabel =
+        "status" in change
+          ? "moved"
+          : "dueAt" in change
+            ? "rescheduled"
+            : "priority" in change
+              ? "reprioritized"
+              : "estimatePoints" in change
+                ? "updated"
+                : "reassigned";
+
+      toastSuccess(`${plural(targets.length, "Task", "tasks")} ${actionLabel}`);
     }
   }
 
@@ -185,6 +191,32 @@ export default function TasksPage() {
       toastSuccess(`${plural(selected.length, "Task", "tasks")} deleted`);
     }
   }
+
+  useEffect(() => {
+    if (!projectSlug) {
+      setProjectNameFallback(undefined);
+      return;
+    }
+
+    let isMounted = true;
+
+    trpc.project.getProjectBySlug
+      .query({ slug: projectSlug })
+      .then((project) => {
+        if (isMounted) {
+          setProjectNameFallback(project.name);
+        }
+      })
+      .catch(() => {
+        if (isMounted) {
+          setProjectNameFallback(undefined);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectSlug, trpc]);
 
   const fetchTasks = useCallback(async () => {
     const data = await trpc.task.getTasksByOrgId.query({});
@@ -242,7 +274,8 @@ export default function TasksPage() {
   }
 
   const projectName = projectSlug
-    ? tasks.find((task) => task.projectSlug === projectSlug)?.projectName
+    ? (tasks.find((task) => task.projectSlug === projectSlug)?.projectName ??
+      projectNameFallback)
     : undefined;
 
   return (

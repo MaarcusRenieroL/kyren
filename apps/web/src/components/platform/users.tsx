@@ -17,14 +17,18 @@ type Found = inferRouterOutputs<AppRouter>["platform"]["users"]["lookup"];
 export function PlatformUsers() {
   const trpc = useTrpcClient();
   const [query, setQuery] = useState("");
+  const [lastSearchedQuery, setLastSearchedQuery] = useState("");
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function search() {
+    const term = query.trim();
+    if (term.length < 2) return;
     setBusy(true);
 
     try {
-      setFound(await trpc.platform.users.lookup.query({ query }));
+      setFound(await trpc.platform.users.lookup.query({ query: term }));
+      setLastSearchedQuery(term);
     } catch (error) {
       toastError(error, "Could not search.");
     } finally {
@@ -38,7 +42,11 @@ export function PlatformUsers() {
     try {
       await work();
       toastSuccess(done);
-      setFound(await trpc.platform.users.lookup.query({ query }));
+      if (lastSearchedQuery.length >= 2) {
+        setFound(
+          await trpc.platform.users.lookup.query({ query: lastSearchedQuery }),
+        );
+      }
     } catch (error) {
       toastError(error, "That did not work.");
     } finally {
@@ -78,7 +86,7 @@ export function PlatformUsers() {
         {found?.map((user) => (
           <li
             key={user.id}
-            className="flex flex-col gap-2 rounded-xl border border-line p-4 text-sm"
+            className="flex flex-col gap-2 rounded-xl border border-hairline p-4 text-sm"
           >
             <div>
               <span className="font-medium">{user.name}</span>{" "}

@@ -82,6 +82,8 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
         <Label htmlFor="tk-subject">Subject</Label>
         <Input
           id="tk-subject"
+          required
+          maxLength={200}
           autoFocus
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
@@ -93,6 +95,8 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
           <Label htmlFor="tk-name">Requester</Label>
           <Input
             id="tk-name"
+            required
+            maxLength={120}
             value={requesterName}
             onChange={(e) => setRequesterName(e.target.value)}
           />
@@ -102,6 +106,7 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
           <Input
             id="tk-email"
             type="email"
+            maxLength={200}
             value={requesterEmail}
             onChange={(e) => setRequesterEmail(e.target.value)}
           />
@@ -127,6 +132,7 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
           <Label htmlFor="tk-category">Category (optional)</Label>
           <Input
             id="tk-category"
+            maxLength={60}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />
@@ -138,6 +144,7 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
         <Textarea
           id="tk-desc"
           rows={4}
+          maxLength={10000}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />

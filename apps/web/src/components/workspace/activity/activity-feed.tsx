@@ -5,6 +5,7 @@ import { FC, useCallback, useEffect, useState } from "react";
 
 import { actorName, describeEvent } from "@kyren/audit";
 import { useTrpcClient } from "@kyren/api/react";
+import { toastError } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 
@@ -47,23 +48,41 @@ export const ActivityFeed: FC<{
   const trpc = useTrpcClient();
   const [events, setEvents] = useState<FeedEvent[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const key = JSON.stringify(selector);
 
   const load = useCallback(
     async (next?: string) => {
-      const { data } = await trpcResult(
-        trpc.activity.list.query({
-          ...(JSON.parse(key) as FeedSelector),
-          cursor: next,
-        }),
-      );
+      if (next) setLoadingMore(true);
+      else setError(null);
 
-      setEvents((current) =>
-        next
-          ? [...(current ?? []), ...((data?.items ?? []) as FeedEvent[])]
-          : ((data?.items ?? []) as FeedEvent[]),
-      );
-      setCursor(data?.nextCursor ?? null);
+      try {
+        const { data, error: loadError } = await trpcResult(
+          trpc.activity.list.query({
+            ...(JSON.parse(key) as FeedSelector),
+            cursor: next,
+          }),
+        );
+
+        if (loadError) {
+          if (next) {
+            toastError(loadError.statusText, loadError.message);
+          } else {
+            setError(loadError.message || "Could not load activity.");
+          }
+          return;
+        }
+
+        setEvents((current) =>
+          next
+            ? [...(current ?? []), ...((data?.items ?? []) as FeedEvent[])]
+            : ((data?.items ?? []) as FeedEvent[]),
+        );
+        setCursor(data?.nextCursor ?? null);
+      } finally {
+        if (next) setLoadingMore(false);
+      }
     },
     [trpc, key],
   );
@@ -71,6 +90,17 @@ export const ActivityFeed: FC<{
   useEffect(() => {
     void load();
   }, [load]);
+
+  if (error && !events) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-md border border-danger/40 bg-danger-subtle px-3 py-2 text-sm text-danger-text">
+        <span>{error}</span>
+        <Button variant="outline" size="sm" onClick={() => void load()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
 
   if (!events) {
     return <Skeleton className="h-32 w-full" />;
@@ -93,7 +123,13 @@ export const ActivityFeed: FC<{
         ))}
       </ul>
       {cursor ? (
-        <Button variant="outline" size="sm" onClick={() => load(cursor)}>
+        <Button
+          variant="outline"
+          size="sm"
+          loading={loadingMore}
+          disabled={loadingMore}
+          onClick={() => void load(cursor)}
+        >
           Load more
         </Button>
       ) : null}

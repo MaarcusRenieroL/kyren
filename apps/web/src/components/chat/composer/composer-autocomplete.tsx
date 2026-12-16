@@ -13,6 +13,7 @@ import { ActorAvatar } from "~/src/components/actor-avatar";
 import type { Option, Trigger } from "./composer-types";
 
 type ComposerAutocompleteProps = {
+  listboxId: string;
   options: Option[];
   index: number;
   trigger: Trigger | null;
@@ -22,6 +23,7 @@ type ComposerAutocompleteProps = {
 };
 
 export function ComposerAutocomplete({
+  listboxId,
   options,
   index,
   trigger,
@@ -43,6 +45,7 @@ export function ComposerAutocomplete({
 
   return (
     <div
+      id={listboxId}
       role="listbox"
       aria-label={heading}
       className="absolute bottom-full left-0 z-20 mb-2 w-80 max-w-full rounded-lg border border-hairline bg-popover p-1.5 shadow-lg"
@@ -64,6 +67,7 @@ export function ComposerAutocomplete({
         return (
           <Button
             variant="custom"
+            id={`${listboxId}-option-${optionIndex}`}
             key={key}
             type="button"
             role="option"

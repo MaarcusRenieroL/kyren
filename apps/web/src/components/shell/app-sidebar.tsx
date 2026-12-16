@@ -6,7 +6,9 @@ import { useNotifications } from "~/src/components/notifications/notifications-p
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ChevronDownIcon, XIcon } from "lucide-react";
+import { BlocksIcon, ChevronDownIcon, LifeBuoyIcon, XIcon } from "lucide-react";
+import { ModulesCatalogDialog } from "./modules-catalog-dialog";
+import { ReportKyrenIssueDialog } from "./report-kyren-issue-dialog";
 
 import { authClient } from "@kyren/auth/client";
 import { useTrpcClient } from "@kyren/api/react";
@@ -27,6 +29,7 @@ import {
 } from "@kyren/ui/shadcn/sidebar";
 import { cn } from "@kyren/ui/lib/utils";
 
+import { invalidateFavoritesCache } from "~/src/components/projects/favorites";
 import { getShellIcon } from "~/src/lib/module-icons";
 import { apiPath, paths } from "~/src/lib/paths";
 import { sidebarSectionLabel } from "~/src/lib/sidebar-navigation";
@@ -84,7 +87,9 @@ export function AppSidebar({
   const chatBadge = useChatBadge(modules.some((item) => item.id === "chat"));
   const active = findActiveModule(modules, pathname);
   const defaultSection =
-    active && active.id !== "settings" ? sidebarSectionLabel(active.id) : "Work";
+    active && active.id !== "settings"
+      ? sidebarSectionLabel(active.id)
+      : "Work";
   const { items: notifications } = useNotifications();
   const trpc = useTrpcClient();
   const mailEnabled = modules.some((item) => item.id === "mail");
@@ -141,12 +146,10 @@ export function AppSidebar({
     pathname: string;
     expanded: Record<string, boolean>;
   }>();
-  if (sectionOverrides && sectionOverrides.pathname !== pathname) {
-    setSectionOverrides(undefined);
-  }
-  const expandedOverrides = sectionOverrides?.pathname === pathname
-    ? sectionOverrides.expanded
-    : undefined;
+  const expandedOverrides =
+    sectionOverrides?.pathname === pathname
+      ? sectionOverrides.expanded
+      : undefined;
   const iconOnly = !isMobile && state === "collapsed";
   const itemSize = isMobile ? "h-11 text-[15px]" : "h-9";
   const close = () => setOpenMobile(false);
@@ -162,6 +165,7 @@ export function AppSidebar({
     }
 
     // A full load, so every query starts from the new organization.
+    invalidateFavoritesCache();
     window.location.assign(apiPath(paths.dashboard()));
   };
 
@@ -223,7 +227,9 @@ export function AppSidebar({
                   const isActive = item.id === active?.id;
                   const section = sidebarSectionLabel(item.id);
                   const expanded =
-                    iconOnly || (expandedOverrides?.[section] ?? section === defaultSection);
+                    iconOnly ||
+                    (expandedOverrides?.[section] ??
+                      section === defaultSection);
                   const unread = unreadByModule.get(item.id) ?? 0;
                   const previous = items[index - 1];
                   const startsSection =
@@ -234,7 +240,8 @@ export function AppSidebar({
                       {startsSection ? (
                         <li className="px-2 pt-3 pb-1 first-of-type:pt-0 group-data-[collapsible=icon]:hidden">
                           <h2>
-                            <button
+                            <Button
+                              variant="custom"
                               type="button"
                               aria-expanded={expanded}
                               data-state={expanded ? "open" : "closed"}
@@ -242,7 +249,9 @@ export function AppSidebar({
                                 setSectionOverrides((current) => ({
                                   pathname,
                                   expanded: {
-                                    ...(current?.pathname === pathname ? current.expanded : undefined),
+                                    ...(current?.pathname === pathname
+                                      ? current.expanded
+                                      : undefined),
                                     [section]: !expanded,
                                   },
                                 }))
@@ -251,7 +260,9 @@ export function AppSidebar({
                             >
                               <span className="flex-1">{section}</span>
                               {!expanded && (
-                                <UnreadBadge count={unreadBySection.get(section) ?? 0} />
+                                <UnreadBadge
+                                  count={unreadBySection.get(section) ?? 0}
+                                />
                               )}
                               <ChevronDownIcon
                                 aria-hidden="true"
@@ -260,7 +271,7 @@ export function AppSidebar({
                                   expanded && "rotate-180",
                                 )}
                               />
-                            </button>
+                            </Button>
                           </h2>
                         </li>
                       ) : null}
@@ -293,7 +304,10 @@ export function AppSidebar({
                                 {item.label}
                               </span>
                               {item.id === "tasks" && taskCount ? (
-                                <span aria-label={`${taskCount} open assigned tasks`} className="font-mono text-[11px] font-semibold px-1.5 py-0.2 rounded-full bg-signal/10 text-signal group-data-[collapsible=icon]:hidden">
+                                <span
+                                  aria-label={`${taskCount} open assigned tasks`}
+                                  className="font-mono text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-signal/10 text-signal group-data-[collapsible=icon]:hidden"
+                                >
                                   {taskCount}
                                 </span>
                               ) : null}
@@ -312,6 +326,8 @@ export function AppSidebar({
 
       {modules.some((item) => item.id === "settings") ? (
         <SidebarFooter className="px-3 pt-0 pb-3">
+          <ModulesCatalogTrigger itemSize={itemSize} />
+          <ReportKyrenIssueTrigger itemSize={itemSize} />
           {modules
             .filter((item) => item.id === "settings")
             .map((item) => {
@@ -351,6 +367,60 @@ export function AppSidebar({
         </SidebarFooter>
       ) : null}
     </Sidebar>
+  );
+}
+
+function ReportKyrenIssueTrigger({ itemSize }: { itemSize: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            tooltip="Report Kyren issue"
+            onClick={() => setOpen(true)}
+            className={cn(
+              itemSize,
+              "rounded-md text-ink-3 hover:bg-hover hover:text-ink",
+            )}
+          >
+            <LifeBuoyIcon />
+            <span className="group-data-[collapsible=icon]:hidden">
+              Report Kyren issue
+            </span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <ReportKyrenIssueDialog open={open} onOpenChange={setOpen} />
+    </>
+  );
+}
+
+function ModulesCatalogTrigger({ itemSize }: { itemSize: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton
+            tooltip="Modules"
+            onClick={() => setOpen(true)}
+            className={cn(
+              itemSize,
+              "rounded-md text-ink-2 hover:bg-hover hover:text-ink",
+            )}
+          >
+            <BlocksIcon />
+            <span className="group-data-[collapsible=icon]:hidden">
+              + Modules
+            </span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      <ModulesCatalogDialog open={open} onOpenChange={setOpen} />
+    </>
   );
 }
 

@@ -148,7 +148,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
                 setNameError(null);
               }}
               placeholder="e.g. Auto-move to Review when done"
-              className="h-9 rounded-lg border border-hairline bg-surface-subtle px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-lg border border-hairline bg-sunken px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {nameError ? (
               <p
@@ -174,7 +174,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Explain what this automation does"
-              className="h-9 rounded-lg border border-hairline bg-surface-subtle px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="h-9 rounded-lg border border-hairline bg-sunken px-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           </div>
 

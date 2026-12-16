@@ -28,7 +28,7 @@ export function AutomationTriggerForm({
   channels: Array<{ id: string; name: string }>;
 }) {
   return (
-    <div className="rounded-xl border border-hairline/80 bg-surface-subtle/50 p-3 flex flex-col gap-2.5">
+    <div className="rounded-xl border border-hairline/80 bg-sunken/50 p-3 flex flex-col gap-2.5">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-signal flex items-center gap-1">
         <ZapIcon className="size-3" /> When (Trigger)
       </span>

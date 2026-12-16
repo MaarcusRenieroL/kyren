@@ -21,6 +21,8 @@ import { RouteProgress } from "./route-progress";
 import { ShellContext } from "./shell-context";
 import { TopBar } from "./top-bar";
 import { TimeZoneSync } from "./time-zone-sync";
+import { MobileBottomNav } from "./mobile-bottom-nav";
+import { useRealtime } from "~/src/lib/use-realtime";
 
 type Props = {
   modules: ShellModule[];
@@ -55,6 +57,7 @@ export function AppShell({
   const [version, setVersion] = useState(0);
   const refreshPage = useCallback(() => setVersion((value) => value + 1), []);
   const shell = useMemo(() => ({ refreshPage }), [refreshPage]);
+  useRealtime();
 
   return (
     <ShellContext.Provider value={shell}>
@@ -87,7 +90,7 @@ export function AppShell({
                 <main
                   id="main"
                   tabIndex={-1}
-                  className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 overflow-x-clip px-4 pt-5 pb-12 outline-none md:px-(--gutter) md:pt-7 md:pb-16"
+                  className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 overflow-x-clip px-4 pt-5 pb-20 outline-none md:px-(--gutter) md:pt-7 md:pb-16"
                 >
                   <OfflineBanner />
                   <div
@@ -97,6 +100,7 @@ export function AppShell({
                     {children}
                   </div>
                 </main>
+                <MobileBottomNav />
               </SidebarInset>
             </SidebarProvider>
           </TooltipProvider>

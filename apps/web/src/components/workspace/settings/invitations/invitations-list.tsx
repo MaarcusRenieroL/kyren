@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FC } from "react";
+import { useEffect, useState, type FC } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2Icon, CircleDashedIcon, CircleIcon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
@@ -20,19 +20,28 @@ import {
 type InvitationsListProps = {
   invitations: InvitationRow[];
   canInvite: boolean;
+  now?: number;
 };
 
 export const InvitationsList: FC<InvitationsListProps> = ({
   invitations,
   canInvite,
+  now: initialNow,
 }) => {
   const canResend = usePermission("invitations.resend");
   const canCancel = usePermission("invitations.cancel");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [clientNow, setClientNow] = useState<number | null>(initialNow ?? null);
+
+  useEffect(() => {
+    if (initialNow == null) {
+      setClientNow(Date.now());
+    }
+  }, [initialNow]);
 
   const router = useRouter();
   const trpc = useTrpcClient();
-  const now = Date.now();
+  const now = clientNow ?? 0;
 
   const sent = invitations.filter(
     (invitation) =>
@@ -120,10 +129,7 @@ export const InvitationsList: FC<InvitationsListProps> = ({
                     </span>
                   ) : state === "expired" ? (
                     <span className="inline-flex items-center gap-1 rounded-sm border border-danger/50 bg-danger-subtle px-1.5 py-px text-[11px] text-danger-text">
-                      <CircleDashedIcon
-                        className="size-3"
-                        aria-hidden="true"
-                      />
+                      <CircleDashedIcon className="size-3" aria-hidden="true" />
                       Expired
                     </span>
                   ) : (
@@ -197,7 +203,7 @@ export const InvitationsList: FC<InvitationsListProps> = ({
           })}
         </ul>
       ) : (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
           <p className="font-display font-semibold text-xl tracking-tight text-ink">
             No invites waiting.
           </p>

@@ -13,20 +13,26 @@ export function AdminSecurity() {
   const trpc = useTrpcClient();
   const [required, setRequired] = useState<boolean | null>(null);
   const requireTwoFactor = required ?? data?.requireTwoFactor ?? false;
+  const [savingPolicy, setSavingPolicy] = useState(false);
   const [ai, setAi] = useState<boolean | null>(null);
   const aiEnabled = ai ?? data?.aiEnabled ?? false;
+  const [savingAi, setSavingAi] = useState(false);
 
   async function changeAi(next: boolean) {
+    setSavingAi(true);
     try {
       await trpc.organization.setAiPolicy.mutate({ enabled: next });
       setAi(next);
       toastSuccess(next ? "AI features are on" : "AI features are off");
     } catch (error) {
       toastError(error, "Could not change the AI setting.");
+    } finally {
+      setSavingAi(false);
     }
   }
 
   async function changePolicy(next: boolean) {
+    setSavingPolicy(true);
     try {
       await trpc.organization.setTwoFactorPolicy.mutate({ required: next });
       setRequired(next);
@@ -37,6 +43,8 @@ export function AdminSecurity() {
       );
     } catch (error) {
       toastError(error, "Could not change the requirement.");
+    } finally {
+      setSavingPolicy(false);
     }
   }
 
@@ -68,6 +76,7 @@ export function AdminSecurity() {
             <Label className="flex items-start gap-3 text-sm">
               <Checkbox
                 className="mt-0.5"
+                disabled={savingPolicy}
                 checked={requireTwoFactor}
                 onCheckedChange={(checked) =>
                   void changePolicy(checked === true)
@@ -92,6 +101,7 @@ export function AdminSecurity() {
             <Label className="flex items-start gap-3 text-sm">
               <Checkbox
                 className="mt-0.5"
+                disabled={savingAi}
                 checked={aiEnabled}
                 onCheckedChange={(checked) => void changeAi(checked === true)}
               />
@@ -112,7 +122,7 @@ export function AdminSecurity() {
             <h2 id="keys" className="text-sm font-semibold text-ink">
               Who can administer
             </h2>
-            <ul className="divide-y divide-line rounded-xl border border-line">
+            <ul className="divide-y divide-hairline rounded-xl border border-hairline">
               {data.privileged.map((person) => (
                 <li
                   key={person.id}
@@ -144,7 +154,7 @@ export function AdminSecurity() {
               <h2 id="stale" className="text-sm font-semibold text-ink">
                 Invitations still waiting
               </h2>
-              <ul className="divide-y divide-line rounded-xl border border-line">
+              <ul className="divide-y divide-hairline rounded-xl border border-hairline">
                 {data.staleInvitations.map((invite) => (
                   <li
                     key={invite.id}

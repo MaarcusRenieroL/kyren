@@ -6,6 +6,17 @@ import Link from "next/link";
 import { ArrowLeftIcon, SearchIcon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
+import { EmptyState } from "@kyren/ui/components/empty-state";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kyren/ui/shadcn/alert-dialog";
 import { Badge } from "@kyren/ui/shadcn/badge";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Card, CardContent } from "@kyren/ui/shadcn/card";
@@ -40,15 +51,25 @@ export const RoleEditor: FC<{ roleId: string }> = ({ roleId }) => {
   const [description, setDescription] = useState("");
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadError(null);
     const { data, error } = await trpcResult(
       trpc.permissions.roles.get.query({ id: roleId }),
     );
 
     if (error) {
+      setLoadError(error.message || "Could not load role.");
       toastError(error.statusText, error.message);
 
+      return;
+    }
+
+    if (!data) {
+      setLoadError("Role not found.");
       return;
     }
 
@@ -141,23 +162,46 @@ export const RoleEditor: FC<{ roleId: string }> = ({ roleId }) => {
   };
 
   const reset = async () => {
-    if (!role || !isBaseRole) return;
+    if (!role || !isBaseRole || resetting) return;
 
-    const { error } = await trpcResult(
-      trpc.permissions.roles.resetSystem.mutate({
-        systemKey: role.systemKey as "admin" | "member",
-      }),
-    );
+    setResetting(true);
+    try {
+      const { error } = await trpcResult(
+        trpc.permissions.roles.resetSystem.mutate({
+          systemKey: role.systemKey as "admin" | "member",
+        }),
+      );
 
-    if (error) {
-      toastError(error.statusText, error.message);
+      if (error) {
+        toastError(error.statusText, error.message);
 
-      return;
+        return;
+      }
+
+      toastSuccess("Role reset to its defaults");
+      setConfirmResetOpen(false);
+      await load();
+    } finally {
+      setResetting(false);
     }
-
-    toastSuccess("Role reset to its defaults");
-    await load();
   };
+
+  if (loadError) {
+    return (
+      <EmptyState
+        title="Role could not be loaded"
+        description={loadError}
+        action={
+          <div className="flex gap-2">
+            <Button variant="outline" asChild>
+              <Link href={paths.rolesSettings()}>All roles</Link>
+            </Button>
+            <Button onClick={() => void load()}>Retry</Button>
+          </div>
+        }
+      />
+    );
+  }
 
   if (!role || !catalog) {
     return <Skeleton className="h-96 w-full" />;
@@ -267,16 +311,54 @@ export const RoleEditor: FC<{ roleId: string }> = ({ roleId }) => {
 
       {canEdit ? (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!dirty || saving} onClick={save}>
+          <Button
+            loading={saving}
+            disabled={!dirty || saving || resetting}
+            onClick={save}
+          >
             Save changes
           </Button>
           {isBaseRole ? (
-            <Button variant="outline" onClick={reset}>
+            <Button
+              variant="outline"
+              loading={resetting}
+              disabled={saving || resetting}
+              onClick={() => setConfirmResetOpen(true)}
+            >
               Reset to default
             </Button>
           ) : null}
         </div>
       ) : null}
+
+      <AlertDialog
+        open={confirmResetOpen}
+        onOpenChange={(open) => {
+          if (!open && !resetting) setConfirmResetOpen(false);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reset {role.name} to defaults?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Any custom permission changes on this system role will be replaced
+              with the default permissions.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resetting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={resetting}
+              onClick={(event) => {
+                event.preventDefault();
+                void reset();
+              }}
+            >
+              {resetting ? "Resetting..." : "Reset to default"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

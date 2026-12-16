@@ -13,6 +13,7 @@ export function Tile({
   favorite: boolean;
   onToggleFavorite: (id: string) => void;
 }) {
+  const hasTaskCounts = project.totalTasks != null;
   const total = project.totalTasks ?? 0;
   const done = project.doneTasks ?? 0;
   const pct = total ? Math.round((done / total) * 100) : 0;
@@ -50,24 +51,26 @@ export function Tile({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <span
-            role="progressbar"
-            aria-label={`${done} of ${total} tasks done`}
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted/60"
-          >
+        {hasTaskCounts ? (
+          <div className="flex items-center gap-2.5">
             <span
-              className="block h-full rounded-full bg-status-done transition-all duration-500"
-              style={{ width: `${pct}%` }}
-            />
-          </span>
-          <span className="font-mono text-xs font-medium text-ink-2">
-            {done}/{total}
-          </span>
-        </div>
+              role="progressbar"
+              aria-label={`${done} of ${total} tasks done`}
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted/60"
+            >
+              <span
+                className="block h-full rounded-full bg-status-done transition-all duration-500"
+                style={{ width: `${pct}%` }}
+              />
+            </span>
+            <span className="font-mono text-xs font-medium text-ink-2">
+              {done}/{total}
+            </span>
+          </div>
+        ) : null}
 
         <div className="mt-auto flex items-center gap-2 border-t border-hairline/60 pt-3.5 text-xs text-ink-2">
           <span

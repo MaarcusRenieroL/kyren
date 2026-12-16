@@ -8,7 +8,6 @@ import {
   TableBody,
   TableCell,
 } from "@kyren/ui/shadcn/table";
-import type { ReactNode } from "react";
 import { cn } from "@kyren/ui/lib/utils";
 import { useCustomEmoji } from "./custom-emoji";
 import { CodeBlock } from "./message-body/code-block";
@@ -111,7 +110,7 @@ export function MessageBody({
           return (
             <blockquote
               key={key}
-              className="my-1 border-l-2 border-line-strong pl-3 text-ink-2 whitespace-normal"
+              className="my-1 border-l-2 border-hairline-strong pl-3 text-ink-2 whitespace-normal"
             >
               {lines(block.lines, key)}
             </blockquote>

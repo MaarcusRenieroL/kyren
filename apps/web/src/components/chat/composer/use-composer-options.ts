@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { builtinShortcodes, useCustomEmoji } from "../custom-emoji";
-import type { LinkResult, Option, Person, SlashCommand, Trigger } from "./composer-types";
+import type {
+  LinkResult,
+  Option,
+  Person,
+  SlashCommand,
+  Trigger,
+} from "./composer-types";
 
 export interface UseComposerOptionsProps {
   text: string;
@@ -18,6 +24,7 @@ export interface UseComposerOptionsReturn {
   setIndex: (index: number | ((prev: number) => number)) => void;
   options: Option[];
   slashQuery?: string;
+  dismissSlash: () => void;
   detectTrigger: (value: string, caret: number) => void;
   customList: Array<{ name: string; url: string }>;
 }
@@ -32,8 +39,14 @@ export function useComposerOptions({
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [links, setLinks] = useState<LinkResult[]>([]);
   const [index, setIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
 
-  const slashQuery = /^\/([a-z]*)$/.exec(text)?.[1];
+  useEffect(() => {
+    setSlashDismissed(false);
+  }, [text]);
+
+  const rawSlashQuery = /^\/([a-z]*)$/.exec(text)?.[1];
+  const slashQuery = slashDismissed ? undefined : rawSlashQuery;
 
   const options = useMemo<Option[]>(() => {
     if (slashQuery !== undefined && commands.length) {
@@ -164,6 +177,7 @@ export function useComposerOptions({
     setIndex,
     options,
     slashQuery,
+    dismissSlash: () => setSlashDismissed(true),
     detectTrigger,
     customList: custom.list,
   };

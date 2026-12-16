@@ -33,7 +33,7 @@ export const tours: Record<string, TourDefinition> = {
         description:
           "Press ⌘K anywhere in Kyren to search across Tasks, Projects, Docs, and Chat channels with instant debounce.",
         bullets: [
-          "Search tasks by key (e.g. ZEN-42) or title",
+          "Search tasks by key (e.g. KYR-42) or title",
           "Switch between dark and light themes instantly",
           "Jump straight into customer tickets and HR records",
         ],
@@ -164,7 +164,7 @@ export const tours: Record<string, TourDefinition> = {
         description:
           "Turn static documentation into living specs. The system inspects linked tasks and automatically suggests Markdown status updates.",
         bullets: [
-          "Mentions of task keys (e.g. ZEN-12) auto-link to the work graph",
+          "Mentions of task keys (e.g. KYR-12) auto-link to the work graph",
           "1-click living spec append generating completed capability diffs",
           "Autonomous Custodian doc auto-categorization",
         ],

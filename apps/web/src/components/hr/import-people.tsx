@@ -14,6 +14,8 @@ import { Button } from "@kyren/ui/shadcn/button";
 
 import { parsePeopleCsv, type ParsedPeople } from "./import-rows";
 
+const MAX_CSV_BYTES = 5 * 1024 * 1024;
+
 export function ImportPeople() {
   const trpc = useTrpcClient();
   const router = useRouter();
@@ -24,6 +26,14 @@ export function ImportPeople() {
   async function readFile(file: File | undefined) {
     if (!file) return;
     setFileName(file.name);
+    if (file.size > MAX_CSV_BYTES) {
+      setParsed({
+        rows: [],
+        warnings: [],
+        error: "File is too large. Upload a CSV smaller than 5 MB.",
+      });
+      return;
+    }
     setParsed(parsePeopleCsv(await file.text()));
   }
 
@@ -51,7 +61,7 @@ export function ImportPeople() {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         breadcrumbs={
           <Link

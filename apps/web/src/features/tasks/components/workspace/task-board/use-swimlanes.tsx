@@ -52,7 +52,7 @@ export function useSwimlanes(
           id: "assignee-unassigned",
           title: "Unassigned",
           icon: (
-            <div className="flex size-5 items-center justify-center rounded-full bg-surface-subtle border border-hairline text-ink-3">
+            <div className="flex size-5 items-center justify-center rounded-full bg-sunken border border-hairline text-ink-3">
               <UserIcon className="size-3" />
             </div>
           ),

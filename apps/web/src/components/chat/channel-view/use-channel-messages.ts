@@ -32,15 +32,35 @@ export function useChannelMessages({
   const [loadError, setLoadError] = useState(false);
   const [local, setLocal] = useState<Local[]>([]);
   const unfurled = useRef(new Set<string>());
+  const loadingOlder = useRef(false);
+  const anchoredWindow = useRef(false);
 
   const refresh = useCallback(
     async (initial = false) => {
       if (!channelId || !full) return;
 
+      if (initial) {
+        anchoredWindow.current = Boolean(anchor);
+      }
+
       try {
-        const data = await trpc.chat.messages.query(
-          initial && anchor ? { channelId, aroundId: anchor } : { channelId },
-        );
+        let queryInput: {
+          channelId: string;
+          aroundId?: string;
+          after?: Date | string;
+        } = { channelId };
+
+        if (initial && anchor) {
+          queryInput = { channelId, aroundId: anchor };
+        } else if (!initial && anchoredWindow.current) {
+          const current = messagesRef.current;
+          const last = current?.[current.length - 1];
+          if (last) {
+            queryInput = { channelId, after: last.createdAt };
+          }
+        }
+
+        const data = await trpc.chat.messages.query(queryInput);
 
         setLoadError(false);
         setMessages((current) => {
@@ -64,9 +84,16 @@ export function useChannelMessages({
     [trpc, channelId, full, anchor],
   );
 
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const hasFull = full !== null;
+
   useEffect(() => {
-    if (full) void refresh(true);
-  }, [channelId, full === null]);
+    if (hasFull) void refreshRef.current(true);
+  }, [channelId, hasFull, anchor]);
 
   useEffect(() => {
     if (!full) return;
@@ -74,21 +101,26 @@ export function useChannelMessages({
   }, [full, refresh]);
 
   const loadOlder = async (listEl: HTMLDivElement | null) => {
-    if (!channelId || !messages?.length) return;
-    const first = messages[0]!;
-    const previousHeight = listEl?.scrollHeight ?? 0;
-    const data = await trpc.chat.messages.query({
-      channelId,
-      before: first.createdAt,
-    });
+    if (!channelId || !messages?.length || loadingOlder.current) return;
+    loadingOlder.current = true;
+    try {
+      const first = messages[0]!;
+      const previousHeight = listEl?.scrollHeight ?? 0;
+      const data = await trpc.chat.messages.query({
+        channelId,
+        before: first.createdAt,
+      });
 
-    setMessages((current) => [...data.messages, ...(current ?? [])]);
-    setHasMore(data.hasMore);
-    requestAnimationFrame(() => {
-      if (listEl) {
-        listEl.scrollTop = listEl.scrollHeight - previousHeight;
-      }
-    });
+      setMessages((current) => [...data.messages, ...(current ?? [])]);
+      setHasMore(data.hasMore);
+      requestAnimationFrame(() => {
+        if (listEl) {
+          listEl.scrollTop = listEl.scrollHeight - previousHeight;
+        }
+      });
+    } finally {
+      loadingOlder.current = false;
+    }
   };
 
   const deliver = useCallback(
@@ -137,7 +169,7 @@ export function useChannelMessages({
   );
 
   useEffect(() => {
-    if (!online) return;
+    if (!online || !navigator.onLine) return;
     for (const item of local.filter((e) => e.state === "queued")) {
       void deliver(item);
     }
@@ -154,10 +186,11 @@ export function useChannelMessages({
         !m.id.startsWith("local-"),
     );
     if (!pending.length) return;
-    for (const m of pending) unfurled.current.add(m.id);
+    const batch = pending.slice(0, 5);
+    for (const m of batch) unfurled.current.add(m.id);
 
     void Promise.all(
-      pending.slice(0, 5).map((m) =>
+      batch.map((m) =>
         trpc.chat.unfurl.mutate({ messageId: m.id }).catch(() => ({
           fetched: 0,
         })),

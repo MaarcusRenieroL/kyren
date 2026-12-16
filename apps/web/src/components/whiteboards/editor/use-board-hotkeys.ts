@@ -1,9 +1,10 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { holdsLabel, touch, type El } from "../canvas/model";
 import { rerouteAround } from "../canvas/geometry";
 import { tools, type Tool } from "./editor-types";
 
 export function useBoardHotkeys({
+  ready,
   canEdit,
   presenting,
   frames,
@@ -32,6 +33,7 @@ export function useBoardHotkeys({
   latest,
   addImage,
 }: {
+  ready: boolean;
   canEdit: boolean;
   presenting: number | null;
   frames: El[];
@@ -55,15 +57,33 @@ export function useBoardHotkeys({
   restack: (front: boolean) => void;
   setTool: (tool: Tool) => void;
   setEditing: (editing: { id: string; text: string } | null) => void;
-  replace: (els: El[]) => void;
+  replace: (els: El[], record?: boolean) => void;
   commit: (els: El[], record?: boolean) => void;
   latest: RefObject<El[]>;
   addImage: (file: File) => Promise<void>;
 }) {
+  const nudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (nudgeTimer.current) {
+        clearTimeout(nudgeTimer.current);
+        nudgeTimer.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (!ready) return;
       const target = event.target as HTMLElement;
-      if (target.closest("textarea, input, [role=dialog]")) return;
+      if (
+        target.closest(
+          "textarea, input, select, [contenteditable], [role=dialog], [role=alertdialog]",
+        )
+      ) {
+        return;
+      }
 
       const mod = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
@@ -125,11 +145,14 @@ export function useBoardHotkeys({
         event.preventDefault();
         setSelected(shown.map((el) => el.id));
       } else if (mod && key === "c") {
+        event.preventDefault();
         copy();
       } else if (mod && key === "x") {
+        event.preventDefault();
         copy();
         removeSelected();
       } else if (mod && key === "v") {
+        event.preventDefault();
         paste();
       } else if (mod && key === "d") {
         event.preventDefault();
@@ -160,17 +183,28 @@ export function useBoardHotkeys({
         setEditing({ id: selection[0]!.id, text: selection[0]!.text ?? "" });
       } else if (key.startsWith("arrow") && selection.length) {
         event.preventDefault();
+        const unlocked = selection.filter((el) => !el.locked);
+        if (!unlocked.length) return;
+
         const step = event.shiftKey ? 10 : 1;
         const dx =
           key === "arrowleft" ? -step : key === "arrowright" ? step : 0;
         const dy = key === "arrowup" ? -step : key === "arrowdown" ? step : 0;
 
+        const record = nudgeTimer.current === null;
+        if (nudgeTimer.current) clearTimeout(nudgeTimer.current);
+        nudgeTimer.current = setTimeout(() => {
+          nudgeTimer.current = null;
+        }, 400);
+
         replace(
-          selection
-            .filter((el) => !el.locked)
-            .map((el) => touch(el, { x: el.x + dx, y: el.y + dy })),
+          unlocked.map((el) => touch(el, { x: el.x + dx, y: el.y + dy })),
+          record,
         );
-        commit(rerouteAround(latest.current, new Set(selected)), false);
+        commit(
+          rerouteAround(latest.current, new Set(unlocked.map((el) => el.id))),
+          false,
+        );
       } else if (!mod && !event.altKey) {
         const pick = tools.find((one) => one.key === key);
         if (pick) setTool(pick.id);
@@ -178,11 +212,18 @@ export function useBoardHotkeys({
     }
 
     function onKeyUp(event: KeyboardEvent) {
+      if (!ready) return;
       if (event.key === " ") space.current = false;
     }
 
     function onPaste(event: ClipboardEvent) {
-      if (!canEdit || (event.target as HTMLElement).closest("textarea, input")) {
+      if (
+        !ready ||
+        !canEdit ||
+        (event.target as HTMLElement).closest(
+          "textarea, input, select, [contenteditable], [role=dialog], [role=alertdialog]",
+        )
+      ) {
         return;
       }
       const image = Array.from(event.clipboardData?.files ?? []).find((file) =>
@@ -204,6 +245,7 @@ export function useBoardHotkeys({
       window.removeEventListener("paste", onPaste);
     };
   }, [
+    ready,
     canEdit,
     presenting,
     frames,

@@ -78,7 +78,7 @@ export function useFilesLibrary() {
                 : filters.folder === "unfiled"
                   ? null
                   : filters.folder || folderId,
-            searchWithinFolder: Boolean(filters.folder),
+            searchWithinFolder: Boolean(filters.folder || folderId),
             offset: (page - 1) * pageSize,
             limit: pageSize + 1,
           }),
@@ -93,6 +93,17 @@ export function useFilesLibrary() {
         setHasNext(nextFiles.length > pageSize);
         setFiles(nextFiles.slice(0, pageSize));
         setFolders(nextFolders);
+        if (folderId && !nextFolders.some((item) => item.id === folderId)) {
+          setFolderId(null);
+        }
+        if (
+          filters.folder &&
+          filters.folder !== "all" &&
+          filters.folder !== "unfiled" &&
+          !nextFolders.some((item) => item.id === filters.folder)
+        ) {
+          setFilters((current) => ({ ...current, folder: "" }));
+        }
         setUsage(nextUsage);
         setFailed(false);
       } catch {
@@ -145,12 +156,15 @@ export function useFilesLibrary() {
 
   async function rename(file: LibraryFile) {
     const name = draft.trim();
-    setRenaming(null);
 
-    if (!name || name === file.name) return;
+    if (!name || name === file.name) {
+      setRenaming(null);
+      return;
+    }
 
     try {
       await trpc.files.rename.mutate({ id: file.id, name });
+      setRenaming(null);
       load();
     } catch (error) {
       toastError(
@@ -188,6 +202,9 @@ export function useFilesLibrary() {
     try {
       await trpc.files.deleteFolder.mutate({ id: folder.id });
       setFolderId(null);
+      setFilters((current) =>
+        current.folder === folder.id ? { ...current, folder: "" } : current,
+      );
       toast.success("Folder deleted");
     } catch (error) {
       toastError(

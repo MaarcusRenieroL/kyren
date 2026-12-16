@@ -10,10 +10,10 @@ import { initialsOf } from "@kyren/ui/lib/tone";
 // on a Thread, beside a team pulse that keeps moving. The names are
 // illustrative; nothing here is read from an account.
 const thread = [
-  { kind: "PROJECT", key: "ZEN", title: "Kyren Web", meta: "31 open" },
+  { kind: "PROJECT", key: "KYR", title: "Kyren Web", meta: "31 open" },
   {
     kind: "TASK",
-    key: "ZEN-18",
+    key: "KYR-18",
     title: "Fix login redirect loop",
     meta: "In progress",
     live: true,
@@ -25,7 +25,7 @@ const thread = [
 ];
 
 const events = [
-  { who: "Tom", verb: "finished", key: "ZEN-14", rest: "", status: "done" },
+  { who: "Tom", verb: "finished", key: "KYR-14", rest: "", status: "done" },
   {
     who: "Arjun",
     verb: "moved",
@@ -40,7 +40,7 @@ const events = [
     rest: "",
     status: "in-progress",
   },
-  { who: "Lena", verb: "finished", key: "ZEN-21", rest: "", status: "done" },
+  { who: "Lena", verb: "finished", key: "KYR-21", rest: "", status: "done" },
   {
     who: "Priya",
     verb: "moved",
@@ -51,7 +51,7 @@ const events = [
   {
     who: "Tom",
     verb: "started",
-    key: "ZEN-22",
+    key: "KYR-22",
     rest: "",
     status: "in-progress",
   },

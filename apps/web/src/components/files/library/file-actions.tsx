@@ -29,7 +29,7 @@ export const FileActions: FC<FileActionsProps> = ({
   onRemove,
 }) => {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <Button variant="ghost" size="icon-sm" asChild>
         <a
           href={file.url}
@@ -46,7 +46,7 @@ export const FileActions: FC<FileActionsProps> = ({
         >
           <SelectTrigger
             aria-label={`Move ${file.name}`}
-            className="h-8 w-36 text-xs"
+            className="h-8 min-w-20 max-w-36 flex-1 text-xs"
           >
             <SelectValue />
           </SelectTrigger>
@@ -105,6 +105,7 @@ export const FileName: FC<FileNameProps> = ({
     return (
       <Input
         autoFocus
+        maxLength={255}
         value={draft}
         aria-label="File name"
         onChange={(event) => onDraftChange(event.target.value)}

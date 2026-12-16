@@ -17,7 +17,7 @@ describe("taking in the server's copy", () => {
     );
 
     expect(merged[0]!.x).toBe(99);
-    expect(remote.get("a")).toBe(4);
+    expect(remote.get("a")).toBeUndefined();
   });
 
   it("leaves a shape alone while this person is dragging it", () => {

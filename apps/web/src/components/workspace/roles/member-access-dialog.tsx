@@ -65,6 +65,7 @@ export const MemberAccessDialog: FC<Props> = ({
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [orgRoles, setOrgRoles] = useState<RoleOption[]>([]);
   const [roleId, setRoleId] = useState("");
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const [assignmentResult, overrideResult, roleResult] = await Promise.all([
@@ -89,17 +90,24 @@ export const MemberAccessDialog: FC<Props> = ({
   const run = async (
     request: Promise<unknown>,
     successMessage: string,
-  ): Promise<void> => {
-    const { error } = await trpcResult(request);
+    key: string,
+  ): Promise<boolean> => {
+    setPendingKey(key);
+    try {
+      const { error } = await trpcResult(request);
 
-    if (error) {
-      toastError(error.statusText, error.message);
+      if (error) {
+        toastError(error.statusText, error.message);
 
-      return;
+        return false;
+      }
+
+      toastSuccess(successMessage);
+      await load();
+      return true;
+    } finally {
+      setPendingKey(null);
     }
-
-    toastSuccess(successMessage);
-    await load();
   };
 
   const organizationId = orgRoles[0]?.organizationId ?? "";
@@ -134,12 +142,15 @@ export const MemberAccessDialog: FC<Props> = ({
                     <Button
                       variant="ghost"
                       size="sm"
+                      loading={pendingKey === `unassign:${assignment.id}`}
+                      disabled={pendingKey !== null}
                       onClick={() =>
-                        run(
+                        void run(
                           trpc.permissions.assignments.unassign.mutate({
                             assignmentId: assignment.id,
                           }),
                           "Role removed",
+                          `unassign:${assignment.id}`,
                         )
                       }
                     >
@@ -169,9 +180,10 @@ export const MemberAccessDialog: FC<Props> = ({
                 </SelectContent>
               </Select>
               <Button
-                disabled={!roleId}
-                onClick={() =>
-                  run(
+                loading={pendingKey === "assign"}
+                disabled={!roleId || !organizationId || pendingKey !== null}
+                onClick={async () => {
+                  const ok = await run(
                     trpc.permissions.assignments.assign.mutate({
                       roleId,
                       principalType: "user",
@@ -180,8 +192,10 @@ export const MemberAccessDialog: FC<Props> = ({
                       scopeId: organizationId,
                     }),
                     "Role assigned",
-                  ).then(() => setRoleId(""))
-                }
+                    "assign",
+                  );
+                  if (ok) setRoleId("");
+                }}
               >
                 Add role
               </Button>
@@ -198,6 +212,7 @@ export const MemberAccessDialog: FC<Props> = ({
             run(
               trpc.permissions.overrides.remove.mutate({ id }),
               "Override removed",
+              `remove-override:${id}`,
             )
           }
           onSaveOverride={({ permission, effect, reason }) =>
@@ -211,6 +226,7 @@ export const MemberAccessDialog: FC<Props> = ({
                 reason,
               }),
               "Override saved",
+              "save-override",
             )
           }
         />

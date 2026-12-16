@@ -8,6 +8,7 @@ import type { AppRouter } from "@kyren/api/server";
 import type { inferRouterOutputs } from "@trpc/server";
 import { toastError } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
+import { ModuleTabs } from "~/src/components/shell/module-section-nav";
 import { getDateInputValue } from "../task-detail/task-detail-utils";
 
 type Outputs = inferRouterOutputs<AppRouter>["timesheet"];
@@ -92,44 +93,49 @@ export function Timesheet({ canSeeReport }: { canSeeReport: boolean }) {
   );
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Timesheet</h1>
-          <p className="text-sm text-ink-2">
-            Time you logged on tasks, {shown(from)} to {shown(to)}.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setStart(new Date(start.getTime() - 7 * DAY))}
-          >
-            Previous week
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setStart(weekStart(new Date()))}
-          >
-            This week
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setStart(new Date(start.getTime() + 7 * DAY))}
-          >
-            Next week
-          </Button>
-        </div>
-      </header>
+    <div className="flex w-full flex-col gap-6">
+      <div className="flex flex-col">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="font-display text-[length:var(--title-size)] leading-[1.1] text-ink">
+              Timesheet
+            </h1>
+            <p className="mt-1.5 text-sm text-ink-2">
+              Time you logged on tasks, {shown(from)} to {shown(to)}.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setStart(new Date(start.getTime() - 7 * DAY))}
+            >
+              Previous week
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setStart(weekStart(new Date()))}
+            >
+              This week
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setStart(new Date(start.getTime() + 7 * DAY))}
+            >
+              Next week
+            </Button>
+          </div>
+        </header>
+        <ModuleTabs className="mt-4" />
+      </div>
 
       <section aria-label="Your week" className="tile px-5 py-4">
         <p className="mb-3 text-sm font-medium text-ink">
           Total this week: {hours(mine?.totalMinutes ?? 0)}
         </p>
-        <ul className="flex flex-col divide-y divide-line">
+        <ul className="flex flex-col divide-y divide-hairline">
           {days.map(({ day, entries, minutes }) => (
             <li key={day} className="py-2">
               <div className="flex items-center justify-between text-sm">

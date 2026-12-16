@@ -55,6 +55,12 @@ export function RunForm({
 
     if (!periodStart || !periodEnd) return setError("Pick the period.");
 
+    const parsedRate = rate.trim() === "" ? NaN : Number(rate.trim());
+
+    if (!Number.isFinite(parsedRate) || parsedRate < 0 || parsedRate > 100) {
+      return setError("Enter a tax rate between 0 and 100.");
+    }
+
     setBusy(true);
     setError(null);
     try {
@@ -62,7 +68,7 @@ export function RunForm({
         label,
         periodStart,
         periodEnd,
-        deductionRateBps: Math.round(Number(rate) * 100),
+        deductionRateBps: Math.round(parsedRate * 100),
         ...(currency.trim() ? { currency: currency.trim() } : {}),
       });
       onCreated(id);

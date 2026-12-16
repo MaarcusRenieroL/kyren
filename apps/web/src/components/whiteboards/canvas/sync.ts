@@ -30,7 +30,7 @@ export function mergeIn(
 
     if (newer || tie) {
       byId.set(el.id, el);
-      remote.set(el.id, el.v ?? 0);
+      if (newer) remote.set(el.id, el.v ?? 0);
       changed = true;
     }
   }

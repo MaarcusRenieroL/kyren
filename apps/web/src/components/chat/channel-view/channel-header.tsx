@@ -66,9 +66,9 @@ export function ChannelHeader({
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <h2 className="truncate text-lg leading-6 font-semibold">
+          <h1 className="truncate text-lg leading-6 font-semibold">
             {isDm ? data.title : data.name}
-          </h2>
+          </h1>
           {data.link ? (
             <Link
               href={data.link.href}

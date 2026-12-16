@@ -46,12 +46,33 @@ export function Minimap({
     });
   };
 
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const step =
+      (event.shiftKey ? 0.4 : 0.15) * Math.max(visible.w, visible.h, 200);
+    let dx = 0;
+    let dy = 0;
+    if (event.key === "ArrowLeft") dx = -step;
+    else if (event.key === "ArrowRight") dx = step;
+    else if (event.key === "ArrowUp") dy = -step;
+    else if (event.key === "ArrowDown") dy = step;
+    else return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    onCenter({
+      x: visible.x + visible.w / 2 + dx,
+      y: visible.y + visible.h / 2 + dy,
+    });
+  };
+
   return (
     <div
-      role="img"
-      aria-label="Map of the whole board"
-      className="block cursor-pointer touch-none overflow-hidden rounded-lg border border-line bg-canvas shadow-sm"
+      role="application"
+      tabIndex={0}
+      aria-label="Map of the whole board. Use arrow keys to pan."
+      className="block cursor-pointer touch-none overflow-hidden rounded-lg border border-hairline bg-canvas shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
       style={{ width: WIDTH, height: HEIGHT }}
+      onKeyDown={handleKeyDown}
       onPointerDown={(event) => {
         event.stopPropagation();
         dragging.current = true;

@@ -31,6 +31,7 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
   isOpen,
   onClose,
   onSelect,
+  position,
 }) => {
   const trpc = useTrpcClient();
   const [query, setQuery] = useState("");
@@ -46,28 +47,62 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
   >([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    let active = true;
     inputRef.current?.focus();
 
     // Fetch tasks, members, and docs in parallel
     void trpc.task.getTasksByOrgId
       .query({})
-      .then((res) => setTasks(res ?? []))
-      .catch(() => setTasks([]));
+      .then((res) => {
+        if (active) setTasks(res ?? []);
+      })
+      .catch(() => {
+        if (active) setTasks([]);
+      });
 
     void trpc.member.getMembers
       .query()
-      .then((res) => setMembers(res ?? []))
-      .catch(() => setMembers([]));
+      .then((res) => {
+        if (active) setMembers(res ?? []);
+      })
+      .catch(() => {
+        if (active) setMembers([]);
+      });
 
     void trpc.docs.getAll
       .query({})
-      .then((res) => setDocs(res ?? []))
-      .catch(() => setDocs([]));
+      .then((res) => {
+        if (active) setDocs(res ?? []);
+      })
+      .catch(() => {
+        if (active) setDocs([]);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [isOpen, trpc]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        onClose();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isOpen, onClose]);
 
   const items: MentionItem[] = useMemo(() => {
     const list: MentionItem[] = [];
@@ -101,7 +136,7 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
             id: m.id,
             title: memberName,
             subtitle: "Teammate",
-            link: "/workspace/settings/team",
+            link: "/settings/organization/members",
             avatar: memberName,
           });
         }
@@ -157,18 +192,22 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
 
   return (
     <div
+      ref={containerRef}
       role="dialog"
       aria-label="Mention a task, member, or doc"
-      className="absolute top-12 left-4 z-50 flex w-[380px] flex-col rounded-2xl border border-hairline bg-surface p-2 shadow-lg transition-all dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
+      style={position ? { top: position.top, left: position.left } : undefined}
+      className="absolute top-12 left-4 z-50 flex w-[380px] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-hairline bg-surface p-2 shadow-lg transition-all dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
       onKeyDown={handleKeyDown}
     >
       {/* Search Header */}
       <div className="relative flex items-center border-b border-hairline/80 px-2.5 pb-2">
         <SearchIcon className="size-3.5 text-ink-3 shrink-0" />
         <Input
+          appearance="native"
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          aria-label="Mention task, teammate, or doc"
           placeholder="Mention task, teammate, or doc..."
           className="ml-2 w-full bg-transparent text-xs text-ink placeholder:text-ink-3 outline-none"
         />
@@ -240,7 +279,7 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
               )}
             >
               {item.type === "task" ? (
-                <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-subtle border border-hairline">
+                <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-sunken border border-hairline">
                   <StatusGlyph status={item.status ?? "todo"} size={12} />
                 </div>
               ) : item.type === "member" ? (

@@ -1,12 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTrpcClient } from "@kyren/api/react";
 import { toast } from "@kyren/ui/index";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 
-import { addDays, addMonths, startOfDay, visibleDays, type ViewMode } from "../dates";
-import type { CalendarEventItem, EventDraft, Occurrence } from "../event-dialog";
+import {
+  addDays,
+  addMonths,
+  startOfDay,
+  visibleDays,
+  type ViewMode,
+} from "../dates";
+import type {
+  CalendarEventItem,
+  EventDraft,
+  Occurrence,
+} from "../event-dialog";
 import { allDayToWire, onScreen, toDraft } from "./calendar-helpers";
 
 export function useCalendarController() {
@@ -17,62 +28,80 @@ export function useCalendarController() {
   const [mode, setMode] = useState<ViewMode>("month");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [events, setEvents] = useState<CalendarEventItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [draft, setDraft] = useState<EventDraft | null>(null);
-  const [canCreate, setCanCreate] = useState(true);
+  const canCreate = usePermission("calendar.create");
+  const requestSeqRef = useRef(0);
 
   const days = useMemo(() => visibleDays(mode, anchor), [mode, anchor]);
   const from = days[0]!;
   const to = addDays(days[days.length - 1]!, 1);
+  const fromMs = +from;
+  const toMs = +to;
 
   const load = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+    const rangeFrom = new Date(fromMs);
+    const rangeTo = new Date(toMs);
+    setLoading(true);
     try {
       const [found, booked] = await Promise.all([
         trpc.calendar.list.query({
-          from: addDays(from, -1).toISOString(),
-          to: addDays(to, 1).toISOString(),
+          from: addDays(rangeFrom, -1).toISOString(),
+          to: addDays(rangeTo, 1).toISOString(),
         }),
         trpc.meeting.between.query({
-          from: from.toISOString(),
-          to: to.toISOString(),
+          from: rangeFrom.toISOString(),
+          to: rangeTo.toISOString(),
         }),
       ]);
+
+      if (seq !== requestSeqRef.current) return;
 
       setEvents(found.map(onScreen));
       setMeetings(
         booked
           .filter((meeting) => meeting.response !== "no")
-          .map((meeting) => ({
-            id: `meeting-${meeting.id}`,
-            meetingId: meeting.id,
-            title:
-              meeting.status === "cancelled"
-                ? `Cancelled: ${meeting.title}`
-                : meeting.title,
-            description: null,
-            location: null,
-            color: meeting.status === "cancelled" ? "gray" : "violet",
-            allDay: false,
-            startsAt: new Date(meeting.startsAt).toISOString(),
-            endsAt: new Date(
-              +new Date(meeting.startsAt) + meeting.durationMinutes * 60_000,
-            ).toISOString(),
-            createdBy: null,
-            canManage: false,
-          })),
+          .map((meeting) => {
+            const isCanceled =
+              meeting.status === "canceled" || meeting.status === "cancelled";
+            return {
+              id: `meeting-${meeting.id}`,
+              meetingId: meeting.id,
+              title: isCanceled ? `Canceled: ${meeting.title}` : meeting.title,
+              description: null,
+              location: null,
+              color: isCanceled ? "gray" : "violet",
+              allDay: false,
+              startsAt: new Date(meeting.startsAt).toISOString(),
+              endsAt: new Date(
+                +new Date(meeting.startsAt) + meeting.durationMinutes * 60_000,
+              ).toISOString(),
+              createdBy: null,
+              canManage: false,
+            };
+          }),
       );
       setFailed(false);
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setFailed(true);
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
 
     try {
       const day = (date: Date) =>
         `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
       const away = await trpc.hr.timeOff.query({
-        from: day(from),
-        to: day(addDays(to, -1)),
+        from: day(rangeFrom),
+        to: day(addDays(rangeTo, -1)),
       });
+
+      if (seq !== requestSeqRef.current) return;
 
       setTimeOff(
         away.map((leave) => {
@@ -97,9 +126,10 @@ export function useCalendarController() {
         }),
       );
     } catch {
+      if (seq !== requestSeqRef.current) return;
       setTimeOff([]);
     }
-  }, [trpc, +from, +to]);
+  }, [trpc, fromMs, toMs]);
 
   useEffect(() => {
     void load();
@@ -167,28 +197,22 @@ export function useCalendarController() {
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     };
 
-    try {
-      if (value.splitFrom) {
-        await trpc.calendar.splitSeries.mutate({
-          id: value.splitFrom.seriesId,
-          startsAt: value.splitFrom.startsAt,
-          data,
-        });
-      } else if (value.detachFrom) {
-        await trpc.calendar.detachOccurrence.mutate({
-          id: value.detachFrom.seriesId,
-          startsAt: value.detachFrom.startsAt,
-          data,
-        });
-      } else if (value.id) {
-        await trpc.calendar.update.mutate({ id: value.id, data });
-      } else {
-        await trpc.calendar.create.mutate(data);
-      }
-    } catch (error) {
-      if (error instanceof Error && /FORBIDDEN|permission/i.test(error.message))
-        setCanCreate(false);
-      throw error;
+    if (value.splitFrom) {
+      await trpc.calendar.splitSeries.mutate({
+        id: value.splitFrom.seriesId,
+        startsAt: value.splitFrom.startsAt,
+        data,
+      });
+    } else if (value.detachFrom) {
+      await trpc.calendar.detachOccurrence.mutate({
+        id: value.detachFrom.seriesId,
+        startsAt: value.detachFrom.startsAt,
+        data,
+      });
+    } else if (value.id) {
+      await trpc.calendar.update.mutate({ id: value.id, data });
+    } else {
+      await trpc.calendar.create.mutate(data);
     }
 
     setDraft(null);
@@ -200,10 +224,11 @@ export function useCalendarController() {
     await load();
   }
 
-  function editOne(occurrence: Occurrence) {
+  function editOne(occurrence: Occurrence, current?: Partial<EventDraft>) {
     if (!draft) return;
     setDraft({
       ...draft,
+      ...current,
       id: undefined,
       startsAt: occurrence.shownStartsAt,
       endsAt: occurrence.shownEndsAt,
@@ -214,10 +239,14 @@ export function useCalendarController() {
     });
   }
 
-  function editFollowing(occurrence: Occurrence) {
+  function editFollowing(
+    occurrence: Occurrence,
+    current?: Partial<EventDraft>,
+  ) {
     if (!draft) return;
     setDraft({
       ...draft,
+      ...current,
       id: undefined,
       startsAt: occurrence.shownStartsAt,
       endsAt: occurrence.shownEndsAt,
@@ -265,6 +294,7 @@ export function useCalendarController() {
     setAnchor,
     days,
     events,
+    loading,
     failed,
     load,
     draft,

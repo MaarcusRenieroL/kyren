@@ -33,11 +33,20 @@ export function MailConversationView({
   current?: Row;
   folder: Folder;
   onClose: () => void;
-  onFlag: (ids: string[], change: { read?: boolean; starred?: boolean; trashed?: boolean }) => void;
+  onFlag: (
+    ids: string[],
+    change: { read?: boolean; starred?: boolean; trashed?: boolean },
+  ) => void;
   onPurge: (ids: string[]) => void;
   onReply: (all: boolean) => void;
   onForward: () => void;
 }) {
+  const threadIds = conversation?.messages.length
+    ? conversation.messages.map((message) => message.id)
+    : openId
+      ? [openId]
+      : [];
+
   return (
     <article
       aria-label="Message"
@@ -49,7 +58,7 @@ export function MailConversationView({
         </div>
       ) : (
         <>
-          <header className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-3">
+          <header className="flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -67,7 +76,7 @@ export function MailConversationView({
               size="icon-sm"
               aria-label={current?.starred ? "Remove star" : "Star"}
               aria-pressed={current?.starred ?? false}
-              onClick={() => onFlag([openId], { starred: !current?.starred })}
+              onClick={() => onFlag(threadIds, { starred: !current?.starred })}
             >
               <StarIcon
                 className={current?.starred ? "fill-warning text-warning" : ""}
@@ -78,7 +87,7 @@ export function MailConversationView({
               variant="ghost"
               size="icon-sm"
               aria-label="Mark as unread"
-              onClick={() => onFlag([openId], { read: false })}
+              onClick={() => onFlag(threadIds, { read: false })}
             >
               <MailOpenIcon aria-hidden />
             </Button>
@@ -88,11 +97,15 @@ export function MailConversationView({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Restore"
-                  onClick={() => onFlag([openId], { trashed: false })}
+                  onClick={() => onFlag(threadIds, { trashed: false })}
                 >
                   <ArchiveRestoreIcon aria-hidden />
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => onPurge([openId])}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onPurge(threadIds)}
+                >
                   Delete forever
                 </Button>
               </>
@@ -101,7 +114,7 @@ export function MailConversationView({
                 variant="ghost"
                 size="icon-sm"
                 aria-label="Move to trash"
-                onClick={() => onFlag([openId], { trashed: true })}
+                onClick={() => onFlag(threadIds, { trashed: true })}
               >
                 <Trash2Icon aria-hidden />
               </Button>
@@ -112,7 +125,7 @@ export function MailConversationView({
             {conversation.messages.map((message) => (
               <section
                 key={message.id}
-                className="rounded-xl border border-line p-4"
+                className="rounded-xl border border-hairline p-4"
               >
                 <div className="mb-3 flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium">
@@ -145,7 +158,7 @@ export function MailConversationView({
                           href={apiPath(file.url)}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs hover:bg-sunken"
+                          className="flex items-center gap-1.5 rounded-md border border-hairline px-2 py-1 text-xs hover:bg-sunken"
                         >
                           <PaperclipIcon className="size-3" aria-hidden />
                           <span className="max-w-56 truncate">{file.name}</span>
@@ -160,20 +173,22 @@ export function MailConversationView({
               </section>
             ))}
 
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => onReply(false)}>
-                <ReplyIcon aria-hidden />
-                Reply
-              </Button>
-              <Button variant="outline" onClick={() => onReply(true)}>
-                <ReplyAllIcon aria-hidden />
-                Reply all
-              </Button>
-              <Button variant="outline" onClick={onForward}>
-                <ForwardIcon aria-hidden />
-                Forward
-              </Button>
-            </div>
+            {folder !== "drafts" && folder !== "trash" ? (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => onReply(false)}>
+                  <ReplyIcon aria-hidden />
+                  Reply
+                </Button>
+                <Button variant="outline" onClick={() => onReply(true)}>
+                  <ReplyAllIcon aria-hidden />
+                  Reply all
+                </Button>
+                <Button variant="outline" onClick={onForward}>
+                  <ForwardIcon aria-hidden />
+                  Forward
+                </Button>
+              </div>
+            ) : null}
           </div>
         </>
       )}

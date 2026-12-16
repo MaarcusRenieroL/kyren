@@ -21,12 +21,17 @@ export function FeatureFlagsPanel({
       </p>
       <Textarea
         aria-label="Feature flags"
-        className="min-h-24 rounded-lg border border-line bg-canvas p-2 font-mono text-xs"
+        className="min-h-24 rounded-lg border border-hairline bg-canvas p-2 font-mono text-xs"
         value={flagsValue}
         onChange={(event) => setFlagsText(event.target.value)}
       />
       <div>
-        <Button size="sm" disabled={busy} onClick={onSaveFlags}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={onSaveFlags}
+        >
           Save flags
         </Button>
       </div>
@@ -71,7 +76,12 @@ export function LimitsPanel({
           value={storageValue}
           onChange={(event) => setStorage(event.target.value)}
         />
-        <Button size="sm" disabled={busy} onClick={onSaveLimits}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={onSaveLimits}
+        >
           Save limits
         </Button>
       </div>

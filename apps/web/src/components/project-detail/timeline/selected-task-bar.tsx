@@ -34,15 +34,15 @@ export const SelectedTaskBar: FC<SelectedTaskBarProps> = ({ selectedTask }) => {
         <div className="flex items-center gap-1.5 font-mono text-xs text-ink-3">
           <CalendarIcon className="size-3.5" />
           <span>
-            {selectedTask.computedStart.toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            })}{" "}
-            -{" "}
-            {selectedTask.computedDue.toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-            })}
+            {selectedTask.computedStart && selectedTask.computedDue
+              ? `${selectedTask.computedStart.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })} - ${selectedTask.computedDue.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })}`
+              : "No due date"}
           </span>
         </div>
 

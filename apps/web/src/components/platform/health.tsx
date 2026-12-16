@@ -69,9 +69,17 @@ export function Health() {
                 `${data.tenants} (${data.suspendedTenants} suspended)`,
               ],
               ["Users", String(data.users)],
-              ["Failed jobs", String(data.dead.length)],
+              [
+                "Failed jobs",
+                data.deadTotal > data.dead.length
+                  ? `${data.deadTotal} (showing ${data.dead.length})`
+                  : String(data.deadTotal),
+              ],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-xl border border-line p-3">
+              <div
+                key={label}
+                className="rounded-xl border border-hairline p-3"
+              >
                 <dt className="text-ink-2">{label}</dt>
                 <dd className="text-lg">{value}</dd>
               </div>
@@ -136,6 +144,7 @@ export function Health() {
                   <TableCell className={`${cell} flex gap-2`}>
                     <Button
                       size="sm"
+                      variant="outline"
                       disabled={busy}
                       onClick={() =>
                         void act(

@@ -31,6 +31,7 @@ import {
   AlertDialogTitle,
 } from "@kyren/ui/shadcn/alert-dialog";
 import { toast, toastError } from "@kyren/ui/index";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 
 type Board = inferRouterOutputs<AppRouter>["whiteboard"]["list"][number];
 type Trashed = inferRouterOutputs<AppRouter>["whiteboard"]["trash"][number];
@@ -48,6 +49,7 @@ const message = (error: unknown) =>
 export function BoardList() {
   const trpc = useTrpcClient();
   const router = useRouter();
+  const canEdit = usePermission("whiteboards.edit");
   const [boards, setBoards] = useState<Board[] | null>(null);
   const [trash, setTrash] = useState<Trashed[]>([]);
   const [failed, setFailed] = useState(false);
@@ -57,6 +59,7 @@ export function BoardList() {
   } | null>(null);
   const [deleting, setDeleting] = useState<Board | null>(null);
   const [creating, setCreating] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -116,28 +119,36 @@ export function BoardList() {
   }
 
   async function restore(board: Trashed) {
+    if (restoringId) return;
+    setRestoringId(board.id);
     try {
       await trpc.whiteboard.restore.mutate({ id: board.id });
       toast.success(`“${board.title}” restored`);
       await load();
     } catch (error) {
       toastError("Could not restore the board", message(error));
+    } finally {
+      setRestoringId(null);
     }
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6">
+    <div className="flex min-w-0 flex-1 flex-col gap-6">
       <PageHeader
         title="Whiteboards"
         description="Sketch, diagram and plan together on an open canvas."
         actions={
-          <Button
-            disabled={creating}
-            onClick={() => setNaming({ board: null, title: "Untitled board" })}
-          >
-            <PlusIcon aria-hidden />
-            New board
-          </Button>
+          canEdit ? (
+            <Button
+              disabled={creating}
+              onClick={() =>
+                setNaming({ board: null, title: "Untitled board" })
+              }
+            >
+              <PlusIcon aria-hidden />
+              New board
+            </Button>
+          ) : undefined
         }
       />
 
@@ -145,7 +156,11 @@ export function BoardList() {
         <EmptyState
           title="Boards did not load"
           description="Check your connection and try again."
-          action={<Button onClick={() => void load()}>Retry</Button>}
+          action={
+            <Button variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          }
         />
       ) : boards === null ? (
         <p role="status" className="text-sm text-ink-2">
@@ -156,14 +171,17 @@ export function BoardList() {
           title="No boards yet"
           description="Start a board to sketch an idea with your team."
           action={
-            <Button
-              onClick={() =>
-                setNaming({ board: null, title: "Untitled board" })
-              }
-            >
-              <PlusIcon aria-hidden />
-              New board
-            </Button>
+            canEdit ? (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setNaming({ board: null, title: "Untitled board" })
+                }
+              >
+                <PlusIcon aria-hidden />
+                New board
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -171,7 +189,7 @@ export function BoardList() {
           {boards.map((board) => (
             <li
               key={board.id}
-              className="flex min-w-0 flex-col gap-3 rounded-xl border border-line p-4"
+              className="flex min-w-0 flex-col gap-3 rounded-xl border border-hairline p-4"
             >
               <Link
                 href={`/whiteboards/${board.id}`}
@@ -229,6 +247,8 @@ export function BoardList() {
                   size="sm"
                   variant="outline"
                   aria-label={`Restore ${board.title}`}
+                  disabled={restoringId !== null}
+                  loading={restoringId === board.id}
                   onClick={() => void restore(board)}
                 >
                   Restore

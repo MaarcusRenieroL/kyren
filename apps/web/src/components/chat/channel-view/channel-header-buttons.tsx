@@ -33,8 +33,23 @@ export function PinsButton({
   useEffect(() => {
     if (!open) return;
 
+    let live = true;
     setPins(null);
-    void trpc.chat.pins.query({ channelId }).then(setPins);
+    void trpc.chat.pins
+      .query({ channelId })
+      .then((rows) => {
+        if (live) setPins(rows);
+      })
+      .catch((error) => {
+        if (live) {
+          setPins([]);
+          toastError(error, "Could not load pinned messages");
+        }
+      });
+
+    return () => {
+      live = false;
+    };
   }, [open, channelId, trpc]);
 
   return (
@@ -158,33 +173,59 @@ export function NotifyButton({
           Notifications for{" "}
           {channel.kind === "dm" ? channel.title : `#${channel.name}`}
         </p>
-        {options.map(([value, label, hint]) => (
-          <Button
-            variant="custom"
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={channel.notify === value}
-            onClick={() => void save({ notify: value })}
-            className={cn(
-              "flex items-start gap-2.5 rounded-md px-2 py-2 text-left hover:bg-hover",
-              channel.notify === value && "bg-hover",
-            )}
-          >
-            <span
+        <div
+          role="radiogroup"
+          aria-label="Notification level"
+          className="flex flex-col gap-1"
+          onKeyDown={(event) => {
+            const keys = ["ArrowDown", "ArrowUp", "ArrowRight", "ArrowLeft"];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const delta =
+              event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1;
+            const current = options.findIndex(
+              ([value]) => value === channel.notify,
+            );
+            const nextIndex =
+              ((current === -1 ? 0 : current) + delta + options.length) %
+              options.length;
+            const nextValue = options[nextIndex]![0];
+            void save({ notify: nextValue });
+            const radios =
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                '[role="radio"]',
+              );
+            radios[nextIndex]?.focus();
+          }}
+        >
+          {options.map(([value, label, hint]) => (
+            <Button
+              variant="custom"
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={channel.notify === value}
+              onClick={() => void save({ notify: value })}
               className={cn(
-                "mt-0.5 size-4 shrink-0 rounded-full border",
-                channel.notify === value
-                  ? "border-[5px] border-ink"
-                  : "border-line-strong",
+                "flex items-start gap-2.5 rounded-md px-2 py-2 text-left hover:bg-hover",
+                channel.notify === value && "bg-hover",
               )}
-            />
-            <span>
-              <span className="block text-sm font-medium">{label}</span>
-              <span className="block text-xs text-ink-2">{hint}</span>
-            </span>
-          </Button>
-        ))}
+            >
+              <span
+                className={cn(
+                  "mt-0.5 size-4 shrink-0 rounded-full border",
+                  channel.notify === value
+                    ? "border-[5px] border-ink"
+                    : "border-hairline-strong",
+                )}
+              />
+              <span>
+                <span className="block text-sm font-medium">{label}</span>
+                <span className="block text-xs text-ink-2">{hint}</span>
+              </span>
+            </Button>
+          ))}
+        </div>
         <Label className="flex items-center gap-3 border-t border-hairline px-2 pt-3 pb-1 text-sm">
           <span className="flex-1">Replies to my messages</span>
           <Checkbox

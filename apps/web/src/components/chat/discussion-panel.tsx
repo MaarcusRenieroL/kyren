@@ -175,7 +175,12 @@ function Panel({
             attached here, and task keys, docs and files you mention link both
             ways.
           </p>
-          <Button size="sm" loading={starting} onClick={() => void start()}>
+          <Button
+            size="sm"
+            variant="outline"
+            loading={starting}
+            onClick={() => void start()}
+          >
             <MessageSquareIcon />
             Start a discussion
           </Button>

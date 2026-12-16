@@ -37,7 +37,7 @@ export function AutomationActionForm({
   setPriority: (p: string) => void;
 }) {
   return (
-    <div className="rounded-xl border border-hairline/80 bg-surface-subtle/50 p-3 flex flex-col gap-2.5">
+    <div className="rounded-xl border border-hairline/80 bg-sunken/50 p-3 flex flex-col gap-2.5">
       <span className="text-[11px] font-semibold uppercase tracking-wider text-success-text flex items-center gap-1">
         <BotIcon className="size-3" /> Then (Action)
       </span>
@@ -47,9 +47,7 @@ export function AutomationActionForm({
         onChange={(e) => setActionType(e.target.value as ActionType)}
       >
         <option value="update_status">Update Task Status</option>
-        <option value="assign_actor">
-          Auto-Assign Task to Active Member
-        </option>
+        <option value="assign_actor">Auto-Assign Task to Active Member</option>
         <option value="set_priority">Set Task Priority</option>
         <option value="post_to_channel">Post a Note to a Chat Channel</option>
         {triggerEvent === "chat.message_contains" ? (

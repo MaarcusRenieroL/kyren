@@ -60,27 +60,36 @@ export function PlatformAnnouncements() {
         <Input
           aria-label="Title"
           placeholder="Title"
+          maxLength={120}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
         <Input
           aria-label="Details"
           placeholder="Details (optional)"
+          maxLength={1000}
           value={body}
           onChange={(event) => setBody(event.target.value)}
         />
-        <div className="flex items-center gap-2">
-          {(["info", "warning", "critical"] as const).map((level) => (
-            <Button
-              key={level}
-              type="button"
-              size="sm"
-              variant={severity === level ? "default" : "outline"}
-              onClick={() => setSeverity(level)}
-            >
-              {level}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Severity"
+            className="flex items-center gap-2"
+          >
+            {(["info", "warning", "critical"] as const).map((level) => (
+              <Button
+                key={level}
+                type="button"
+                size="sm"
+                aria-pressed={severity === level}
+                variant={severity === level ? "secondary" : "outline"}
+                onClick={() => setSeverity(level)}
+              >
+                {level}
+              </Button>
+            ))}
+          </div>
           <Button type="submit" disabled={busy || !title.trim()}>
             Publish now
           </Button>
@@ -88,17 +97,25 @@ export function PlatformAnnouncements() {
       </form>
 
       {list.status === "error" ? <Failed error={list.error} /> : null}
+      {list.status === "loading" ? (
+        <p role="status" className="text-sm text-ink-2">
+          Loading…
+        </p>
+      ) : null}
       <ul className="flex flex-col gap-2 text-sm">
         {list.data?.map((item) => {
+          const expired =
+            Boolean(item.endsAt) && new Date(item.endsAt!).getTime() <= now;
           const live =
             !item.withdrawnAt &&
             new Date(item.startsAt).getTime() <= now &&
-            (!item.endsAt || new Date(item.endsAt).getTime() > now);
+            !expired;
+          const canWithdraw = !item.withdrawnAt && !expired;
 
           return (
             <li
               key={item.id}
-              className="flex items-center gap-3 rounded-xl border border-line px-4 py-3"
+              className="flex items-center gap-3 rounded-xl border border-hairline px-4 py-3"
             >
               <div className="flex-1">
                 <div className="font-medium">
@@ -110,7 +127,7 @@ export function PlatformAnnouncements() {
                   {item.withdrawnAt ? " · withdrawn" : live ? " · live" : ""}
                 </div>
               </div>
-              {live ? (
+              {canWithdraw ? (
                 <Button
                   size="sm"
                   variant="outline"

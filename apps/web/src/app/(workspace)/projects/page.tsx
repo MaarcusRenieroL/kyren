@@ -41,7 +41,9 @@ export default function ProjectsPage() {
   // The chosen layout is remembered in this browser.
   useEffect(() => {
     try {
-      const saved = localStorage.getItem("zentro:projects-view");
+      const saved =
+        localStorage.getItem("kyren:projects-view") ??
+        localStorage.getItem("zentro:projects-view");
 
       if (saved === "list" || saved === "grid") setView(saved);
     } catch {
@@ -53,7 +55,7 @@ export default function ProjectsPage() {
     setView(next);
 
     try {
-      localStorage.setItem("zentro:projects-view", next);
+      localStorage.setItem("kyren:projects-view", next);
     } catch {
       // Not fatal.
     }
@@ -143,6 +145,30 @@ export default function ProjectsPage() {
       role="radiogroup"
       aria-label="Layout"
       className="flex gap-0.5 rounded-xl border border-hairline bg-surface p-[3px]"
+      onKeyDown={(event) => {
+        const options = ["grid", "list"] as const;
+        const currentIndex = options.indexOf(view);
+        let nextIndex: number | null = null;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+          nextIndex = (currentIndex + 1) % options.length;
+        } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          nextIndex = (currentIndex - 1 + options.length) % options.length;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = options.length - 1;
+        }
+        if (nextIndex === null) return;
+        event.preventDefault();
+        const nextValue = options[nextIndex];
+        if (!nextValue) return;
+        chooseView(nextValue);
+        const buttons =
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(
+            '[role="radio"]',
+          );
+        buttons[nextIndex]?.focus();
+      }}
     >
       {(
         [
@@ -156,6 +182,7 @@ export default function ProjectsPage() {
           type="button"
           role="radio"
           aria-checked={view === value}
+          tabIndex={view === value ? 0 : -1}
           onClick={() => chooseView(value)}
           className={cn(
             "flex h-[26px] items-center gap-1.5 rounded-[9px] px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",

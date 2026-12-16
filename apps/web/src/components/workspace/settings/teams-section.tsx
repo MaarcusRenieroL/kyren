@@ -37,7 +37,9 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
   const searchParams = useSearchParams();
 
   const [teams, setTeams] = useState<Team[]>([]);
-  const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>([]);
+  const [availableMembers, setAvailableMembers] = useState<AvailableMember[]>(
+    [],
+  );
   const [scopeCounts, setScopeCounts] = useState<TeamScopeCounts>({});
   const [isLoading, setIsLoading] = useState(true);
   const [dialogMode, setDialogMode] = useState<"create" | "edit">("create");
@@ -46,6 +48,7 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
   const [form, setForm] = useState<TeamFormState>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [teamToDelete, setTeamToDelete] = useState<Team | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   async function loadTeams() {
     setIsLoading(true);
@@ -182,7 +185,8 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
   }
 
   async function deleteTeam() {
-    if (!teamToDelete) return;
+    if (!teamToDelete || deleting) return;
+    setDeleting(true);
     try {
       await trpc.team.delete.mutate({ id: teamToDelete.id });
       toastSuccess("Team deleted");
@@ -190,6 +194,8 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
       await loadTeams();
     } catch (error) {
       toastError(error, "Failed to delete team");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -242,7 +248,7 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
       <AlertDialog
         open={Boolean(teamToDelete)}
         onOpenChange={(open) => {
-          if (!open) setTeamToDelete(null);
+          if (!open && !deleting) setTeamToDelete(null);
         }}
       >
         <AlertDialogContent>
@@ -254,12 +260,16 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
+              disabled={deleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={deleteTeam}
+              onClick={(event) => {
+                event.preventDefault();
+                void deleteTeam();
+              }}
             >
-              Delete team
+              {deleting ? "Deleting..." : "Delete team"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

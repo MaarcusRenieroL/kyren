@@ -5,6 +5,7 @@ import { FC, useCallback, useEffect, useState } from "react";
 import { LinkIcon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
+import { EmptyState } from "@kyren/ui/components/empty-state";
 import { TintChip } from "@kyren/ui/components/tile";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { cn } from "@kyren/ui/lib/utils";
@@ -24,15 +25,18 @@ import { PlannedModules } from "./modules/planned-modules";
 
 export const ModulesSection: FC = () => {
   const [data, setData] = useState<ModuleList | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [warn, setWarn] = useState(false);
   const trpc = useTrpcClient();
   const router = useRouter();
 
   const load = useCallback(async () => {
+    setLoadError(false);
     try {
       setData(await trpc.modules.list.query());
     } catch {
+      setLoadError(true);
       toastError("Error", "Could not load modules");
     }
   }, [trpc]);
@@ -90,6 +94,19 @@ export const ModulesSection: FC = () => {
       setSavingId(null);
     }
   };
+
+  if (loadError && !data) {
+    return (
+      <div className="flex flex-col gap-6">
+        <SettingsHeader eyebrow="ACCESS" title="Modules" />
+        <EmptyState
+          title="Modules did not load"
+          description="Check your connection and try again."
+          action={<Button onClick={() => void load()}>Retry</Button>}
+        />
+      </div>
+    );
+  }
 
   if (!data) {
     return (

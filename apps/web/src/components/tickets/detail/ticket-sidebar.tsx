@@ -19,7 +19,7 @@ type TicketSidebarProps = {
       assigneeMemberId: string | null;
     }>,
   ) => void;
-  onLinkTask: (taskKey: string | null) => Promise<void>;
+  onLinkTask: (taskKey: string | null) => Promise<boolean>;
 };
 
 export const TicketSidebar: FC<TicketSidebarProps> = ({
@@ -33,8 +33,9 @@ export const TicketSidebar: FC<TicketSidebarProps> = ({
 
   const handleLinkSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    await onLinkTask(taskKey.trim());
-    setTaskKey("");
+    if (await onLinkTask(taskKey.trim())) {
+      setTaskKey("");
+    }
   };
 
   return (
@@ -120,7 +121,7 @@ export const TicketSidebar: FC<TicketSidebarProps> = ({
           <form className="flex gap-2" onSubmit={handleLinkSubmit}>
             <Input
               aria-label="Task key"
-              placeholder="ZEN-61"
+              placeholder="KYR-61"
               value={taskKey}
               onChange={(e) => setTaskKey(e.target.value)}
             />

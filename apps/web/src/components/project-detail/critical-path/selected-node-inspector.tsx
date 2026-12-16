@@ -37,7 +37,7 @@ export const SelectedNodeInspector: FC<SelectedNodeInspectorProps> = ({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         {/* Direct Blockers */}
-        <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-surface-subtle/40 p-3">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-sunken/40 p-3">
           <span className="text-[11px] font-medium text-ink-3">
             Blocked by (must finish before {selectedKey}):
           </span>
@@ -77,7 +77,7 @@ export const SelectedNodeInspector: FC<SelectedNodeInspectorProps> = ({
         </div>
 
         {/* Direct Dependents */}
-        <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-surface-subtle/40 p-3">
+        <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-sunken/40 p-3">
           <span className="text-[11px] font-medium text-ink-3">
             Blocks (waiting on {selectedKey}):
           </span>

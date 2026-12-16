@@ -95,7 +95,7 @@ export const MicroOpsTab: FC = () => {
         </form>
 
         {pointResult ? (
-          <div className="mt-2 flex items-center justify-between rounded-md bg-surface-subtle p-2">
+          <div className="mt-2 flex items-center justify-between rounded-md bg-sunken p-2">
             <span className="text-xs text-ink-2">Recommended Points:</span>
             <Badge variant="default" className="font-mono text-xs">
               {pointResult.points} SP
@@ -135,7 +135,7 @@ export const MicroOpsTab: FC = () => {
         </form>
 
         {triageResult ? (
-          <div className="mt-2 flex flex-col gap-1.5 rounded-md bg-surface-subtle p-2.5 text-xs">
+          <div className="mt-2 flex flex-col gap-1.5 rounded-md bg-sunken p-2.5 text-xs">
             <div className="flex justify-between">
               <span className="text-ink-3">Sentiment:</span>
               <span className="font-semibold capitalize text-ink">

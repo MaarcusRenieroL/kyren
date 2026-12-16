@@ -90,7 +90,7 @@ export function DeleteOrgDialog({
             className={cn(
               matches
                 ? "bg-danger text-on-danger hover:bg-danger/90"
-                : "border border-line-strong bg-transparent text-ink-3",
+                : "border border-hairline-strong bg-transparent text-ink-3",
             )}
           >
             Delete organization
@@ -161,7 +161,7 @@ export function LeaveOrgDialog({
             className={cn(
               matches
                 ? "bg-danger text-on-danger hover:bg-danger/90"
-                : "border border-line-strong bg-transparent text-ink-3",
+                : "border border-hairline-strong bg-transparent text-ink-3",
             )}
           >
             Leave organization

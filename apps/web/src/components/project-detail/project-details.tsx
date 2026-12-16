@@ -82,7 +82,7 @@ export const ProjectDetails: FC<Props> = ({
           <span className="flex">
             {people.slice(0, 6).map((name, index) => (
               <span
-                key={name}
+                key={`${name}-${index}`}
                 title={name}
                 className={
                   index

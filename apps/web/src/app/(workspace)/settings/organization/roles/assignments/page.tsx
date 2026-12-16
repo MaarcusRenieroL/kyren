@@ -5,14 +5,15 @@ import { AssignmentsView } from "~/src/components/workspace/roles/assignments-vi
 import { getAuthorizedDashboardContext } from "~/src/lib/dashboard-context";
 
 export default async function AssignmentsSettingsPage(): Promise<JSX.Element> {
-  const { authorization } = await getAuthorizedDashboardContext("roles.view");
+  const { authorization, organization } =
+    await getAuthorizedDashboardContext("roles.view");
 
   return (
     <AuthorizationBoundary
       isAllowed={authorization.isAllowed}
       permission={authorization.permission}
     >
-      <AssignmentsView />
+      <AssignmentsView organizationId={organization.id} />
     </AuthorizationBoundary>
   );
 }

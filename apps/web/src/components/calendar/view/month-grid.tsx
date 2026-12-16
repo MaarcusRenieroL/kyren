@@ -35,7 +35,7 @@ export function MonthGrid({
         onClick={() => onOpenEvent(event)}
         aria-label={label}
         title={label}
-        className={`h-2 w-full truncate rounded border text-left text-xs sm:h-auto sm:px-1.5 sm:py-0.5 ${colorClass(event.color)}`}
+        className={`min-h-[24px] w-full truncate rounded border px-1 py-0.5 text-left text-xs sm:min-h-0 sm:h-auto sm:px-1.5 ${colorClass(event.color)}`}
       >
         <span className="hidden sm:inline">{label}</span>
       </Button>
@@ -43,11 +43,11 @@ export function MonthGrid({
   }
 
   return (
-    <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-line">
+    <div className="grid grid-cols-7 overflow-hidden rounded-xl border border-hairline">
       {days.slice(0, 7).map((day) => (
         <div
           key={+day}
-          className="border-b border-line bg-sunken px-2 py-1.5 text-xs font-medium text-ink-2"
+          className="border-b border-hairline bg-sunken px-2 py-1.5 text-xs font-medium text-ink-2"
         >
           {day.toLocaleDateString(undefined, { weekday: "short" })}
         </div>
@@ -58,17 +58,25 @@ export function MonthGrid({
         return (
           <div
             key={+day}
-            className={`flex min-h-24 flex-col gap-1 border-r border-b border-line p-1.5 ${outside ? "bg-sunken/50 text-ink-3" : ""}`}
+            className={`flex min-h-24 flex-col gap-1 border-r border-b border-hairline p-1.5 ${outside ? "bg-sunken/50 text-ink-3" : ""}`}
           >
-            <Button
-              variant="custom"
-              type="button"
-              aria-label={`Add event on ${day.toDateString()}`}
-              onClick={() => canCreate && onSelectDay(day)}
-              className={`self-start rounded-full px-1.5 text-xs ${sameDay(day, today) ? "bg-ink text-canvas" : ""}`}
-            >
-              {day.getDate()}
-            </Button>
+            {canCreate ? (
+              <Button
+                variant="custom"
+                type="button"
+                aria-label={`Add event on ${day.toDateString()}`}
+                onClick={() => onSelectDay(day)}
+                className={`self-start rounded-full px-1.5 text-xs ${sameDay(day, today) ? "bg-ink text-canvas" : ""}`}
+              >
+                {day.getDate()}
+              </Button>
+            ) : (
+              <span
+                className={`self-start rounded-full px-1.5 text-xs ${sameDay(day, today) ? "bg-ink text-canvas" : ""}`}
+              >
+                {day.getDate()}
+              </span>
+            )}
             {list.slice(0, 3).map(renderChip)}
             {list.length > 3 ? (
               <Button

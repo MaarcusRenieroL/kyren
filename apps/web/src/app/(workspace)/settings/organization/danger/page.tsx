@@ -15,12 +15,14 @@ export const metadata = { title: "Delete or transfer" };
 export default async function DangerSettingsPage(): Promise<JSX.Element> {
   const { authorization, roles, organization, session } =
     await getAuthorizedDashboardContext("org.delete");
-  const listMembers = await auth.api.listMembers({
-    headers: await headers(),
-    query: {
-      organizationId: organization.id,
-    },
-  });
+  const listMembers = authorization.isAllowed
+    ? await auth.api.listMembers({
+        headers: await headers(),
+        query: {
+          organizationId: organization.id,
+        },
+      })
+    : { members: [], total: 0 };
   const [[projectRow], [taskRow], [docRow]] = authorization.isAllowed
     ? await Promise.all([
         db

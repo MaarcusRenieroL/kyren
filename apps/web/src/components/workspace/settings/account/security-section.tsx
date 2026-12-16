@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type FormEvent,
-} from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { authClient } from "@kyren/auth/client";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
@@ -17,10 +12,7 @@ import {
   SettingsRow,
   SettingsTile,
 } from "../settings-kit";
-import {
-  ActiveSessionsTile,
-  type SessionRow,
-} from "./active-sessions-tile";
+import { ActiveSessionsTile, type SessionRow } from "./active-sessions-tile";
 
 export function SecuritySection() {
   const [current, setCurrent] = useState("");
@@ -36,15 +28,16 @@ export function SecuritySection() {
   const [currentToken, setCurrentToken] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
 
-  const currentError =
-    touched.current && !current ? "Enter your current password." : undefined;
-  const nextError = !touched.next
-    ? undefined
-    : next.length < 8
+  const getNextError = (value: string) =>
+    value.length < 8
       ? "Use at least 8 characters."
-      : !/\d/.test(next) || !/[a-z]/.test(next) || !/[A-Z]/.test(next)
+      : !/\d/.test(value) || !/[a-z]/.test(value) || !/[A-Z]/.test(value)
         ? "Mix upper and lower case letters with at least one number."
         : undefined;
+
+  const currentError =
+    touched.current && !current ? "Enter your current password." : undefined;
+  const nextError = touched.next ? getNextError(next) : undefined;
   const confirmError =
     touched.confirm && confirm !== next
       ? "These passwords don’t match. Check both and try again."
@@ -68,7 +61,7 @@ export function SecuritySection() {
     event.preventDefault();
     setTouched({ current: true, next: true, confirm: true });
 
-    if (!current || next.length < 8 || nextError || confirm !== next) return;
+    if (!current || getNextError(next) || confirm !== next) return;
 
     setSaving(true);
 

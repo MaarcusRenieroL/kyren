@@ -35,7 +35,8 @@ export function useBoardViewActions({
 }) {
   const toBoard = useCallback(
     (event: { clientX: number; clientY: number }): Point => {
-      const rect = svgRef.current!.getBoundingClientRect();
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect) return { x: 0, y: 0 };
       return {
         x: (event.clientX - rect.left - view.x) / view.k,
         y: (event.clientY - rect.top - view.y) / view.k,
@@ -57,7 +58,8 @@ export function useBoardViewActions({
   const zoomBy = useCallback(
     (factor: number, at?: Point) => {
       setView((v) => {
-        const rect = svgRef.current!.getBoundingClientRect();
+        const rect = svgRef.current?.getBoundingClientRect();
+        if (!rect) return v;
         const px = at?.x ?? rect.width / 2;
         const py = at?.y ?? rect.height / 2;
         const k = clamp(v.k * factor, 0.1, 4);
@@ -98,11 +100,12 @@ export function useBoardViewActions({
 
   const align = useCallback(
     (edge: "left" | "hcentre" | "right" | "top" | "vcentre" | "bottom") => {
-      if (selection.length < 2 || !selectionBox) return;
+      const unlocked = selection.filter((el) => !el.locked);
+      if (selection.length < 2 || !unlocked.length || !selectionBox) return;
       const box = selectionBox;
 
       replace(
-        selection.map((el) => {
+        unlocked.map((el) => {
           const b = bounds(el);
           const dx =
             edge === "left"
@@ -124,9 +127,12 @@ export function useBoardViewActions({
           return touch(el, { x: el.x + dx, y: el.y + dy });
         }),
       );
-      commit(rerouteAround(latest.current, new Set(selected)), false);
+      commit(
+        rerouteAround(latest.current, new Set(unlocked.map((el) => el.id))),
+        false,
+      );
     },
-    [selection, selectionBox, replace, commit, latest, selected],
+    [selection, selectionBox, replace, commit, latest],
   );
 
   return {

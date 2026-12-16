@@ -71,7 +71,7 @@ export function CheckInList({
   }
 
   return (
-    <ol className="mt-2 flex flex-col gap-2 border-l border-line pl-3">
+    <ol className="mt-2 flex flex-col gap-2 border-l border-hairline pl-3">
       {history.data.map((entry) => (
         <li key={entry.id} className="flex flex-col gap-0.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">

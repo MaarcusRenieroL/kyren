@@ -73,7 +73,7 @@ export function MentionsView() {
         <span className="flex size-9 items-center justify-center rounded-md bg-tint-teams font-mono">
           @
         </span>
-        <h2 className="text-xl font-semibold">Mentions</h2>
+        <h1 className="text-xl font-semibold">Mentions</h1>
         {unread ? (
           <span className="rounded-full border border-hairline px-2 py-px font-mono text-xs text-ink-2">
             {unread} unread

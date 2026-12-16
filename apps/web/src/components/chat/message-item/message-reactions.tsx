@@ -30,6 +30,7 @@ export function MessageReactions({
           type="button"
           disabled={!canPost}
           title={reaction.names.join(", ")}
+          aria-label={`React with ${reaction.emoji}, ${reaction.count}`}
           aria-pressed={reaction.mine}
           onClick={() => actions.onReact(message, reaction.emoji)}
           className={cn(

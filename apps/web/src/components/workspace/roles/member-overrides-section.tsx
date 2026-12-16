@@ -28,12 +28,12 @@ type Props = {
   canOverride: boolean;
   userId: string;
   organizationId: string;
-  onRemoveOverride: (id: string) => Promise<void>;
+  onRemoveOverride: (id: string) => Promise<boolean>;
   onSaveOverride: (input: {
     permission: string;
     effect: "allow" | "deny";
     reason?: string;
-  }) => Promise<void>;
+  }) => Promise<boolean>;
 };
 
 export function MemberOverridesSection({
@@ -47,15 +47,33 @@ export function MemberOverridesSection({
   const [permission, setPermission] = useState("");
   const [effect, setEffect] = useState<"allow" | "deny">("deny");
   const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const handleSave = async () => {
-    await onSaveOverride({
-      permission,
-      effect,
-      reason: reason || undefined,
-    });
-    setPermission("");
-    setReason("");
+    setSaving(true);
+    try {
+      const ok = await onSaveOverride({
+        permission,
+        effect,
+        reason: reason || undefined,
+      });
+      if (ok) {
+        setPermission("");
+        setReason("");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemove = async (id: string) => {
+    setRemovingId(id);
+    try {
+      await onRemoveOverride(id);
+    } finally {
+      setRemovingId(null);
+    }
   };
 
   return (
@@ -88,7 +106,9 @@ export function MemberOverridesSection({
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => onRemoveOverride(override.id)}
+                  loading={removingId === override.id}
+                  disabled={removingId !== null || saving}
+                  onClick={() => void handleRemove(override.id)}
                 >
                   Remove
                 </Button>
@@ -139,7 +159,10 @@ export function MemberOverridesSection({
           </div>
           <Button
             className="md:col-span-2"
-            disabled={!permission || !organizationId}
+            loading={saving}
+            disabled={
+              !permission || !organizationId || saving || removingId !== null
+            }
             onClick={handleSave}
           >
             Save override

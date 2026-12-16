@@ -82,7 +82,7 @@ export function ControlsSpecimens({ tab, setTab }: ControlsSpecimensProps) {
         {statuses.map((status) => (
           <span key={status} className="inline-flex items-center gap-2">
             <StatusGlyph status={status} />
-            <TaskKey>ZEN-9</TaskKey>
+            <TaskKey>KYR-9</TaskKey>
           </span>
         ))}
         <StatusGlyph status="done" celebrate />
@@ -117,7 +117,7 @@ export function ControlsSpecimens({ tab, setTab }: ControlsSpecimensProps) {
                 id: "1",
                 actor: "Mei Lin",
                 verb: "started",
-                taskKey: "ZEN-9",
+                taskKey: "KYR-9",
                 title: "Dark mode",
                 when: "2m",
               },
@@ -125,7 +125,7 @@ export function ControlsSpecimens({ tab, setTab }: ControlsSpecimensProps) {
                 id: "2",
                 actor: "Tomás",
                 verb: "finished",
-                taskKey: "ZEN-4",
+                taskKey: "KYR-4",
                 title: "Import CSV",
                 when: "9m",
               },
@@ -166,7 +166,7 @@ export function ControlsSpecimens({ tab, setTab }: ControlsSpecimensProps) {
         />
         <Chip>design</Chip>
         <Chip tone="accent" onRemove={() => {}}>
-          ZEN-9
+          KYR-9
         </Chip>
         <div className="w-56">
           <Combobox

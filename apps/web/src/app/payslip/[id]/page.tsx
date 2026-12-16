@@ -20,6 +20,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import { Button } from "@kyren/ui/shadcn/button";
 
 import { formatMoney, formatPeriod } from "~/src/components/payroll/money";
+import { isMissing, messageOf } from "~/src/components/tickets/labels";
 
 type Payslip = inferRouterOutputs<AppRouter>["payroll"]["payslip"];
 
@@ -39,23 +40,26 @@ export default function PayslipPage() {
         error instanceof TRPCClientError
           ? (error.data as { code?: string } | undefined)?.code
           : undefined;
+      const readable = messageOf(error);
 
       setProblem(
-        code === "NOT_FOUND"
+        isMissing(error)
           ? {
               title: "Payslip not found",
               detail:
                 "It may belong to someone else, or its pay run isn't approved yet.",
             }
-          : {
-              // Payroll turned off, a suspended organization, a sign-in that
-              // needs two-factor, or the network: say what the server said.
-              title: "This payslip can't be opened",
-              detail:
-                error instanceof Error && error.message
-                  ? error.message
-                  : "Check your connection and try again.",
-            },
+          : code === "BAD_REQUEST"
+            ? {
+                title: "Invalid payslip link",
+                detail: readable ?? "That payslip link doesn't look right.",
+              }
+            : {
+                // Payroll turned off, a suspended organization, a sign-in that
+                // needs two-factor, or the network: say what the server said.
+                title: "This payslip can't be opened",
+                detail: readable ?? "Check your connection and try again.",
+              },
       );
     });
   }, [trpc, id]);
@@ -103,7 +107,7 @@ export default function PayslipPage() {
         </Button>
       </div>
 
-      <header className="flex flex-col gap-1 border-b border-line pb-6">
+      <header className="flex flex-col gap-1 border-b border-hairline pb-6">
         <p className="text-sm text-ink-2">{slip.organization}</p>
         <h1 className="text-2xl font-semibold text-ink">Payslip</h1>
         <p className="text-sm text-ink-2">
@@ -135,10 +139,10 @@ export default function PayslipPage() {
         <TableCaption className="sr-only">Pay for this period</TableCaption>
         <TableBody>
           {rows.map(([label, value]) => (
-            <TableRow key={label} className="border-b border-line">
+            <TableRow key={label} className="border-b border-hairline">
               <TableHead
                 scope="row"
-                className="py-2 text-left font-normal text-ink-2"
+                className="px-0 py-2 text-left text-sm font-normal tracking-normal normal-case text-ink-2"
               >
                 {label}
               </TableHead>
@@ -150,7 +154,7 @@ export default function PayslipPage() {
           <TableRow>
             <TableHead
               scope="row"
-              className="py-3 text-left font-semibold text-ink"
+              className="px-0 py-3 text-left text-sm font-semibold tracking-normal normal-case text-ink"
             >
               Net pay
             </TableHead>

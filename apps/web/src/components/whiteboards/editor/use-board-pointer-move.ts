@@ -86,10 +86,9 @@ export function handlePointerMove({
     commit(
       latest.current.map((one) =>
         one.id === drag.id
-          ? {
-              ...one,
+          ? touch(one, {
               points: [...(one.points ?? []), p.x - one.x, p.y - one.y],
-            }
+            })
           : one,
       ),
       false,
@@ -142,13 +141,12 @@ export function handlePointerMove({
     commit(
       latest.current.map((one) =>
         one.id === drag.id
-          ? {
-              ...one,
+          ? touch(one, {
               x: to.x < drag.from.x ? drag.from.x - w : drag.from.x,
               y: to.y < drag.from.y ? drag.from.y - h : drag.from.y,
               w,
               h,
-            }
+            })
           : one,
       ),
       false,

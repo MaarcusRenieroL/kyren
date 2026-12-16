@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftIcon } from "lucide-react";
 
@@ -44,13 +44,27 @@ export function MeetingDetail({ id }: { id: string }) {
     [trpc, id],
   );
   const [notes, setNotes] = useState("");
+  const [notesDirty, setNotesDirty] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const prevLoadedIdRef = useRef<string | undefined>(undefined);
 
   usePageCrumb(`/calendar/meetings/${id}`, meeting.data?.title ?? "Meeting");
 
+  const loadedId = meeting.data?.id;
+  const loadedNotes = meeting.data?.notes;
+
   useEffect(() => {
-    if (meeting.data) setNotes(meeting.data.notes ?? "");
-  }, [meeting.data?.id]);
+    if (!loadedId) return;
+    if (prevLoadedIdRef.current !== loadedId) {
+      prevLoadedIdRef.current = loadedId;
+      setNotesDirty(false);
+      setNotes(loadedNotes ?? "");
+      return;
+    }
+    if (!notesDirty) {
+      setNotes(loadedNotes ?? "");
+    }
+  }, [loadedId, loadedNotes, notesDirty]);
 
   async function run(label: string, action: () => Promise<unknown>) {
     setBusy(label);
@@ -66,15 +80,33 @@ export function MeetingDetail({ id }: { id: string }) {
   }
 
   if (meeting.status === "error") {
+    const err = meeting.error as {
+      data?: { code?: string };
+      message?: string;
+    } | null;
+    const isNotFound =
+      err?.data?.code === "NOT_FOUND" || /not found/i.test(err?.message ?? "");
+
     return (
-      <div className="p-6">
+      <div className="flex flex-col items-start gap-3 p-6">
         <EmptyState
-          title="Meeting not found"
-          description="It may have been removed, or you were not invited."
+          title={isNotFound ? "Meeting not found" : "Could not load meeting"}
+          description={
+            isNotFound
+              ? "It may have been removed, or you were not invited."
+              : "Something went wrong while loading this meeting."
+          }
         />
-        <Link href="/calendar/meetings" className="text-sm underline">
-          Back to meetings
-        </Link>
+        <div className="flex items-center gap-3">
+          {!isNotFound ? (
+            <Button variant="outline" size="sm" onClick={meeting.reload}>
+              Retry
+            </Button>
+          ) : null}
+          <Link href="/calendar/meetings" className="text-sm underline">
+            Back to meetings
+          </Link>
+        </div>
       </div>
     );
   }
@@ -90,7 +122,7 @@ export function MeetingDetail({ id }: { id: string }) {
   const canceled = data.status === "canceled";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-6">
+    <div className="flex w-full flex-col gap-5">
       <Link
         href="/calendar/meetings"
         className="flex items-center gap-1 text-sm text-ink-2 hover:text-ink"
@@ -134,7 +166,7 @@ export function MeetingDetail({ id }: { id: string }) {
             </li>
           ))}
         </ul>
-        {canceled ? null : (
+        {canceled || data.organizerUserId !== userId ? null : (
           <div className="mt-3 flex items-center gap-2">
             <span className="text-sm text-ink-2">Your answer:</span>
             {answers.map((response) => (
@@ -172,15 +204,20 @@ export function MeetingDetail({ id }: { id: string }) {
           value={notes}
           maxLength={20000}
           disabled={canceled}
-          onChange={(event) => setNotes(event.target.value)}
+          onChange={(event) => {
+            setNotes(event.target.value);
+            setNotesDirty(true);
+          }}
         />
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
+            variant="outline"
             disabled={canceled || busy !== null}
             onClick={() =>
               void run("save the notes", async () => {
                 await trpc.meeting.saveNotes.mutate({ id, notes });
+                setNotesDirty(false);
                 toastSuccess("Notes saved");
               })
             }
@@ -201,6 +238,7 @@ export function MeetingDetail({ id }: { id: string }) {
             onClick={() =>
               void run("write the recap", async () => {
                 await trpc.meeting.saveNotes.mutate({ id, notes });
+                setNotesDirty(false);
                 await trpc.meeting.summarize.mutate({ id });
               })
             }
@@ -216,12 +254,12 @@ export function MeetingDetail({ id }: { id: string }) {
             </p>
           </div>
         ) : null}
-        {canceled ? null : (
+        {canceled || data.organizerUserId !== userId ? null : (
           <ActionItems meetingId={id} items={recapActionItems(data.summary)} />
         )}
       </section>
 
-      {canceled ? null : (
+      {canceled || data.organizerUserId !== userId ? null : (
         <div>
           <Button
             variant="outline"

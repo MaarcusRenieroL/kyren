@@ -1,5 +1,6 @@
 "use client";
 
+import { useId, useRef } from "react";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import { cn } from "@kyren/ui/lib/utils";
 import { ComposerAttachments } from "./composer/composer-attachments";
@@ -45,6 +46,8 @@ export function Composer({
   onSchedule,
   onManageEmoji,
 }: ComposerProps) {
+  const listboxId = useId();
+  const dragCounter = useRef(0);
   const {
     text,
     setText,
@@ -88,28 +91,44 @@ export function Composer({
 
   if (disabled && disabledNote) {
     return (
-      <div className="rounded-lg border border-dashed border-line-strong px-4 py-3 text-center text-sm text-ink-2">
+      <div className="rounded-lg border border-dashed border-hairline-strong px-4 py-3 text-center text-sm text-ink-2">
         {disabledNote}
       </div>
     );
   }
 
+  const showPopup = options.length > 0 && (trigger || slashQuery !== undefined);
+
   return (
     <div
-      onDragOver={(event) => {
+      onDragEnter={(event) => {
         if (canAttach) {
           event.preventDefault();
+          dragCounter.current += 1;
           setDragging(true);
         }
       }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={onDrop}
+      onDragOver={(event) => {
+        if (canAttach) {
+          event.preventDefault();
+        }
+      }}
+      onDragLeave={() => {
+        if (!canAttach) return;
+        dragCounter.current = Math.max(0, dragCounter.current - 1);
+        if (dragCounter.current === 0) setDragging(false);
+      }}
+      onDrop={(event) => {
+        dragCounter.current = 0;
+        onDrop(event);
+      }}
       className={cn(
         "relative rounded-xl border bg-surface transition-colors focus-within:border-signal focus-within:ring-4 focus-within:ring-ring/20",
         dragging ? "border-signal bg-signal-subtle" : "border-hairline",
       )}
     >
       <ComposerAutocomplete
+        listboxId={listboxId}
         options={options}
         index={index}
         trigger={trigger}
@@ -124,6 +143,13 @@ export function Composer({
         ref={areaRef}
         value={text}
         rows={1}
+        role="combobox"
+        aria-expanded={Boolean(showPopup)}
+        aria-controls={showPopup ? listboxId : undefined}
+        aria-activedescendant={
+          showPopup ? `${listboxId}-option-${index}` : undefined
+        }
+        aria-autocomplete="list"
         placeholder={
           offline ? `${placeholder} · sends when you reconnect` : placeholder
         }
@@ -136,7 +162,7 @@ export function Composer({
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         onBlur={() => setTimeout(() => setTrigger(null), 120)}
-        className="block max-h-56 w-full resize-none bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 outline-none placeholder:text-ink-3"
+        className="block min-h-0 max-h-56 w-full resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 shadow-none outline-none placeholder:text-ink-3 focus-visible:ring-0"
       />
 
       <ComposerToolbar

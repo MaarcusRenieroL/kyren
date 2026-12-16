@@ -20,9 +20,11 @@ export function Webhooks() {
   const [failed, setFailed] = useState(false);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actingId, setActingId] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       setHooks(await trpc.webhook.list.query());
     } catch {
@@ -55,6 +57,7 @@ export function Webhooks() {
   }
 
   async function toggle(hook: Hook) {
+    setActingId(hook.id);
     try {
       await trpc.webhook.setEnabled.mutate({
         id: hook.id,
@@ -63,6 +66,8 @@ export function Webhooks() {
       await load();
     } catch (error) {
       toastError(error, "Could not change the webhook.");
+    } finally {
+      setActingId(null);
     }
   }
 
@@ -71,12 +76,15 @@ export function Webhooks() {
       return;
     }
 
+    setActingId(hook.id);
     try {
       await trpc.webhook.remove.mutate({ id: hook.id });
       toastSuccess("Webhook removed");
       await load();
     } catch (error) {
       toastError(error, "Could not remove the webhook.");
+    } finally {
+      setActingId(null);
     }
   }
 
@@ -116,7 +124,7 @@ export function Webhooks() {
         {secret ? (
           <div
             role="status"
-            className="rounded-xl border border-line p-4 text-sm"
+            className="rounded-xl border border-hairline p-4 text-sm"
           >
             <p className="font-medium text-ink">Copy the signing secret now.</p>
             <p className="text-ink-3">
@@ -135,10 +143,14 @@ export function Webhooks() {
           <p role="alert" className="text-sm text-danger-text">
             Could not load webhooks.
           </p>
-        ) : hooks === null ? null : hooks.length === 0 ? (
+        ) : hooks === null ? (
+          <p role="status" className="text-sm text-ink-2">
+            Loading…
+          </p>
+        ) : hooks.length === 0 ? (
           <p className="text-sm text-ink-3">No webhooks yet.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-xl border border-line">
+          <ul className="divide-y divide-hairline rounded-xl border border-hairline">
             {hooks.map((hook) => (
               <li
                 key={hook.id}
@@ -157,6 +169,7 @@ export function Webhooks() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={actingId === hook.id}
                     onClick={() => void toggle(hook)}
                   >
                     {hook.enabled ? "Pause" : "Resume"}
@@ -164,6 +177,7 @@ export function Webhooks() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={actingId === hook.id}
                     aria-label={`Remove ${hook.url}`}
                     onClick={() => void remove(hook)}
                   >

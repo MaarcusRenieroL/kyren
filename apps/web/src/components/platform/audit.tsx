@@ -33,6 +33,7 @@ export function PlatformAudit() {
   const trail = useAsyncData(
     () => trpc.platform.audit.list.query({ search: term, page }),
     [term, page],
+    { keepPreviousData: true },
   );
 
   return (
@@ -52,6 +53,11 @@ export function PlatformAudit() {
         }}
       />
       {trail.status === "error" ? <Failed error={trail.error} /> : null}
+      {trail.status === "loading" && !trail.data ? (
+        <p role="status" className="text-sm text-ink-2">
+          Loading…
+        </p>
+      ) : null}
       {trail.data ? (
         <>
           <Table className={tableClass}>

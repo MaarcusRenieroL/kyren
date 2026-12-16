@@ -75,7 +75,28 @@ export function MessageItem({
     return (
       <div className={cn("flex gap-3 px-4 py-1", grouped ? "" : "pt-3")}>
         <span className="w-9 shrink-0" />
-        <p className="text-sm text-ink-3 italic">This message was deleted.</p>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-ink-3 italic">This message was deleted.</p>
+          {!inThread && message.replies && message.replies.count > 0 ? (
+            <Button
+              variant="custom"
+              type="button"
+              onClick={() => actions.onReply?.(message)}
+              className="mt-1.5 flex items-center gap-2 rounded-md px-1.5 py-0.5 text-[13px] text-signal-strong outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <MessageSquareIcon className="size-3.5" aria-hidden="true" />
+              <span className="font-medium">
+                {message.replies.count}{" "}
+                {message.replies.count === 1 ? "reply" : "replies"}
+              </span>
+              {message.replies.lastAt ? (
+                <span className="text-ink-3">
+                  Last reply {relativeAgo(message.replies.lastAt)}
+                </span>
+              ) : null}
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }

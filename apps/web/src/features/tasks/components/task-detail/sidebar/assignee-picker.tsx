@@ -68,7 +68,7 @@ export function AssigneePicker({
             <>
               <span
                 aria-hidden="true"
-                className="size-6 rounded-full border-[1.5px] border-dashed border-line-strong"
+                className="size-6 rounded-full border-[1.5px] border-dashed border-hairline-strong"
               />
               <span className="text-ink-3">Unassigned</span>
             </>
@@ -102,7 +102,7 @@ export function AssigneePicker({
           >
             <span
               aria-hidden="true"
-              className="size-6 rounded-full border-[1.5px] border-dashed border-line-strong"
+              className="size-6 rounded-full border-[1.5px] border-dashed border-hairline-strong"
             />
             <span className="min-w-0 flex-1 truncate">Unassigned</span>
             {!value ? <CheckIcon className="size-4 text-primary" /> : null}

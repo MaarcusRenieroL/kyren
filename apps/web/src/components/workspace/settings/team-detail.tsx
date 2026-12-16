@@ -66,7 +66,7 @@ export function TeamDetail({ teamId }: { teamId: string }) {
 
   if (missing) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
         <p className="font-display font-semibold text-xl tracking-tight text-ink">
           This team isn&apos;t here.
         </p>

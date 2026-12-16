@@ -10,6 +10,7 @@ export function EditorHeader({
   save,
   others,
   frames,
+  presenting,
   onPresent,
 }: {
   title: string;
@@ -17,10 +18,11 @@ export function EditorHeader({
   save: SaveState;
   others: Other[];
   frames: El[];
+  presenting: number | null;
   onPresent: (index: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+    <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-2">
       <Button asChild variant="ghost" size="icon-sm">
         <Link href="/whiteboards" aria-label="Back to boards">
           <ArrowLeftIcon aria-hidden />
@@ -55,7 +57,7 @@ export function EditorHeader({
             ))}
           </div>
         ) : null}
-        {frames.length ? (
+        {frames.length && presenting === null ? (
           <Button variant="outline" size="sm" onClick={() => onPresent(0)}>
             <PresentationIcon aria-hidden />
             Present

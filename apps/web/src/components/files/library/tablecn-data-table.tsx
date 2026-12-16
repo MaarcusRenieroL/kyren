@@ -53,7 +53,7 @@ export function DataTable<TData>({
       className={cn("flex w-full flex-col gap-2.5 overflow-auto", className)}
       {...props}
     >
-      <div className="overflow-hidden rounded-xl border border-line">
+      <div className="overflow-hidden rounded-xl border border-hairline">
         <Table aria-label="Files" className="min-w-[760px]">
           <TableHeader className="bg-sunken/60 [&_th]:normal-case [&_th]:tracking-normal">
             {table.getHeaderGroups().map((headerGroup) => (

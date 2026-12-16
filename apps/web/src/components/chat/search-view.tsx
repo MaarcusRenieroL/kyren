@@ -103,9 +103,14 @@ export function SearchView() {
         <span className="flex size-9 items-center justify-center rounded-md bg-tint-teams">
           <SearchIcon className="size-4" aria-hidden="true" />
         </span>
-        <h2 className="text-xl font-semibold">Search messages</h2>
+        <h1 className="text-xl font-semibold">Search messages</h1>
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={() => router.push("/chat")}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="Close search"
+          onClick={() => router.push("/chat")}
+        >
           Esc
         </Button>
       </div>
@@ -113,6 +118,7 @@ export function SearchView() {
       <div className="mt-4 flex items-center gap-2 rounded-xl border border-signal bg-surface px-3 ring-4 ring-ring/20">
         <SearchIcon className="size-4 text-ink-3" aria-hidden="true" />
         <Input
+          appearance="native"
           autoFocus
           value={q}
           onChange={(event) => setQ(event.target.value)}

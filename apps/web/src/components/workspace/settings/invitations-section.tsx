@@ -12,11 +12,13 @@ export type { InvitationRow };
 type Props = {
   organizationName: string;
   invitations: InvitationRow[];
+  now?: number;
 };
 
 export const InvitationsSection: FC<Props> = ({
   organizationName,
   invitations,
+  now,
 }) => {
   const canInvite = usePermission("members.invite");
 
@@ -29,13 +31,12 @@ export const InvitationsSection: FC<Props> = ({
       />
 
       <div className="grid items-start gap-6 lg:grid-cols-[440px_minmax(0,1fr)]">
-        {canInvite ? (
-          <InviteForm organizationName={organizationName} />
-        ) : null}
+        {canInvite ? <InviteForm organizationName={organizationName} /> : null}
 
         <InvitationsList
           invitations={invitations}
           canInvite={canInvite}
+          now={now}
         />
       </div>
     </div>

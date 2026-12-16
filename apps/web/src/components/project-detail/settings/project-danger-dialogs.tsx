@@ -52,7 +52,13 @@ export function ArchiveProjectDialog({
 
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isArchiving}>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onToggle} disabled={isArchiving}>
+          <AlertDialogAction
+            onClick={(e) => {
+              e.preventDefault();
+              onToggle();
+            }}
+            disabled={isArchiving}
+          >
             {isArchiving
               ? isArchived
                 ? "Restoring..."
@@ -95,6 +101,9 @@ export function DeleteProjectDialog({
       open={open}
       onOpenChange={(next) => {
         if (isDeleting) return;
+        if (!next) {
+          onTypedChange("");
+        }
         onOpenChange(next);
       }}
     >
@@ -138,11 +147,19 @@ export function DeleteProjectDialog({
         </Label>
 
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel
+            disabled={isDeleting}
+            onClick={() => onTypedChange("")}
+          >
+            Cancel
+          </AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             disabled={!isDeleteConfirmed || isDeleting}
-            onClick={onDelete}
+            onClick={(e) => {
+              e.preventDefault();
+              onDelete();
+            }}
           >
             {isDeleting ? "Deleting..." : "Delete project"}
           </AlertDialogAction>

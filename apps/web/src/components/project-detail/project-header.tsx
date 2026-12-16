@@ -19,7 +19,7 @@ type Props = {
   title: string;
   slug: string;
   projectId: string;
-  /** The task key prefix, such as ZEN. */
+  /** The task key prefix, such as KYR. */
   keyPrefix?: string | null;
   teamName?: string | null;
   description?: string | null;
@@ -89,7 +89,13 @@ export const ProjectHeader: FC<Props> = ({
 
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Can
-          permission={["projects.settings.manage", "projects.update"]}
+          permission={[
+            "projects.settings.manage",
+            "projects.update",
+            "projects.archive",
+            "projects.delete",
+            "permissions.assign",
+          ]}
           resource={{ projectId }}
         >
           <Button

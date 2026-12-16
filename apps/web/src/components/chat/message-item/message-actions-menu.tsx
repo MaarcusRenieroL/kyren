@@ -25,10 +25,16 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@kyren/ui/shadcn/dropdown-menu";
-import { languages, reminderChoices, type MessageActions, type MessageView } from "./message-item-types";
+import {
+  languages,
+  reminderChoices,
+  type MessageActions,
+  type MessageView,
+} from "./message-item-types";
 
 type MessageActionsMenuProps = {
   message: MessageView;
+  canPost: boolean;
   canModerate: boolean;
   inThread: boolean;
   actions: MessageActions;
@@ -40,6 +46,7 @@ type MessageActionsMenuProps = {
 
 export function MessageActionsMenu({
   message,
+  canPost,
   canModerate,
   inThread,
   actions,
@@ -110,9 +117,7 @@ export function MessageActionsMenu({
           </DropdownMenuSub>
         ) : null}
         {actions.onMarkUnread ? (
-          <DropdownMenuItem
-            onClick={() => actions.onMarkUnread?.(message)}
-          >
+          <DropdownMenuItem onClick={() => actions.onMarkUnread?.(message)}>
             <MailOpenIcon className="size-4" />
             Mark unread from here
           </DropdownMenuItem>
@@ -142,7 +147,7 @@ export function MessageActionsMenu({
           </DropdownMenuSub>
         ) : null}
         <DropdownMenuSeparator />
-        {actions.onPin && !inThread ? (
+        {actions.onPin && !inThread && canPost ? (
           <DropdownMenuItem onClick={() => actions.onPin?.(message)}>
             <PinIcon className="size-4" />
             {message.pinned ? "Unpin" : "Pin to channel"}

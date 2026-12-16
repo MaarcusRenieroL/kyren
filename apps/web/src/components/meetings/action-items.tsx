@@ -2,7 +2,7 @@
 
 import { Label } from "@kyren/ui/shadcn/label";
 import { Checkbox } from "@kyren/ui/shadcn/checkbox";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/shadcn/button";
 import { NativeSelect } from "@kyren/ui/shadcn/native-select";
@@ -22,10 +22,19 @@ export function ActionItems({
     () => trpc.project.getProjectsByOrgId.query(),
     [trpc],
   );
-  const [picked, setPicked] = useState<string[]>(items);
+  const itemsKey = items.join("\n");
+  const [pickedIndices, setPickedIndices] = useState<number[]>(() =>
+    items.map((_, index) => index),
+  );
   const [projectId, setProjectId] = useState("");
   const [made, setMade] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setPickedIndices(items.map((_, index) => index));
+    setMade([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemsKey]);
 
   if (!items.length) return null;
 
@@ -33,14 +42,17 @@ export function ActionItems({
     setBusy(true);
 
     try {
+      const titles = items.filter((_, index) => pickedIndices.includes(index));
       const result = await trpc.meeting.createTasks.mutate({
         id: meetingId,
         projectId,
-        titles: picked,
+        titles,
       });
 
       setMade(result.keys);
-      toastSuccess(`Created ${result.keys.length} tasks`);
+      toastSuccess(
+        `Created ${result.keys.length} ${result.keys.length === 1 ? "task" : "tasks"}`,
+      );
     } catch (error) {
       toastError(error, "Could not create the tasks.");
     } finally {
@@ -49,17 +61,21 @@ export function ActionItems({
   }
 
   return (
-    <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+    <div className="mt-3 flex flex-col gap-2 border-t border-hairline pt-3">
       <h3 className="text-xs font-semibold text-ink-2">Action items</h3>
-      {items.map((item) => (
-        <Label key={item} className="flex items-center gap-2 text-sm">
+      {items.map((item, index) => (
+        <Label
+          key={`${index}:${item}`}
+          className="flex items-center gap-2 text-sm"
+        >
           <Checkbox
-            checked={picked.includes(item)}
+            checked={pickedIndices.includes(index)}
+            disabled={busy || made.length > 0}
             onCheckedChange={(checked) =>
-              setPicked((current) =>
+              setPickedIndices((current) =>
                 checked === true
-                  ? [...current, item]
-                  : current.filter((value) => value !== item),
+                  ? [...current, index]
+                  : current.filter((value) => value !== index),
               )
             }
           />
@@ -71,10 +87,15 @@ export function ActionItems({
           aria-label="Project for the tasks"
           size="sm"
           className="w-48 text-sm"
+          disabled={projects.status !== "ready" || busy || made.length > 0}
           value={projectId}
           onChange={(event) => setProjectId(event.target.value)}
         >
-          <option value="">Choose a project</option>
+          <option value="">
+            {projects.status === "loading"
+              ? "Loading projects…"
+              : "Choose a project"}
+          </option>
           {(projects.data ?? []).map((project) => (
             <option key={project.id} value={project.id}>
               {project.name}
@@ -83,11 +104,31 @@ export function ActionItems({
         </NativeSelect>
         <Button
           size="sm"
-          disabled={busy || !projectId || !picked.length}
+          variant="outline"
+          disabled={
+            busy ||
+            !projectId ||
+            !pickedIndices.length ||
+            made.length > 0 ||
+            projects.status !== "ready"
+          }
           onClick={() => void create()}
         >
-          Create {picked.length} tasks
+          Create {pickedIndices.length}{" "}
+          {pickedIndices.length === 1 ? "task" : "tasks"}
         </Button>
+        {projects.status === "error" ? (
+          <span role="alert" className="text-xs text-danger-text">
+            Could not load projects.{" "}
+            <Button
+              variant="custom"
+              className="underline"
+              onClick={projects.reload}
+            >
+              Retry
+            </Button>
+          </span>
+        ) : null}
         {made.length ? (
           <span className="text-xs text-ink-2">Created {made.join(", ")}</span>
         ) : null}

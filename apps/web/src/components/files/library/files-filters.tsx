@@ -6,6 +6,7 @@ import { Combobox } from "@kyren/ui/components/combobox";
 import { ListFilterIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
+import { Label } from "@kyren/ui/shadcn/label";
 import {
   Popover,
   PopoverContent,
@@ -59,6 +60,11 @@ export function FilesFilters({
     };
   }, [open, trpc]);
   const activeCount = Object.values(filters).filter(Boolean).length;
+  const negativeSize =
+    (draft.minSize !== "" &&
+      (!Number.isFinite(Number(draft.minSize)) || Number(draft.minSize) < 0)) ||
+    (draft.maxSize !== "" &&
+      (!Number.isFinite(Number(draft.maxSize)) || Number(draft.maxSize) < 0));
   const invalidSize =
     draft.minSize !== "" &&
     draft.maxSize !== "" &&
@@ -88,7 +94,7 @@ export function FilesFilters({
           className="grid gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            if (invalidSize || invalidDates) return;
+            if (negativeSize || invalidSize || invalidDates) return;
             onChange(draft);
             setOpen(false);
           }}
@@ -135,7 +141,7 @@ export function FilesFilters({
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <label className="grid gap-1 text-sm">
+            <Label className="grid gap-1 text-sm">
               Min size (MiB)
               <Input
                 type="number"
@@ -143,12 +149,14 @@ export function FilesFilters({
                 max="8589934591"
                 step="any"
                 value={draft.minSize}
-                onChange={(event) =>
-                  setDraft({ ...draft, minSize: event.target.value })
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value !== "" && Number(value) < 0) return;
+                  setDraft({ ...draft, minSize: value });
+                }}
               />
-            </label>
-            <label className="grid gap-1 text-sm">
+            </Label>
+            <Label className="grid gap-1 text-sm">
               Max size (MiB)
               <Input
                 type="number"
@@ -156,11 +164,13 @@ export function FilesFilters({
                 max="8589934591"
                 step="any"
                 value={draft.maxSize}
-                onChange={(event) =>
-                  setDraft({ ...draft, maxSize: event.target.value })
-                }
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value !== "" && Number(value) < 0) return;
+                  setDraft({ ...draft, maxSize: value });
+                }}
               />
-            </label>
+            </Label>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <FileDateFilter
@@ -176,11 +186,13 @@ export function FilesFilters({
               }
             />
           </div>
-          {invalidSize || invalidDates ? (
+          {negativeSize || invalidSize || invalidDates ? (
             <p role="alert" className="text-xs text-destructive">
-              {invalidSize
-                ? "Minimum size must be at most the maximum."
-                : "Start date must be on or before the end date."}
+              {negativeSize
+                ? "Size must be 0 or greater."
+                : invalidSize
+                  ? "Minimum size must be at most the maximum."
+                  : "Start date must be on or before the end date."}
             </p>
           ) : null}
           <div className="flex justify-between">

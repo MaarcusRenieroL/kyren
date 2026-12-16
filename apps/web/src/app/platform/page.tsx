@@ -1,5 +1,5 @@
-import { Tenants } from "~/src/components/platform/tenants";
+import { ExecutiveDashboard } from "~/src/components/platform/executive-dashboard";
 
 export default function PlatformHomePage() {
-  return <Tenants />;
+  return <ExecutiveDashboard />;
 }

@@ -29,37 +29,50 @@ const kinds = [
 export function Retention() {
   const trpc = useTrpcClient();
   const [state, setState] = useState<State | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<"forbidden" | "error" | null>(
+    null,
+  );
   const [days, setDays] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const next = await trpc.retention.get.query();
+  const load = useCallback(
+    async (syncDays = true) => {
+      setLoadError(null);
+      try {
+        const next = await trpc.retention.get.query();
 
-      setState(next);
-      setDays(
-        Object.fromEntries(
-          next.policies.map((p) => [p.dataType, String(p.days)]),
-        ),
-      );
-    } catch {
-      setFailed(true);
-    }
-  }, [trpc]);
+        setState(next);
+        if (syncDays) {
+          setDays(
+            Object.fromEntries(
+              next.policies.map((p) => [p.dataType, String(p.days)]),
+            ),
+          );
+        }
+      } catch (error) {
+        const code = (error as { data?: { code?: string } } | null)?.data?.code;
+        setLoadError(code === "FORBIDDEN" ? "forbidden" : "error");
+      }
+    },
+    [trpc],
+  );
 
   useEffect(() => {
-    void load();
+    void load(true);
   }, [load]);
 
-  async function run(work: () => Promise<unknown>, done: string) {
+  async function run(
+    work: () => Promise<unknown>,
+    done: string,
+    syncDays = false,
+  ) {
     setBusy(true);
 
     try {
       await work();
       toastSuccess(done);
-      await load();
+      await load(syncDays);
     } catch (error) {
       toastError(error, "Could not save.");
     } finally {
@@ -80,15 +93,28 @@ export function Retention() {
             days: value ? Number(value) : null,
           }),
         value ? "Retention saved" : "Kept forever",
+        false,
       );
     };
   }
 
-  if (failed) {
+  if (loadError) {
     return (
       <Shell>
-        <p className="text-sm text-ink-2">
-          You need permission to manage data retention.
+        <p role="alert" className="text-sm text-ink-2">
+          {loadError === "forbidden"
+            ? "You need permission to manage data retention."
+            : "Could not load retention settings."}
+        </p>
+      </Shell>
+    );
+  }
+
+  if (!state) {
+    return (
+      <Shell>
+        <p role="status" className="text-sm text-ink-2">
+          Loading…
         </p>
       </Shell>
     );
@@ -112,7 +138,7 @@ export function Retention() {
         {kinds.map((kind) => (
           <form
             key={kind.type}
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-line px-4 py-3 text-sm"
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline px-4 py-3 text-sm"
             onSubmit={savePolicy(kind.type)}
           >
             <div className="min-w-48 flex-1">
@@ -144,7 +170,7 @@ export function Retention() {
           </form>
         ))}
 
-        <div className="rounded-xl border border-line px-4 py-3 text-sm">
+        <div className="rounded-xl border border-hairline px-4 py-3 text-sm">
           <p className="font-medium text-ink">Legal hold</p>
           <p className="text-xs text-ink-2">
             While on, nothing is deleted by retention and nobody can be erased.
@@ -171,8 +197,13 @@ export function Retention() {
               className="mt-3 flex flex-wrap items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
+                if (!reason.trim()) return;
                 void run(
-                  () => trpc.retention.setHold.mutate({ on: true, reason }),
+                  () =>
+                    trpc.retention.setHold.mutate({
+                      on: true,
+                      reason: reason.trim(),
+                    }),
                   "Legal hold placed",
                 );
               }}
@@ -186,7 +217,11 @@ export function Retention() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
-              <Button type="submit" size="sm" disabled={busy || !state}>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={busy || !state || !reason.trim()}
+              >
                 Place hold
               </Button>
             </form>

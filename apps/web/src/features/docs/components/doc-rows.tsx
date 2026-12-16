@@ -96,13 +96,14 @@ export const DocTiles: FC<{ docs: DocsListItem[]; columns?: string }> = ({
             <div className="flex items-center justify-between gap-2 mb-3">
               <ProjectChip doc={doc} />
 
-              <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus-within:opacity-100 transition-opacity">
                 <Button
                   variant="custom"
                   type="button"
                   onClick={(e) => handleCopyLink(e, doc.slug)}
-                  className="p-1 rounded text-ink-3 hover:text-ink hover:bg-hover transition-colors"
+                  className="p-1 rounded text-ink-3 hover:text-ink hover:bg-hover transition-colors focus-visible:opacity-100"
                   title="Copy link"
+                  aria-label={`Copy link to ${title}`}
                 >
                   <CopyIcon className="size-3.5" />
                 </Button>

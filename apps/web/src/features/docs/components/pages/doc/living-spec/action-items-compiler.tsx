@@ -27,9 +27,9 @@ export const ActionItemsCompiler: FC<ActionItemsCompilerProps> = ({
         Turn markdown checklist items into trackable tickets:
       </p>
       <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-        {extractedActionItems.slice(0, 4).map((item, idx) => (
+        {extractedActionItems.map((item) => (
           <div
-            key={idx}
+            key={item}
             className="flex items-center justify-between gap-2 p-1.5 rounded bg-background/80 border border-hairline"
           >
             <span className="truncate text-ink text-[12px]">{item}</span>
@@ -44,11 +44,6 @@ export const ActionItemsCompiler: FC<ActionItemsCompilerProps> = ({
             </Button>
           </div>
         ))}
-        {extractedActionItems.length > 4 && (
-          <p className="text-[10px] text-ink-3 text-center italic">
-            + {extractedActionItems.length - 4} more action items in spec
-          </p>
-        )}
       </div>
     </div>
   );

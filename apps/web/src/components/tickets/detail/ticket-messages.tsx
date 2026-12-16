@@ -21,7 +21,7 @@ export const TicketMessages: FC<TicketMessagesProps> = ({
       {ticket.description ? (
         <section
           aria-label="Original request"
-          className="rounded-xl border border-line p-4 text-sm whitespace-pre-wrap text-ink"
+          className="rounded-xl border border-hairline p-4 text-sm whitespace-pre-wrap text-ink"
         >
           {ticket.description}
         </section>
@@ -58,8 +58,8 @@ export const TicketMessages: FC<TicketMessagesProps> = ({
             key={message.id}
             className={`rounded-xl border p-4 ${
               message.kind === "note"
-                ? "border-dashed border-line-strong bg-tint-sun"
-                : "border-line"
+                ? "border-dashed border-hairline-strong bg-tint-sun"
+                : "border-hairline"
             }`}
           >
             <p className="mb-1 text-xs text-ink-2">

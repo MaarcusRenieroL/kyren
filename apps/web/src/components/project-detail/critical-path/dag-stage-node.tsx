@@ -24,14 +24,24 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={isSelected}
       onClick={onSelect}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect();
+        }
+      }}
       className={cn(
-        "group relative flex flex-col gap-2 rounded-xl border p-3 cursor-pointer transition-all shadow-xs",
+        "group relative flex flex-col gap-2 rounded-xl border p-3 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all shadow-xs",
         isSelected
           ? "ring-2 ring-signal border-signal bg-signal-subtle/30"
           : node.isCritical
             ? "border-signal/40 bg-surface hover:border-signal"
-            : "border-hairline bg-surface hover:border-line-strong",
+            : "border-hairline bg-surface hover:border-hairline-strong",
         isDone && "opacity-60",
       )}
     >
@@ -41,9 +51,7 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
           <span className="inline-flex items-center gap-1">
             <FlameIcon className="size-3" /> Critical Path
           </span>
-          {node.blocksCount > 0 ? (
-            <span>Blocks {node.blocksCount}</span>
-          ) : null}
+          {node.blocksCount > 0 ? <span>Blocks {node.blocksCount}</span> : null}
         </div>
       ) : null}
 
@@ -83,7 +91,7 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
 
         <div className="flex items-center gap-1">
           {node.estimatePoints ? (
-            <span className="font-mono text-[10px] rounded bg-surface-subtle px-1 py-0.5">
+            <span className="font-mono text-[10px] rounded bg-sunken px-1 py-0.5">
               {node.estimatePoints}pt
             </span>
           ) : null}

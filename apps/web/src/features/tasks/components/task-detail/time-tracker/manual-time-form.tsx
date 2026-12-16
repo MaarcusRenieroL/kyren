@@ -24,7 +24,7 @@ export function ManualTimeForm({ isLogging, onLog }: Props) {
           setManualNote("");
         }
       }}
-      className="mb-4 flex flex-col gap-2 rounded-lg border border-hairline bg-surface-subtle p-3"
+      className="mb-4 flex flex-col gap-2 rounded-lg border border-hairline bg-sunken p-3"
     >
       <div className="flex items-center gap-2">
         <Input

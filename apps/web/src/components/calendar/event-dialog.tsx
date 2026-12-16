@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  Dialog,
-  DialogContent,
-} from "@kyren/ui/shadcn/dialog";
+import { Dialog, DialogContent } from "@kyren/ui/shadcn/dialog";
 import {
   colors,
   type CalendarEventItem,
@@ -16,13 +13,7 @@ import {
 import { EventForm } from "./event-dialog/event-form";
 
 export { colors };
-export type {
-  CalendarEventItem,
-  EventColor,
-  EventDraft,
-  Occurrence,
-  Repeat,
-};
+export type { CalendarEventItem, EventColor, EventDraft, Occurrence, Repeat };
 
 export function EventDialog({
   draft,
@@ -38,7 +29,7 @@ export function EventDialog({
 }: EventDialogProps) {
   return (
     <Dialog open={draft !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         {draft ? (
           <EventForm
             key={

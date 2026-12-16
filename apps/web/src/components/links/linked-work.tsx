@@ -64,14 +64,17 @@ export function LinkedWork({
     void load();
   }, [load, refreshKey]);
 
-  // The picker loads tasks and docs the first time it opens.
+  // Refresh candidate tasks and docs whenever the picker opens.
   useEffect(() => {
-    if (!open || candidates) return;
+    if (!open) return;
+
+    let active = true;
 
     void Promise.all([
       trpc.task.getTasksByOrgId.query({}).catch(() => []),
       trpc.docs.getAll.query({}).catch(() => []),
-    ]).then(([tasks, docs]) =>
+    ]).then(([tasks, docs]) => {
+      if (!active) return;
       setCandidates(
         [
           ...tasks.map((task) => ({
@@ -91,9 +94,13 @@ export function LinkedWork({
             id: doc.id,
           })),
         ].filter((candidate) => candidate.id !== selfId),
-      ),
-    );
-  }, [open, candidates, trpc, selfId]);
+      );
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [open, trpc, selfId]);
 
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -204,7 +211,7 @@ export function LinkedWork({
       ) : items.length === 0 ? (
         <p className="text-[13px] leading-5 text-ink-3">
           {source.type === "task"
-            ? "Nothing linked yet. Link what blocks this task, or the doc that specs it. Naming a key like ZEN-12 in text links it too."
+            ? "Nothing linked yet. Link what blocks this task, or the doc that specs it. Naming a key like KYR-12 in text links it too."
             : "Nothing linked yet. Link the tasks this doc is about, or name their keys in the text."}
         </p>
       ) : (

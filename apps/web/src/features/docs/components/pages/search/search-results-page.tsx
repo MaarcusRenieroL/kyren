@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 import { paths } from "~/src/lib/paths";
 import { FileTextIcon, SearchIcon } from "lucide-react";
@@ -30,6 +31,8 @@ export function SearchResultsPage({ query }: SearchResultsPageProps) {
     Array<DocsListItem & { snippet?: string | null }>
   >([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const normalizedQuery = query.trim().toLowerCase();
 
   useEffect(() => {
@@ -38,18 +41,26 @@ export function SearchResultsPage({ query }: SearchResultsPageProps) {
     async function fetchDocs() {
       if (!normalizedQuery) {
         setResults([]);
+        setLoadError(null);
         setIsLoading(false);
         return;
       }
 
       try {
         setIsLoading(true);
+        setLoadError(null);
         const docsList = await trpc.docs.search.query({
           query,
         });
 
         if (isMounted) {
           setResults(docsList);
+        }
+      } catch (error) {
+        if (isMounted) {
+          setLoadError(
+            error instanceof Error ? error.message : "Failed to search docs",
+          );
         }
       } finally {
         if (isMounted) {
@@ -63,7 +74,7 @@ export function SearchResultsPage({ query }: SearchResultsPageProps) {
     return () => {
       isMounted = false;
     };
-  }, [normalizedQuery, query, trpc]);
+  }, [normalizedQuery, query, trpc, reloadTick]);
 
   return (
     <section className="flex w-full flex-col">
@@ -79,6 +90,7 @@ export function SearchResultsPage({ query }: SearchResultsPageProps) {
       >
         <SearchIcon aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
         <Input
+          appearance="native"
           name="q"
           defaultValue={query}
           autoFocus={!query}
@@ -97,8 +109,24 @@ export function SearchResultsPage({ query }: SearchResultsPageProps) {
             : `${results.length} ${results.length === 1 ? "result" : "results"}`}
       </p>
 
-      {normalizedQuery && !isLoading && !results.length ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong px-6 py-14 text-center">
+      {normalizedQuery && !isLoading && loadError ? (
+        <div
+          role="alert"
+          className="flex flex-col items-center gap-3 rounded-xl border border-danger/30 bg-danger/5 px-6 py-10 text-center"
+        >
+          <p className="text-sm text-danger-text">{loadError}</p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setReloadTick((tick) => tick + 1)}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : null}
+
+      {normalizedQuery && !isLoading && !loadError && !results.length ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
           <p className="font-display font-semibold text-xl tracking-tight text-balance text-ink">
             Nothing matches “{query.trim()}”.
           </p>

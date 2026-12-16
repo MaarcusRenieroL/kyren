@@ -33,6 +33,8 @@ type Props = {
   people: Option[];
   teams: Option[];
   projects: Option[];
+  organizationId: string;
+  assigning?: boolean;
   onAssign: () => void;
 };
 
@@ -49,6 +51,8 @@ export function AssignRoleCard({
   people,
   teams,
   projects,
+  organizationId,
+  assigning = false,
   onAssign,
 }: Props) {
   const selectedRole = roles.find((role) => role.id === roleId);
@@ -63,7 +67,9 @@ export function AssignRoleCard({
   const ready =
     roleId &&
     principalId &&
-    (selectedRole?.scope === "organization" || scopeId);
+    (selectedRole?.scope === "organization"
+      ? Boolean(organizationId)
+      : Boolean(scopeId));
 
   return (
     <Card>
@@ -143,7 +149,11 @@ export function AssignRoleCard({
           </div>
         ) : null}
         <div className="md:col-span-4">
-          <Button disabled={!ready} onClick={onAssign}>
+          <Button
+            disabled={!ready || assigning}
+            loading={assigning}
+            onClick={onAssign}
+          >
             Assign role
           </Button>
         </div>

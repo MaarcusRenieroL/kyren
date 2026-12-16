@@ -19,10 +19,12 @@ export const GanttRow: FC<GanttRowProps> = ({
   onSelect,
 }) => {
   return (
-    <div
+    <button
+      type="button"
+      aria-pressed={isSelected}
       onClick={onSelect}
       className={cn(
-        "group grid grid-cols-[280px_minmax(0,1fr)] items-center transition-colors hover:bg-hover/50 cursor-pointer",
+        "group grid w-full grid-cols-[280px_minmax(0,1fr)] items-center text-left transition-colors hover:bg-hover/50 outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         isSelected && "bg-hover/80",
       )}
     >
@@ -69,31 +71,40 @@ export const GanttRow: FC<GanttRowProps> = ({
         </div>
 
         {/* Interactive Gantt Bar */}
-        <div
-          style={{
-            left: `${task.startPercent}%`,
-            width: `${task.widthPercent}%`,
-          }}
-          className={cn(
-            "absolute top-2 h-6 rounded-lg px-2 flex items-center justify-between text-[11px] font-medium shadow-xs transition-all cursor-pointer select-none",
-            task.status === "done"
-              ? "bg-status-done text-ink-inverse"
-              : task.isCritical
-                ? "bg-warning-subtle border border-warning text-warning-text font-semibold shadow-xs"
-                : task.status === "in-progress"
-                  ? "bg-signal text-on-signal"
-                  : "bg-surface border border-hairline text-ink hover:border-hairline-strong",
-          )}
-          title={`${task.key}: ${task.title} (${task.computedStart.toLocaleDateString()} - ${task.computedDue.toLocaleDateString()})`}
-        >
-          <span className="truncate pr-1 text-[10px]">{task.key}</span>
-          {task.estimatePoints ? (
-            <span className="font-mono text-[9px] opacity-80 shrink-0">
-              {task.estimatePoints}p
-            </span>
-          ) : null}
-        </div>
+        {task.startPercent !== null &&
+        task.widthPercent !== null &&
+        task.computedStart &&
+        task.computedDue ? (
+          <div
+            style={{
+              left: `${task.startPercent}%`,
+              width: `${task.widthPercent}%`,
+            }}
+            className={cn(
+              "absolute top-2 h-6 rounded-lg px-2 flex items-center justify-between text-[11px] font-medium shadow-xs transition-all select-none",
+              task.status === "done"
+                ? "bg-status-done text-ink-inverse"
+                : task.isCritical
+                  ? "bg-warning-subtle border border-warning text-warning-text font-semibold shadow-xs"
+                  : task.status === "in-progress"
+                    ? "bg-signal text-on-signal"
+                    : "bg-surface border border-hairline text-ink hover:border-hairline-strong",
+            )}
+            title={`${task.key}: ${task.title} (${task.computedStart.toLocaleDateString()} - ${task.computedDue.toLocaleDateString()})`}
+          >
+            <span className="truncate pr-1 text-[10px]">{task.key}</span>
+            {task.estimatePoints ? (
+              <span className="font-mono text-[9px] opacity-80 shrink-0">
+                {task.estimatePoints}p
+              </span>
+            ) : null}
+          </div>
+        ) : !task.computedDue ? (
+          <span className="flex h-full items-center px-3 font-mono text-[10px] text-ink-3">
+            No due date
+          </span>
+        ) : null}
       </div>
-    </div>
+    </button>
   );
 };

@@ -13,7 +13,13 @@ import {
 import { cn } from "@kyren/ui/lib/utils";
 import type { Member } from "~/src/lib/types";
 
-import { dotFor, monthYear, RoleControl, shortAgo, type Role } from "./members-helpers";
+import {
+  dotFor,
+  monthYear,
+  RoleControl,
+  shortAgo,
+  type Role,
+} from "./members-helpers";
 
 type MembersTableRowProps = {
   member: Member;
@@ -43,8 +49,9 @@ export const MembersTableRow: FC<MembersTableRowProps> = ({
   const isCurrentUser = member.userId === userId;
   const teams = extras?.teams ?? [];
   const lastActive = shortAgo(extras?.lastActive ?? null);
+  const roles = member.role.split(",").map((r) => r.trim());
   const outranks =
-    member.role === "owner" || (member.role === "admin" && !canTransfer);
+    roles.includes("owner") || (roles.includes("admin") && !canTransfer);
   const canAct =
     !isCurrentUser && !outranks && (canRemoveMembers || canManageAccess);
 
@@ -113,7 +120,10 @@ export const MembersTableRow: FC<MembersTableRowProps> = ({
         className="hidden w-28 items-center gap-1.5 font-mono text-xs text-ink-2 md:flex"
       >
         {lastActive === "Active now" ? (
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+          <span
+            aria-hidden="true"
+            className="size-1.5 rounded-full bg-success"
+          />
         ) : null}
         {lastActive}
       </span>

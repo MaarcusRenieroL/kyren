@@ -1,4 +1,4 @@
-import { startOfDay, type ViewMode } from "../dates";
+import { addDays, startOfDay, type ViewMode } from "../dates";
 import {
   colors,
   type CalendarEventItem,
@@ -44,17 +44,24 @@ export function onScreen(event: CalendarEventItem): CalendarEventItem {
     ...event,
     startsAt: allDayFromWire(event.startsAt),
     endsAt: allDayFromWire(event.endsAt),
+    seriesStartsAt: event.seriesStartsAt
+      ? allDayFromWire(event.seriesStartsAt)
+      : event.seriesStartsAt,
+    seriesEndsAt: event.seriesEndsAt
+      ? allDayFromWire(event.seriesEndsAt)
+      : event.seriesEndsAt,
   };
 }
 
 export function eventsOn(events: CalendarEventItem[], day: Date) {
-  const from = +startOfDay(day);
-  const to = from + 864e5;
+  const dayStart = startOfDay(day);
+  const from = +dayStart;
+  const to = +addDays(dayStart, 1);
 
   return events.filter((event) => {
     const s = +new Date(event.startsAt);
     const e = +new Date(event.endsAt);
-    return s < to && e > from;
+    return s < to && (e > from || (e === s && s >= from));
   });
 }
 

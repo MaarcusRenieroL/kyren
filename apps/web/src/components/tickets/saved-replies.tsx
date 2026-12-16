@@ -101,7 +101,7 @@ export function SavedRepliesPanel() {
   return (
     <Collapsible
       role="group"
-      className="rounded-xl border border-line px-4 py-3"
+      className="rounded-xl border border-hairline px-4 py-3"
     >
       <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
         Saved replies
@@ -181,6 +181,7 @@ export function SavedRepliesPanel() {
             <Button
               type="submit"
               size="sm"
+              variant="outline"
               disabled={busy || !draft.title.trim() || !draft.body.trim()}
             >
               {draft.id ? "Save changes" : "Add saved reply"}

@@ -64,7 +64,7 @@ export function ComposeForm({
     const chosen = Array.from(list ?? []);
     if (picker.current) picker.current.value = "";
     if (!chosen.length) return;
-    if (files.length + chosen.length > MAX_FILES) {
+    if (files.length + uploading + chosen.length > MAX_FILES) {
       setError(`A message can carry at most ${MAX_FILES} files.`);
       return;
     }
@@ -168,12 +168,13 @@ export function ComposeForm({
             {files.map((file) => (
               <li
                 key={file.id}
-                className="flex items-center gap-1.5 rounded-md border border-line px-2 py-1 text-xs"
+                className="flex items-center gap-1.5 rounded-md border border-hairline px-2 py-1 text-xs"
               >
                 <PaperclipIcon className="size-3" aria-hidden />
                 <span className="max-w-48 truncate">{file.name}</span>
                 <span className="text-ink-3">{fileSize(file.size)}</span>
                 <Button
+                  variant="custom"
                   type="button"
                   aria-label={`Remove ${file.name}`}
                   onClick={() =>
@@ -181,6 +182,7 @@ export function ComposeForm({
                       curr.filter((item) => item.id !== file.id),
                     )
                   }
+                  className="rounded p-0.5 text-ink-3 hover:text-ink"
                 >
                   <XIcon className="size-3" aria-hidden />
                 </Button>
@@ -193,7 +195,9 @@ export function ComposeForm({
           variant="ghost"
           size="sm"
           className="self-start"
-          disabled={busy || uploading > 0 || files.length >= MAX_FILES}
+          disabled={
+            busy || uploading > 0 || files.length + uploading >= MAX_FILES
+          }
           onClick={() => picker.current?.click()}
         >
           <PaperclipIcon aria-hidden />

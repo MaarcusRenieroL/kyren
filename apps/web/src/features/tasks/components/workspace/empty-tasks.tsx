@@ -19,7 +19,7 @@ type Props = {
 export const EmptyTasks = ({ filtered }: Props = {}) => {
   if (filtered) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong px-6 py-18 text-center">
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-hairline-strong px-6 py-18 text-center">
         <p className="font-display font-semibold text-xl tracking-tight text-balance text-ink">
           No tasks match these filters.
         </p>

@@ -2,7 +2,12 @@ import { FC } from "react";
 
 import { ActorAvatar } from "~/src/components/actor-avatar";
 
-export type Contributor = { name: string; open: number; lead: boolean };
+export type Contributor = {
+  id?: string;
+  name: string;
+  open: number;
+  lead: boolean;
+};
 
 type Props = {
   contributors: Contributor[];
@@ -19,9 +24,9 @@ export const ProjectContributors: FC<Props> = ({ contributors }) => (
     </div>
     {contributors.length ? (
       <ul className="grid gap-2.5 sm:grid-cols-2">
-        {contributors.map((person) => (
+        {contributors.map((person, index) => (
           <li
-            key={person.name}
+            key={person.id ?? `${person.name}-${index}`}
             className="flex items-center gap-3 rounded-md border border-hairline bg-surface px-3.5 py-3"
           >
             <ActorAvatar name={person.name} size={36} />

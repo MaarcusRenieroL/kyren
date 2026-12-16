@@ -167,7 +167,7 @@ export const AccessCheck: FC = () => {
               </SelectContent>
             </Select>
           </div>
-          <div className="md:col-span-4">
+          <div className="sm:col-span-2 xl:col-span-4">
             <Button disabled={!userId || !permission} onClick={check}>
               Check access
             </Button>

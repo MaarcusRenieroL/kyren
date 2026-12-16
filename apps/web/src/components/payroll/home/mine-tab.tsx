@@ -41,7 +41,7 @@ export function MineTab() {
     );
 
   return (
-    <ul className="divide-y divide-line rounded-xl border border-line">
+    <ul className="divide-y divide-hairline rounded-xl border border-hairline">
       {slips.map((slip) => (
         <li
           key={slip.id}

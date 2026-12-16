@@ -100,8 +100,35 @@ function Form({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    setBusy(true);
     setError(null);
+
+    const parsedAllowance =
+      allowance.trim() === "" ? null : Number(allowance.trim());
+
+    if (
+      parsedAllowance !== null &&
+      (!Number.isFinite(parsedAllowance) ||
+        parsedAllowance < 0 ||
+        parsedAllowance > 365)
+    ) {
+      setError("Annual leave days must be between 0 and 365.");
+      return;
+    }
+
+    const parsedCarryOver =
+      carryOver.trim() === "" ? null : Number(carryOver.trim());
+
+    if (
+      parsedCarryOver !== null &&
+      (!Number.isFinite(parsedCarryOver) ||
+        parsedCarryOver < 0 ||
+        parsedCarryOver > 365)
+    ) {
+      setError("Carry-over days must be between 0 and 365.");
+      return;
+    }
+
+    setBusy(true);
 
     const data = {
       name,
@@ -114,10 +141,9 @@ function Form({
       endDate: endDate || null,
       managerId: managerId || null,
       memberId: memberId || null,
-      annualLeaveDays: allowance.trim() === "" ? null : Number(allowance),
+      annualLeaveDays: parsedAllowance,
       annualLeaveAccrual: accrual,
-      annualLeaveCarryOverDays:
-        carryOver.trim() === "" ? null : Number(carryOver),
+      annualLeaveCarryOverDays: parsedCarryOver,
     };
 
     try {
@@ -138,6 +164,7 @@ function Form({
       return;
 
     setBusy(true);
+    setError(null);
     try {
       await trpc.hr.remove.mutate({ id: person.id });
       onSaved();
@@ -153,6 +180,10 @@ function Form({
     value: string,
     set: (value: string) => void,
     type = "text",
+    extra?: Pick<
+      React.ComponentProps<typeof Input>,
+      "min" | "max" | "step" | "inputMode"
+    >,
   ) => (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -161,6 +192,7 @@ function Form({
         type={type}
         value={value}
         onChange={(e) => set(e.target.value)}
+        {...extra}
       />
     </div>
   );
@@ -202,6 +234,7 @@ function Form({
           allowance,
           setAllowance,
           "number",
+          { min: 0, max: 365, step: 0.5 },
         )}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="emp-accrual">Annual leave is earned</Label>
@@ -222,6 +255,7 @@ function Form({
           carryOver,
           setCarryOver,
           "number",
+          { min: 0, max: 365, step: 0.5 },
         )}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="emp-manager">Reports to</Label>

@@ -126,7 +126,7 @@ export function CatchUpView() {
               </p>
             ) : null}
             <footer className="mt-1 flex items-center gap-2">
-              <Button asChild size="sm">
+              <Button asChild size="sm" variant="outline">
                 <Link href={where(item.channelName, item.channelId)}>Open</Link>
               </Button>
               <Button

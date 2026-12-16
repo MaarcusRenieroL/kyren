@@ -7,6 +7,7 @@ import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
 
+import { ModuleTabs } from "~/src/components/shell/module-section-nav";
 import { useAsyncData } from "~/src/lib/use-async-data";
 
 /** Deleted tasks the person could bring back, newest first. */
@@ -31,12 +32,17 @@ export function TaskTrash() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-6">
-      <div className="flex items-baseline justify-between gap-2">
-        <h1 className="text-xl font-semibold text-ink">Deleted tasks</h1>
-        <Link href="/tasks" className="text-sm text-ink-2 hover:underline">
-          Back to tasks
-        </Link>
+    <div className="flex w-full flex-col gap-4">
+      <div className="flex flex-col">
+        <div className="flex items-baseline justify-between gap-2">
+          <h1 className="font-display text-[length:var(--title-size)] leading-[1.1] text-ink">
+            Deleted tasks
+          </h1>
+          <Link href="/tasks" className="text-sm text-ink-2 hover:underline">
+            Back to tasks
+          </Link>
+        </div>
+        <ModuleTabs className="mt-4" />
       </div>
 
       {trash.error ? (

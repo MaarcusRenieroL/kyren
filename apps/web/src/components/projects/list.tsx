@@ -41,14 +41,14 @@ export const ProjectList = ({
 
   if (projects.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong px-6 py-16 text-center">
+      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-hairline-strong px-6 py-16 text-center">
         <p className="font-display font-semibold text-xl tracking-tight text-balance text-ink">
           {hasFilters ? "No projects match these filters." : "No projects yet."}
         </p>
         <p className="max-w-[460px] text-[15px] text-ink-2">
           {hasFilters
             ? "Try a different name, team or the Favorites filter."
-            : "A project groups tasks and docs under one key, like ZEN. Tasks you create inside it are numbered ZEN-1, ZEN-2 and so on."}
+            : "A project groups tasks and docs under one key, like KYR. Tasks you create inside it are numbered KYR-1, KYR-2 and so on."}
         </p>
         {hasFilters ? null : (
           <p className="text-[13px] text-ink-3">Use New project above.</p>

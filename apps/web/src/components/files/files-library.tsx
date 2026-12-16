@@ -13,7 +13,7 @@ import {
   UploadIcon,
 } from "lucide-react";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -58,7 +58,37 @@ export function FilesLibrary() {
     Record<string, boolean>
   >({});
   const dragDepth = useRef(0);
+  const skipMenuCloseFocus = useRef(false);
   const [draggingFiles, setDraggingFiles] = useState(false);
+
+  useEffect(() => {
+    function resetDrag() {
+      dragDepth.current = 0;
+      setDraggingFiles(false);
+    }
+
+    function handleWindowDragLeave(event: DragEvent) {
+      if (
+        event.relatedTarget === null &&
+        (event.clientX <= 0 ||
+          event.clientY <= 0 ||
+          event.clientX >= window.innerWidth ||
+          event.clientY >= window.innerHeight)
+      ) {
+        resetDrag();
+      }
+    }
+
+    window.addEventListener("dragend", resetDrag);
+    window.addEventListener("drop", resetDrag);
+    window.addEventListener("dragleave", handleWindowDragLeave);
+
+    return () => {
+      window.removeEventListener("dragend", resetDrag);
+      window.removeEventListener("drop", resetDrag);
+      window.removeEventListener("dragleave", handleWindowDragLeave);
+    };
+  }, []);
   const canUpload = usePermission("files.upload");
   const {
     inputRef,
@@ -122,7 +152,7 @@ export function FilesLibrary() {
 
   return (
     <div
-      className="relative flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-6"
+      className="relative flex min-w-0 flex-1 flex-col gap-5"
       onDragEnter={(event) => {
         if (!canUpload || !event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -185,7 +215,7 @@ export function FilesLibrary() {
 
       {usage ? (
         <div
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-line bg-sunken/40 px-3 py-2 text-xs text-ink-2"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-hairline bg-sunken/40 px-3 py-2 text-xs text-ink-2"
           aria-label="Storage usage"
         >
           <span className="font-medium text-ink">Storage</span>
@@ -248,7 +278,16 @@ export function FilesLibrary() {
                 <FolderIcon aria-hidden /> Folders
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent
+              align="end"
+              className="w-56"
+              onCloseAutoFocus={(event) => {
+                if (skipMenuCloseFocus.current) {
+                  event.preventDefault();
+                  skipMenuCloseFocus.current = false;
+                }
+              }}
+            >
               <DropdownMenuItem onSelect={() => openFolder(null)}>
                 Library
               </DropdownMenuItem>
@@ -266,6 +305,7 @@ export function FilesLibrary() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onSelect={() => {
+                      skipMenuCloseFocus.current = true;
                       openFolder(null);
                       setFolderDraft("");
                     }}
@@ -310,7 +350,7 @@ export function FilesLibrary() {
         </div>
       </div>
 
-      {search.trim() ? null : folder ? (
+      {folder ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="ghost"
@@ -368,7 +408,11 @@ export function FilesLibrary() {
         <EmptyState
           title="Files did not load"
           description="Check your connection and try again."
-          action={<Button onClick={() => void load()}>Retry</Button>}
+          action={
+            <Button variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          }
         />
       ) : files === null ? (
         <p className="text-sm text-ink-2" role="status">
@@ -387,7 +431,10 @@ export function FilesLibrary() {
           }
           action={
             hasFilters || !canUpload ? undefined : (
-              <Button onClick={() => inputRef.current?.click()}>
+              <Button
+                variant="outline"
+                onClick={() => inputRef.current?.click()}
+              >
                 <UploadIcon aria-hidden />
                 Upload a file
               </Button>

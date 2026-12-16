@@ -37,8 +37,13 @@ export type UseDocEditorReturn = {
   handleCompileSelectionToTask: (prefill?: string) => void;
   showSlashMenu: boolean;
   setShowSlashMenu: React.Dispatch<React.SetStateAction<boolean>>;
+  slashIndex: number;
+  setSlashIndex: React.Dispatch<React.SetStateAction<number>>;
   showMentionMenu: boolean;
   setShowMentionMenu: React.Dispatch<React.SetStateAction<boolean>>;
+  menuPosition: { top: number; left: number } | undefined;
+  editorContainerRef: React.RefObject<HTMLDivElement | null>;
+  restoreContent: (restoredContent: string, updatedAt: Date) => void;
   createTaskOpen: boolean;
   setCreateTaskOpen: React.Dispatch<React.SetStateAction<boolean>>;
   prefillTaskName: string;

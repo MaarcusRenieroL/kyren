@@ -77,7 +77,7 @@ export function AiCopilotBubble() {
             className="flex flex-1 flex-col overflow-hidden"
           >
             <TabsList
-              className={`grid ${canSweep ? "grid-cols-3" : "grid-cols-2"} border-b border-hairline bg-surface-subtle p-1 rounded-none`}
+              className={`grid ${canSweep ? "grid-cols-3" : "grid-cols-2"} border-b border-hairline bg-sunken p-1 rounded-none`}
             >
               <TabsTrigger value="search" className="text-xs">
                 Context

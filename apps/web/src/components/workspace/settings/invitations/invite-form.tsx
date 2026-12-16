@@ -56,7 +56,11 @@ export const InviteForm: FC<InviteFormProps> = ({ organizationName }) => {
         trpc.invitation.invite.mutate({ email: address, role }),
       );
 
-      if (sendError) failed.push(`${address}: ${sendError.message}`);
+      if (sendError) {
+        failed.push(`${address}: ${sendError.message}`);
+      } else {
+        setChips((current) => current.filter((chip) => chip !== address));
+      }
     }
 
     setSending(false);
@@ -201,6 +205,7 @@ export const InviteForm: FC<InviteFormProps> = ({ organizationName }) => {
               );
             })}
             <Input
+              appearance="native"
               id="invite-emails"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
