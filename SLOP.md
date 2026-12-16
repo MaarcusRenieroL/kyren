@@ -39,3 +39,14 @@ Nothing here is deleted without your `[x]`.
 
 - [ ] apps/web/public/file.svg, globe.svg, next.svg, vercel.svg, window.svg — the default `create-next-app` images;
       nothing references them (grep for each name in apps/web/src: no matches)
+
+## marketing site orphans (found 2026-12-15, audit #366/#370)
+
+- [ ] apps/web/src/components/site/page-builder/page-builder-pricing.ts, page-builder-roadmap-security.ts — unused builders
+- [ ] apps/web/src/components/site/site-data/site-data-pricing.ts — used only by orphaned `page-builder-pricing.ts` (`[Plan A]`/`[Plan B]` placeholders)
+- [ ] apps/web/src/components/site/template/pricing/{pricing-hero,pricing-cards,pricing-compare,pricing-addons,pricing-addons-calculator,pricing-faq}.tsx — unmounted pricing template components (`$00`, `href="#"` placeholders)
+- [ ] apps/web/src/components/site/template/about/{about-page,about-hero,about-principles,about-contact,about-contact-form,contact-sent-card}.tsx — unmounted about template components
+- [ ] apps/web/src/components/site/template/roadmap/{roadmap-page,roadmap-hero,roadmap-timeline,roadmap-row}.tsx — unmounted roadmap template components
+- [ ] apps/web/src/components/site/template/security/{security-page,security-hero,security-scope,security-roles,security-permissions,security-audit}.tsx — unmounted security template components
+- [ ] apps/web/src/components/site/template/changelog/{changelog-page,changelog-hero,changelog-list}.tsx — unmounted changelog template components (`href="#"` placeholder)
+- [ ] apps/web/src/components/site/template/status/{status-page,status-hero,status-components,status-incident,status-past-incidents}.tsx — unmounted status template components (`href="#"` placeholder)

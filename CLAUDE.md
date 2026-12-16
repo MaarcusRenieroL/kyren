@@ -27,3 +27,17 @@ Multi-tenant work platform. Turborepo: `apps/web` (Next.js) + `packages/*` (tRPC
 ## Progress
 
 Module status lives in `MODULES.md`. Update it at the end of every session.
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown in `TODO.md` (and per-feature specs/tickets under `.scratch/`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.

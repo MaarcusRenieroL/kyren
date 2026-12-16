@@ -47,7 +47,7 @@ people, roles, search and audit log. Everything below exists in the code with te
 
 ## 3. Projects
 
-- Projects with a key prefix (ZEN-1, ZEN-2…), team ownership, visibility (everyone / owning team / only added people),
+- Projects with a key prefix (KYR-1, KYR-2…), team ownership, visibility (everyone / owning team / only added people),
   project roles, favorites, archive (read-only) and delete.
 - Project page: summary, brief, contributors, tasks, linked docs, activity, Gantt timeline, critical path, dependency
   graph, linked discussion thread.
