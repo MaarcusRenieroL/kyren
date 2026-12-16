@@ -3,10 +3,11 @@
 #
 # Secrets come from a root `.env` file (see .env.example); nothing sensitive is committed.
 
-name: zentro
+name: kyren
 
 x-app-env: &app-env
   DATABASE_URL: ${DATABASE_URL_CONTAINER:-postgres://zentro:${POSTGRES_PASSWORD:-zentro}@root-postgres:5432/zentro}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET (32+ chars) in .env}
   BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3103}
   NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-http://localhost:3103}
@@ -15,6 +16,18 @@ x-app-env: &app-env
 services:
   # Automated tests use the zentro_test database on the shared root-postgres
   # (see TEST_DATABASE_URL in .env.example); no separate Postgres container.
+
+  redis:
+    profiles: [full]
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - default
 
   migrate:
     profiles: [full]
@@ -45,6 +58,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 networks:
   default:
