@@ -53,8 +53,8 @@ export const PREVIEWS: Record<string, Preview> = {
     ["Guest", "5 people", "Shared items", ""],
   ],
   docs: [
-    ["Onboarding checklist v2 — spec", "ZEN-142", "Edited 2h ago", ""],
-    ["Q4 hiring plan", "ZEN-120", "Shared with Guests", ""],
+    ["Onboarding checklist v2 — spec", "KYR-142", "Edited 2h ago", ""],
+    ["Q4 hiring plan", "KYR-120", "Shared with Guests", ""],
   ],
 };
 
@@ -74,7 +74,7 @@ export const MATRIX: Array<[string, string, number[]]> = [
 export const AUDIT: Array<[string, string, string]> = [
   ["09:12", "Priya Shah", "gave Member edit access to Docs"],
   ["09:40", "Jonas Lind", "turned on Tasks for Fernway"],
-  ["10:05", "Mira Okafor", "moved ZEN-142 to In progress"],
+  ["10:05", "Mira Okafor", "moved KYR-142 to In progress"],
   ["10:31", "Priya Shah", "removed “Modules · turn on or off” from Admin"],
   ["11:02", "Tomás Reyes", "invited 2 guests to Onboarding v2"],
 ];
@@ -83,31 +83,34 @@ export const PULSE: Array<[string, string, string, string, string]> = [
   [
     "MO",
     "Mira Okafor",
-    "ZEN-142 · onboarding checklist",
+    "KYR-142 · onboarding checklist",
     "var(--amber)",
     "var(--lav)",
   ],
   [
     "JL",
     "Jonas Lind",
-    "ZEN-138 · roles migration",
+    "KYR-138 · roles migration",
     "var(--cyan)",
     "var(--sky)",
   ],
   [
     "PS",
     "Priya Shah",
-    "ZEN-131 · docs share settings",
+    "KYR-131 · docs share settings",
     "var(--green)",
     "var(--mint)",
   ],
   [
     "TR",
     "Tomás Reyes",
-    "ZEN-127 · audit log export",
+    "KYR-127 · audit log export",
     "var(--rose)",
     "var(--peach)",
   ],
 ];
 
-export const FOOT_LIVE = moduleRegistry.map((module) => module.name);
+export const FOOT_LIVE = moduleRegistry.map((module) => ({
+  id: module.id,
+  name: module.name,
+}));

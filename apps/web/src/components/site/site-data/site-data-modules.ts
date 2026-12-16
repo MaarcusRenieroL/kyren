@@ -1,8 +1,17 @@
 import { GROUPS as catalog } from "../../landing-page/landing-groups";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-export const MODS: Array<[string, string, string, number, string]> = catalog.flatMap(
-  ([group,,tiles]) => tiles.map(([name, code, description]): [string,string,string,number,string] => [name,code,group,1,description])
-);
+export const MODS: Array<[string, string, string, number, string]> =
+  catalog.flatMap(([group, , tiles]) =>
+    tiles.map(
+      ([name, code, description]): [string, string, string, number, string] => [
+        name,
+        code,
+        group,
+        1,
+        description,
+      ],
+    ),
+  );
 export const MODBY: Record<string, (typeof MODS)[number]> = Object.fromEntries(
   MODS.map((x) => [x[0], x]),
 );
@@ -17,7 +26,7 @@ export const MD: Record<string, any> = {
     h1b: " from.",
     lead: "Every task has a key, a state, an assignee, a due date and a timer. It links to its project, its doc and the people on it, and every change goes to the audit log.",
     url1: "northwind.kyren.example / tasks",
-    url2: "northwind.kyren.example / tasks / ZEN-18",
+    url2: "northwind.kyren.example / tasks / KYR-18",
     url3: "northwind.kyren.example / today",
     s1t: "Task list",
     s1d: "Grouped by state. Filter by project or person, or switch to a board.",
@@ -29,7 +38,7 @@ export const MD: Record<string, any> = {
       [
         "Projects",
         1,
-        "Every task belongs to a project and takes its key from it, like ZEN-18. Project access decides who sees the task.",
+        "Every task belongs to a project and takes its key from it, like KYR-18. Project access decides who sees the task.",
       ],
       [
         "Docs",
@@ -47,9 +56,9 @@ export const MD: Record<string, any> = {
         1,
         "State changes, reassignments and edits are written to the log.",
       ],
-      ["Files", 0, "Attach a file once and see it on every task that uses it."],
-      ["Chat", 0, "Link the message that changed a task."],
-      ["Tickets", 0, "Link the support ticket a task fixes."],
+      ["Files", 1, "Attach a file once and see it on every task that uses it."],
+      ["Chat", 1, "Link the message that changed a task."],
+      ["Tickets", 1, "Link the support ticket a task fixes."],
     ],
     perms: [
       ["view", [2, 2, 2, 3]],
@@ -96,9 +105,9 @@ export const MD: Record<string, any> = {
         1,
         "Edits, shares and permission changes are written to the log.",
       ],
-      ["Files", 0, "Embed a stored file in a doc without uploading a copy."],
+      ["Files", 1, "Embed a stored file in a doc without uploading a copy."],
       ["Meetings", 0, "Turn meeting notes into a doc."],
-      ["Chat", 0, "Link the thread a decision came from."],
+      ["Chat", 1, "Link the thread a decision came from."],
     ],
     perms: [
       ["view", [2, 2, 2, 3]],
@@ -118,7 +127,7 @@ export const TL = [
     "In progress",
     [
       [
-        "ZEN-18",
+        "KYR-18",
         "Fix login redirect loop on expired sessions",
         "PR",
         "Tomorrow",
@@ -132,7 +141,7 @@ export const TL = [
     "In review",
     [
       ["BIL-4", "Proration rules for mid-cycle upgrades", "AM", "Oct 14"],
-      ["ZEN-15", "Empty states for Docs home", "PR", "Oct 20"],
+      ["KYR-15", "Empty states for Docs home", "PR", "Oct 20"],
     ],
   ],
   [
@@ -140,14 +149,14 @@ export const TL = [
     "To do",
     [
       ["ONB-14", "Invite teammates step", "MI", "Oct 12", 1],
-      ["ZEN-24", "Rate-limit the invite endpoint", "TB", "Oct 15"],
+      ["KYR-24", "Rate-limit the invite endpoint", "TB", "Oct 15"],
       ["ONB-9", "Checklist progress on Today", "MI", "Oct 22"],
     ],
   ],
 ];
 
 export const PROJ: Record<string, string> = {
-  ZEN: "Kyren Web",
+  KYR: "Kyren Web",
   BIL: "Billing",
   ONB: "Onboarding",
 };
@@ -164,7 +173,7 @@ export const PREV: Record<string, string[][]> = {
     ["Time off request", "Goes to HR"],
   ],
   Files: [
-    ["checklist-flow-v3.pdf", "4.2 MB · ZEN-142"],
+    ["checklist-flow-v3.pdf", "4.2 MB · KYR-142"],
     ["brand-kit.zip", "18 MB · Marketing"],
     ["q4-plan.xlsx", "96 KB · Company"],
   ],
@@ -184,7 +193,7 @@ export const PREV: Record<string, string[][]> = {
     ["jobs@", "Application: product designer"],
   ],
   Calendar: [
-    ["Release onboarding v2", "Oct 18 · from ZEN-142"],
+    ["Release onboarding v2", "Oct 18 · from KYR-142"],
     ["Product sync", "Thu 10:00"],
     ["Q4 planning", "Oct 28"],
   ],

@@ -1,6 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { PPL, ic, mono } from "../site-data";
-import type { Mode, SitePageName } from "./builder-types";
+import { PPL, mono } from "../site-data";
 
 export const prevent = (e?: any) => {
   if (e && e.preventDefault) e.preventDefault();
@@ -205,4 +204,12 @@ export const cellG = (v: any) => ({
             opacity: 0.6,
           },
   t: v === 1 ? "own" : v === 3 ? "shared" : "",
+  label:
+    v === 2
+      ? "Allowed"
+      : v === 1
+        ? "Only their own items"
+        : v === 3
+          ? "Only items shared with them"
+          : "Not allowed",
 });

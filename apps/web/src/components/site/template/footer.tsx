@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, useEffect, useState } from "react";
+import { apiPath } from "~/src/lib/paths";
 import { hrefOf } from "./common";
 import { FooterTheme } from "./footer-theme";
 
@@ -18,8 +19,42 @@ export function SiteFooter({ v }: { v: any }) {
     setDark,
     setSys,
   } = v;
+  const [health, setHealth] = useState<"checking" | "ok" | "unavailable">(
+    "checking",
+  );
+
+  useEffect(() => {
+    if (!showFooter) return;
+    const controller = new AbortController();
+    async function check() {
+      try {
+        const response = await fetch(apiPath("/api/health"), {
+          cache: "no-store",
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(10000),
+          ]),
+        });
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setHealth(response.ok && data.status === "ok" ? "ok" : "unavailable");
+        }
+      } catch {
+        if (!controller.signal.aborted) setHealth("unavailable");
+      }
+    }
+    void check();
+    return () => controller.abort();
+  }, [showFooter]);
 
   if (!showFooter) return null;
+
+  const statusDotColor =
+    health === "ok"
+      ? "var(--green)"
+      : health === "unavailable"
+        ? "var(--rose)"
+        : "var(--ink3)";
 
   return (
     <footer
@@ -43,28 +78,34 @@ export function SiteFooter({ v }: { v: any }) {
       >
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <span
+            aria-hidden="true"
             style={{
               width: "22px",
               height: "22px",
               borderRadius: "7px",
               background: "var(--ink)",
+              color: "var(--bg)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
             }}
           >
-            <span
-              style={{
-                width: "2px",
-                height: "12px",
-                borderRadius: "2px",
-                background: "var(--accent)",
-              }}
-            ></span>
+            <svg width="14" height="14" viewBox="0 0 32 32" fill="none">
+              <path
+                d="M9 7.5v17M23.5 7.5 9 17l14.5 7.5"
+                stroke="currentColor"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="9" cy="7.5" r="3.1" fill="var(--accent)" />
+              <circle cx="23.5" cy="24.5" r="3.1" fill="var(--accent)" />
+            </svg>
           </span>
           <span
             style={{
-              fontFamily: "var(--font-bricolage), var(--font-geist), sans-serif",
+              fontFamily:
+                "var(--font-bricolage), var(--font-geist), sans-serif",
               fontWeight: "700",
               fontSize: "20px",
               letterSpacing: "-0.04em",
@@ -86,14 +127,16 @@ export function SiteFooter({ v }: { v: any }) {
             fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
             fontSize: "12px",
             color: "var(--ink2)",
+            textDecoration: "none",
           }}
         >
           <span
+            aria-hidden="true"
             style={{
               width: "7px",
               height: "7px",
               borderRadius: "99px",
-              background: "var(--ink3)",
+              background: statusDotColor,
             }}
           ></span>
           Service status
@@ -127,12 +170,16 @@ export function SiteFooter({ v }: { v: any }) {
         >
           Product
         </span>
-        <Link href="/" style={{ color: "var(--ink2)" }}>
+        <Link href="/" style={{ color: "var(--ink2)", textDecoration: "none" }}>
           Overview
         </Link>
         {footProduct.map((l: any, i50: number) => (
           <Fragment key={i50}>
-            <a href={hrefOf(l.go)} onClick={l.go} style={{ color: "var(--ink2)" }}>
+            <a
+              href={hrefOf(l.go)}
+              onClick={l.go}
+              style={{ color: "var(--ink2)", textDecoration: "none" }}
+            >
               {l.t}
             </a>
           </Fragment>
@@ -168,13 +215,16 @@ export function SiteFooter({ v }: { v: any }) {
         >
           {footLive.map((l: any, i51: number) => (
             <Fragment key={i51}>
-              <a href={hrefOf(l.go)} onClick={l.go} style={{ color: "var(--ink)" }}>
+              <a
+                href={hrefOf(l.go)}
+                onClick={l.go}
+                style={{ color: "var(--ink)", textDecoration: "none" }}
+              >
                 {l.t}
               </a>
             </Fragment>
           ))}
         </div>
-
       </div>
       <div
         style={{
@@ -197,7 +247,11 @@ export function SiteFooter({ v }: { v: any }) {
         </span>
         {footCompany.map((l: any, i53: number) => (
           <Fragment key={i53}>
-            <a href={hrefOf(l.go)} onClick={l.go} style={{ color: "var(--ink2)" }}>
+            <a
+              href={hrefOf(l.go)}
+              onClick={l.go}
+              style={{ color: "var(--ink2)", textDecoration: "none" }}
+            >
               {l.t}
             </a>
           </Fragment>
@@ -224,7 +278,11 @@ export function SiteFooter({ v }: { v: any }) {
         </span>
         {footLegal.map((l: any, i54: number) => (
           <Fragment key={i54}>
-            <a href={hrefOf(l.go)} onClick={l.go} style={{ color: "var(--ink2)" }}>
+            <a
+              href={hrefOf(l.go)}
+              onClick={l.go}
+              style={{ color: "var(--ink2)", textDecoration: "none" }}
+            >
               {l.t}
             </a>
           </Fragment>

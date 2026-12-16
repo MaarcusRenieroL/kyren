@@ -52,7 +52,11 @@ export default function LoginPage() {
     mode: "onTouched",
   });
 
+  const paused = !pause.done;
+
   const onSubmit = async (formValues: SignInFormValues) => {
+    if (paused) return;
+
     setSignInError(null);
 
     let retryAfter = 0;
@@ -94,11 +98,10 @@ export default function LoginPage() {
     router.refresh();
   };
 
-  const paused = !pause.done;
-
   if (needsCode) {
     return (
       <TwoFactorStep
+        onBack={() => setNeedsCode(false)}
         onVerified={() => {
           router.replace(getRedirectTarget());
           router.refresh();
@@ -199,7 +202,13 @@ export default function LoginPage() {
 }
 
 /** The second step for accounts with an authenticator app. */
-function TwoFactorStep({ onVerified }: { onVerified: () => void }) {
+function TwoFactorStep({
+  onVerified,
+  onBack,
+}: {
+  onVerified: () => void;
+  onBack: () => void;
+}) {
   const [code, setCode] = useState("");
   const [backup, setBackup] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -210,22 +219,26 @@ function TwoFactorStep({ onVerified }: { onVerified: () => void }) {
     setError(null);
     setBusy(true);
 
-    const { error: failure } = backup
-      ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
-      : await authClient.twoFactor.verifyTotp({ code: code.trim() });
+    try {
+      const { error: failure } = backup
+        ? await authClient.twoFactor.verifyBackupCode({ code: code.trim() })
+        : await authClient.twoFactor.verifyTotp({ code: code.trim() });
 
-    setBusy(false);
+      if (failure) {
+        setError(
+          failure.status === 429
+            ? "Too many attempts. Wait a minute and try again."
+            : "That code didn’t work. Try again.",
+        );
+        return;
+      }
 
-    if (failure) {
-      setError(
-        failure.status === 429
-          ? "Too many attempts. Wait a minute and try again."
-          : "That code didn’t work. Try again.",
-      );
-      return;
+      onVerified();
+    } catch {
+      setError("Could not verify your code. Try again.");
+    } finally {
+      setBusy(false);
     }
-
-    onVerified();
   }
 
   return (
@@ -275,6 +288,14 @@ function TwoFactorStep({ onVerified }: { onVerified: () => void }) {
           }}
         >
           {backup ? "Use my authenticator app" : "Use a backup code"}
+        </Button>
+        <Button
+          variant="custom"
+          type="button"
+          className="text-sm text-ink-3 underline-offset-2 hover:text-ink hover:underline"
+          onClick={onBack}
+        >
+          Back to sign in
         </Button>
       </div>
     </form>

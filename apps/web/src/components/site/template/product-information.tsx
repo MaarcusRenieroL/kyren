@@ -23,9 +23,17 @@ function Information({
   );
 }
 
-function Row({ title, children }: { title: string; children: ReactNode }) {
+function Row({
+  id,
+  title,
+  children,
+}: {
+  id?: string;
+  title: string;
+  children: ReactNode;
+}) {
   return (
-    <section className={styles.row}>
+    <section id={id} className={styles.row}>
       <h2>{title}</h2>
       <div>{children}</div>
     </section>
@@ -114,6 +122,11 @@ export function AboutPage() {
         For invitations, permissions or deployment support, contact your
         workspace administrator.
       </Row>
+      <Row id="contact" title="Operator & contact">
+        Kyren is operated for your organization by your deployment operator. For
+        privacy requests, data exports, or legal inquiries, contact your
+        workspace administrator or the operator managing your Kyren deployment.
+      </Row>
     </Information>
   );
 }
@@ -188,6 +201,7 @@ export function StatusPage() {
           {checked && state !== "checking" ? ` · Checked at ${checked}` : ""}
         </p>
         <Button
+          variant="custom"
           disabled={state === "checking"}
           onClick={() => {
             setState("checking");

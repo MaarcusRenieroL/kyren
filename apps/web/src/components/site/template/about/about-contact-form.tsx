@@ -8,19 +8,7 @@ import { Fragment } from "react";
 import { AboutContactSent } from "./contact-sent-card";
 
 export function AboutContactForm({ v }: { v: any }) {
-  const {
-    notSent,
-    sent,
-    submit,
-    hasErrs,
-    errSummary,
-    ico,
-    fm,
-    topics,
-    sentName,
-    sentEmail,
-    resetForm,
-  } = v;
+  const { notSent, sent, submit, hasErrs, errSummary, ico, fm, topics } = v;
 
   return (
     <div style={{ maxWidth: "720px" }}>

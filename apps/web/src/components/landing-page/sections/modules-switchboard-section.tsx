@@ -161,7 +161,7 @@ export function ModulesSwitchboardSection({
             textWrap: "balance",
           }}
         >
-          Ten tools become one <em style={accentWord}>workspace</em>.
+          Fourteen tools become one <em style={accentWord}>workspace</em>.
         </h2>
         <p
           style={{
@@ -172,13 +172,11 @@ export function ModulesSwitchboardSection({
             textWrap: "pretty",
           }}
         >
-          Your tracker, wiki, drive, chat, mail, calendar, HR, payroll,
-          support desk and forms become modules that share one organization,
-          one search and one activity log.
+          Your tracker, wiki, drive, chat, mail, calendar, HR, payroll, support
+          desk and forms become modules that share one organization, one search
+          and one activity log.
         </p>
-        <span
-          style={{ fontFamily: MONO, fontSize: 12, color: "var(--ink3)" }}
-        >
+        <span style={{ fontFamily: MONO, fontSize: 12, color: "var(--ink3)" }}>
           A ticket can link to a task, and a meeting action item can become one.
         </span>
       </div>

@@ -1,9 +1,18 @@
-import { useCallback, useEffect, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type RefObject,
+} from "react";
 import { clamp, ease } from "./landing-styles";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export function useLandingScroll(rootRef: RefObject<HTMLDivElement | null>) {
   const [P, setP] = useState(0);
-  const [vw, setVw] = useState(1440);
+  const [vw, setVw] = useState<number | null>(null);
   const [reduced, setReduced] = useState(false);
 
   const measure = useCallback(() => {
@@ -19,7 +28,7 @@ export function useLandingScroll(rootRef: RefObject<HTMLDivElement | null>) {
     setVw(root.offsetWidth);
   }, [rootRef]);
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     setReduced(query.matches);

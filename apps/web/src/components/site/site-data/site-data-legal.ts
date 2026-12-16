@@ -48,7 +48,7 @@ export const CL = [
   [
     "Aug 26, 2026",
     "Project keys",
-    "Each project gets a short key, and its tasks are numbered from it, like ZEN-18.",
+    "Each project gets a short key, and its tasks are numbered from it, like KYR-18.",
     "Projects",
   ],
   [

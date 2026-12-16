@@ -10,14 +10,29 @@ import { authClient } from "@kyren/auth/client";
 import { clamp } from "./site-data";
 import { SiteTemplate } from "./site-template";
 import { buildSitePageVals } from "./page-builder/build-site-page-vals";
-import type { Mode, SitePageName, SitePageProps } from "./page-builder/builder-types";
+import type { Mode, SitePageProps } from "./page-builder/builder-types";
 
 export type { SitePageName } from "./page-builder/builder-types";
 
 type Props = SitePageProps;
 
 // Shared with the landing page so the theme carries across.
-const storageKey = "zentro-landing-theme";
+const storageKey = "kyren-landing-theme";
+const legacyStorageKey = "zentro-landing-theme";
+
+function sameBoolMap(
+  a: Record<string, boolean> | null,
+  b: Record<string, boolean>,
+): boolean {
+  if (!a) return false;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of bKeys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
 
 const initialState = {
   P: null as number | null,
@@ -41,19 +56,27 @@ const initialState = {
 };
 
 export function SitePage(props: Props) {
-  const [signedIn, setSignedIn] = useState(false);
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
 
   useEffect(() => {
+    let active = true;
     void authClient
       .getSession()
-      .then(({ data }) => setSignedIn(Boolean(data)))
-      .catch(() => undefined);
+      .then(({ data }) => {
+        if (active) setSignedIn(Boolean(data));
+      })
+      .catch(() => {
+        if (active) setSignedIn(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
   const lineRef = useRef<HTMLDivElement>(null);
-  const lastKey = useRef("");
+  const rafRef = useRef<number | null>(null);
   const [state, setState] = useState<any>(initialState);
   const [mode, setMode] = useState<Mode>("dark");
   const [sysLight, setSysLight] = useState(false);
@@ -79,7 +102,9 @@ export function SitePage(props: Props) {
 
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved =
+        localStorage.getItem(storageKey) ??
+        localStorage.getItem(legacyStorageKey);
       if (saved === "light" || saved === "dark" || saved === "system") {
         setMode(saved);
       }
@@ -130,32 +155,52 @@ export function SitePage(props: Props) {
     }
 
     const vw = root.offsetWidth;
-    const key = JSON.stringify([rv, on, vw]);
 
     setState((prev: any) => {
       if (
-        key === lastKey.current &&
+        prev.vw === vw &&
         prev.P !== null &&
-        Math.abs(P - prev.P) <= 0.002
+        Math.abs(P - prev.P) <= 0.002 &&
+        sameBoolMap(prev.rv, rv) &&
+        sameBoolMap(prev.on, on)
       ) {
         return prev;
       }
-      lastKey.current = key;
       return { ...prev, P, rv, on, vw };
     });
   }, []);
 
   useEffect(() => {
-    const onScroll = () => tick();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    requestAnimationFrame(onScroll);
+    const scheduleTick = () => {
+      if (rafRef.current !== null) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = null;
+        tick();
+      });
+    };
+
+    window.addEventListener("scroll", scheduleTick, { passive: true });
+    window.addEventListener("resize", scheduleTick);
+    scheduleTick();
 
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", scheduleTick);
+      window.removeEventListener("resize", scheduleTick);
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
     };
   }, [tick]);
+
+  // Reset legal table-of-contents selection when switching legal docs or pages.
+  useEffect(() => {
+    setState((prev: any) =>
+      prev.toc === 0 && !prev.tocOpen
+        ? prev
+        : { ...prev, toc: 0, tocOpen: false },
+    );
+  }, [props.doc, props.page]);
 
   // Filters and tabs change the page height, so the nodes are measured again.
   useEffect(() => {

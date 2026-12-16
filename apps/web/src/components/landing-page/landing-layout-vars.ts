@@ -78,7 +78,7 @@ export const LM: Record<string, string> = {
   "--s2cT": "200px",
   "--chL": "44px",
   "--chT": "60px",
-  "--chW": "326px",
+  "--chW": "min(326px, calc(100% - 64px))",
   "--chH": "280px",
   "--tlPos": "relative",
   "--tlL": "auto",

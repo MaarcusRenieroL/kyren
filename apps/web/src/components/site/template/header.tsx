@@ -47,24 +47,29 @@ export function SiteHeader({ v }: { v: any }) {
         }}
       >
         <span
+          aria-hidden="true"
           style={{
             width: "22px",
             height: "22px",
             borderRadius: "7px",
             background: "var(--ink)",
+            color: "var(--bg)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <span
-            style={{
-              width: "2px",
-              height: "12px",
-              borderRadius: "2px",
-              background: "var(--accent)",
-            }}
-          ></span>
+          <svg width="14" height="14" viewBox="0 0 32 32" fill="none">
+            <path
+              d="M9 7.5v17M23.5 7.5 9 17l14.5 7.5"
+              stroke="currentColor"
+              strokeWidth="3.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="9" cy="7.5" r="3.1" fill="var(--accent)" />
+            <circle cx="23.5" cy="24.5" r="3.1" fill="var(--accent)" />
+          </svg>
         </span>
         <span
           style={{
@@ -74,7 +79,7 @@ export function SiteHeader({ v }: { v: any }) {
             letterSpacing: "-0.03em",
           }}
         >
-          kyren
+          Kyren
         </span>
       </Link>
       {!m && (
@@ -97,6 +102,8 @@ export function SiteHeader({ v }: { v: any }) {
             ))}
           </nav>
           <div
+            role="group"
+            aria-label="Theme"
             style={{
               display: "flex",
               gap: "2px",
@@ -110,6 +117,7 @@ export function SiteHeader({ v }: { v: any }) {
               style={th.light}
               onClick={setLight}
               aria-label="Light theme"
+              aria-pressed={v.mode === "light"}
               title="Light"
             >
               <span style={thIc.light}></span>
@@ -119,6 +127,7 @@ export function SiteHeader({ v }: { v: any }) {
               style={th.dark}
               onClick={setDark}
               aria-label="Dark theme"
+              aria-pressed={v.mode === "dark"}
               title="Dark"
             >
               <span style={thIc.dark}></span>
@@ -128,29 +137,28 @@ export function SiteHeader({ v }: { v: any }) {
               style={th.sys}
               onClick={setSys}
               aria-label="System theme"
+              aria-pressed={v.mode === "system"}
               title="System"
             >
               <span style={thIc.sys}></span>
             </Button>
           </div>
-          {!v.signedIn ? (
-            <>
-              <a
-                href="/auth/sign-in"
-                style={{
-                  color: "var(--ink2)",
-                  fontSize: "14px",
-                  fontWeight: "500",
-                  textDecoration: "none",
-                }}
-              >
-                Sign in
-              </a>
-            </>
+          {v.signedIn === false ? (
+            <Link
+              href="/auth/sign-in"
+              style={{
+                color: "var(--ink2)",
+                fontSize: "14px",
+                fontWeight: "500",
+                textDecoration: "none",
+              }}
+            >
+              Sign in
+            </Link>
           ) : null}
         </>
       )}
-      <a
+      <Link
         href={v.signedIn ? "/dashboard" : "/auth/sign-up"}
         style={{
           marginLeft: m ? "auto" : undefined,
@@ -165,10 +173,11 @@ export function SiteHeader({ v }: { v: any }) {
           fontWeight: "500",
           textDecoration: "none",
           whiteSpace: "nowrap",
+          visibility: v.signedIn === null ? "hidden" : undefined,
         }}
       >
         {v.signedIn ? "Open Kyren" : "Get started"}
-      </a>
+      </Link>
       {m ? (
         <>
           <Button

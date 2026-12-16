@@ -209,6 +209,7 @@ export function buildNavAndShell(ctx: SiteBuilderCtx): Record<string, any> {
         : "none",
       transition: "all .3s",
     },
+    mode,
     th: {
       light: thB(mode === "light"),
       dark: thB(mode === "dark"),

@@ -1,5 +1,11 @@
 import { PricingPage } from "./template/pricing/pricing-page";
-import { RoadmapPage, ChangelogPage, AboutPage, StatusPage, SecurityPage } from "./template/product-information";
+import {
+  RoadmapPage,
+  ChangelogPage,
+  AboutPage,
+  StatusPage,
+  SecurityPage,
+} from "./template/product-information";
 // Generated from the Kyren site design (Kyren Site Page).
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { SiteHeader } from "./template/header";
@@ -31,19 +37,21 @@ export function SiteTemplate({ v }: { v: any }) {
       <SiteMobileMenu v={v} />
       {showMain ? (
         <main style={{ position: "relative" }}>
-          <div
-            ref={lineRef}
-            style={{
-              position: "absolute",
-              left: "calc(var(--tx) - 0.75px)",
-              top: "calc(var(--heroT) + 8px)",
-              bottom: "0",
-              width: "1.5px",
-            }}
-          >
-            <div style={track}></div>
-            <div style={fill}></div>
-          </div>
+          {pg.modules || pg.module || pg.legal ? (
+            <div
+              ref={lineRef}
+              style={{
+                position: "absolute",
+                left: "calc(var(--tx) - 0.75px)",
+                top: "calc(var(--heroT) + 8px)",
+                bottom: "0",
+                width: "1.5px",
+              }}
+            >
+              <div style={track}></div>
+              <div style={fill}></div>
+            </div>
+          ) : null}
           {pg.pricing ? <PricingPage /> : null}
           {pg.modules ? <ModulesPage v={v} /> : null}
           {pg.module ? <ModuleDetailPage v={v} /> : null}

@@ -25,7 +25,7 @@ export function ModuleTasksScreenTwo({ v }: { v: any }) {
             color: "var(--ink)",
           }}
         >
-          ZEN-18
+          KYR-18
         </span>
       </div>
       <div

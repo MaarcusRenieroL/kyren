@@ -63,7 +63,7 @@ export const AUDIT = [
     "removed “Modules · turn on or off” from Admin",
     "Roles",
   ],
-  ["Oct 14 · 10:05", "Mira Okafor", "moved ZEN-142 to In progress", "Tasks"],
+  ["Oct 14 · 10:05", "Mira Okafor", "moved KYR-142 to In progress", "Tasks"],
   ["Oct 14 · 09:40", "Jonas Lind", "turned on Tasks for Fernway", "Modules"],
   ["Oct 14 · 09:12", "Priya Shah", "gave Member edit access to Docs", "Roles"],
 ];

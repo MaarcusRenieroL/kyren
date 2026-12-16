@@ -4,7 +4,8 @@ import type { CSSProperties, ReactNode } from "react";
 export const DISPLAY = "var(--font-bricolage), var(--font-geist), sans-serif";
 export const MONO = "var(--font-geist-mono), ui-monospace, monospace";
 export const SERIF = "var(--font-instrument-serif), Georgia, serif";
-export const storageKey = "zentro-landing-theme";
+export const storageKey = "kyren-landing-theme";
+export const legacyStorageKey = "zentro-landing-theme";
 
 export type Mode = "dark" | "light" | "system";
 
@@ -117,19 +118,28 @@ export const logoMark = (
       height: size,
       borderRadius: radius,
       background: "var(--ink)",
+      color: "var(--bg)",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
     }}
   >
-    <span
-      style={{
-        width: 2,
-        height: bar,
-        borderRadius: 2,
-        background: "var(--accent)",
-      }}
-    />
+    <svg
+      width={Math.max(12, Math.round(bar * 1.15))}
+      height={Math.max(12, Math.round(bar * 1.15))}
+      viewBox="0 0 32 32"
+      fill="none"
+    >
+      <path
+        d="M9 7.5v17M23.5 7.5 9 17l14.5 7.5"
+        stroke="currentColor"
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="9" cy="7.5" r="3.1" fill="var(--accent)" />
+      <circle cx="23.5" cy="24.5" r="3.1" fill="var(--accent)" />
+    </svg>
   </span>
 );
 

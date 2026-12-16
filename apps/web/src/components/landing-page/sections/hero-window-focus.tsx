@@ -1,4 +1,4 @@
-import { DISPLAY, MONO, label, stateChip } from "../landing-styles";
+import { MONO, label, stateChip } from "../landing-styles";
 
 export function HeroWindowFocus({ timer }: { timer: string }) {
   return (
@@ -39,7 +39,7 @@ export function HeroWindowFocus({ timer }: { timer: string }) {
               color: "var(--ink3)",
             }}
           >
-            ZEN-142 · Onboarding v2
+            KYR-142 · Onboarding v2
           </div>
           <div
             style={{
@@ -171,7 +171,7 @@ export function HeroWindowFocus({ timer }: { timer: string }) {
               color: "var(--ink3)",
             }}
           >
-            ZEN-145
+            KYR-145
           </span>
           <span
             style={{
@@ -202,18 +202,8 @@ export function HeroWindowFocus({ timer }: { timer: string }) {
           </span>
         </div>
         {[
-          [
-            "ZEN-139",
-            "Review Teams invite flow",
-            "In review",
-            "var(--cyan)",
-          ],
-          [
-            "ZEN-127",
-            "Audit log CSV export",
-            "Overdue",
-            "var(--rose)",
-          ],
+          ["KYR-139", "Review Teams invite flow", "In review", "var(--cyan)"],
+          ["KYR-127", "Audit log CSV export", "Overdue", "var(--rose)"],
         ].map(([key, title, state, color]) => (
           <div
             key={key}

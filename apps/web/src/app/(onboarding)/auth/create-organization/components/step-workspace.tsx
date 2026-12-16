@@ -67,8 +67,6 @@ export function StepWorkspace({
                 if (!slugEdited) {
                   setValue("slug", slugify(event.target.value), {
                     shouldDirty: true,
-                    shouldTouch: true,
-                    shouldValidate: true,
                   });
                 }
               }}
@@ -101,6 +99,7 @@ export function StepWorkspace({
                 )}
               >
                 <Input
+                  appearance="native"
                   id="slug"
                   type="text"
                   placeholder="northwind-labs"

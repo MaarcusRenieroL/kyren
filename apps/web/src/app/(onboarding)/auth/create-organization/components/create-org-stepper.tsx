@@ -48,7 +48,7 @@ export function Stepper({ step }: { step: number }) {
             {index < steps.length - 1 ? (
               <span
                 aria-hidden="true"
-                className="h-px w-6 bg-line-strong sm:w-10"
+                className="h-px w-6 bg-hairline-strong sm:w-10"
               />
             ) : null}
           </li>

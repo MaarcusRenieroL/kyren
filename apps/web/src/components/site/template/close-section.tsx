@@ -3,19 +3,12 @@ import { CloseHeadings } from "./close-headings";
 import { hrefOf } from "./common";
 
 export function SiteCloseSection({ v }: { v: any }) {
-  const {
-    showClose,
-    track,
-    fillEnd,
-    endNode,
-    rv,
-    cl,
-    md,
-    closeLead,
-    close2,
-  } = v;
+  const { showClose, track, fillEnd, endNode, rv, cl, md, closeLead, close2 } =
+    v;
 
   if (!showClose) return null;
+
+  const showThread = Boolean(v.pg?.modules || v.pg?.module || v.pg?.legal);
 
   return (
     <section
@@ -32,7 +25,8 @@ export function SiteCloseSection({ v }: { v: any }) {
           bottom: "0",
           left: "30%",
           width: "140px",
-          background: "linear-gradient(to bottom, transparent, var(--beam) 60%, transparent)",
+          background:
+            "linear-gradient(to bottom, transparent, var(--beam) 60%, transparent)",
           pointerEvents: "none",
         }}
       ></div>
@@ -43,7 +37,8 @@ export function SiteCloseSection({ v }: { v: any }) {
           bottom: "0",
           left: "64%",
           width: "220px",
-          background: "linear-gradient(to bottom, var(--beam), transparent 90%)",
+          background:
+            "linear-gradient(to bottom, var(--beam), transparent 90%)",
           pointerEvents: "none",
         }}
       ></div>
@@ -70,27 +65,31 @@ export function SiteCloseSection({ v }: { v: any }) {
           pointerEvents: "none",
         }}
       ></div>
-      <div
-        style={{
-          position: "absolute",
-          left: "calc(var(--tx) - 0.75px)",
-          top: "0",
-          height: "var(--sec)",
-          width: "1.5px",
-        }}
-      >
-        <div style={track}></div>
-        <div style={fillEnd}></div>
-      </div>
-      <div
-        style={{
-          position: "absolute",
-          left: "calc(var(--tx) - 7px)",
-          top: "calc(var(--sec) - 5px)",
-        }}
-      >
-        <div style={endNode}></div>
-      </div>
+      {showThread ? (
+        <>
+          <div
+            style={{
+              position: "absolute",
+              left: "calc(var(--tx) - 0.75px)",
+              top: "0",
+              height: "var(--sec)",
+              width: "1.5px",
+            }}
+          >
+            <div style={track}></div>
+            <div style={fillEnd}></div>
+          </div>
+          <div
+            style={{
+              position: "absolute",
+              left: "calc(var(--tx) - 7px)",
+              top: "calc(var(--sec) - 5px)",
+            }}
+          >
+            <div style={endNode}></div>
+          </div>
+        </>
+      ) : null}
       <div data-rv="12" style={rv.r12}>
         <div
           style={{

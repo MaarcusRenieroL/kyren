@@ -22,7 +22,7 @@ export const LEGAL: Record<
       {
         t: "Who we are",
         paras: [
-          "This policy covers the Kyren service run by the operator named on our About page (“we”). For the work an organization puts into its workspace — projects, tasks, docs, messages, files, HR and payroll records — the organization is the controller and we process that data on its behalf under our Data Processing Agreement. For your account itself (name, email, sign-in), we are the controller.",
+          "This policy covers the Kyren service operated for your organization (“we”). For the work an organization puts into its workspace — projects, tasks, docs, messages, files, HR and payroll records — the organization is the controller and we process that data on its behalf under our Data Processing Agreement. For your account itself (name, email, sign-in), we are the controller.",
         ],
       },
       {
@@ -72,7 +72,7 @@ export const LEGAL: Record<
       {
         t: "Contact",
         paras: [
-          "Questions about privacy, or a request about your data: use the contact details on our About page. We answer within 30 days.",
+          "Questions about privacy, or a request about your data: see the Operator & contact section on our About page (/about#contact) or contact your workspace administrator. We answer within 30 days.",
         ],
       },
     ],
@@ -130,7 +130,7 @@ export const LEGAL: Record<
       {
         t: "Contact",
         paras: [
-          "Questions about these terms: use the contact details on our About page.",
+          "Questions about these terms: see the Operator & contact section on our About page (/about#contact) or contact your workspace administrator.",
         ],
       },
     ],
@@ -170,7 +170,9 @@ export const LEGAL: Record<
       },
       {
         t: "Contact",
-        paras: ["Questions: use the contact details on our About page."],
+        paras: [
+          "Questions: see the Operator & contact section on our About page (/about#contact) or contact your workspace administrator.",
+        ],
       },
     ],
   },

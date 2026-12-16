@@ -72,6 +72,8 @@ export function LegalContent({ v }: { v: any }) {
               <Button
                 variant="custom"
                 onClick={toggleToc}
+                aria-expanded={Boolean(tocOpen)}
+                aria-controls="legal-mobile-toc"
                 style={{
                   width: "100%",
                   height: "52px",
@@ -92,6 +94,7 @@ export function LegalContent({ v }: { v: any }) {
               </Button>
               {tocOpen ? (
                 <div
+                  id="legal-mobile-toc"
                   style={{
                     display: "flex",
                     flexDirection: "column",

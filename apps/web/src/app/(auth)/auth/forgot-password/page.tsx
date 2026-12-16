@@ -64,7 +64,10 @@ export default function ForgotPasswordPage(): JSX.Element {
     });
 
     if (error) {
-      toastError(error.statusText, error.message);
+      toastError(
+        "Could not send reset link",
+        error.message ?? "Please try again.",
+      );
       return false;
     }
 
@@ -80,11 +83,13 @@ export default function ForgotPasswordPage(): JSX.Element {
   const resend = async () => {
     setIsResending(true);
 
-    if (await send(getValues("email"))) {
-      toastSuccess("Link sent again", "Check your inbox in a minute.");
+    try {
+      if (await send(getValues("email"))) {
+        toastSuccess("Link sent again", "Check your inbox in a minute.");
+      }
+    } finally {
+      setIsResending(false);
     }
-
-    setIsResending(false);
   };
 
   if (isSubmitted) {
@@ -100,7 +105,7 @@ export default function ForgotPasswordPage(): JSX.Element {
             {getValues("email")}
           </span>
           <span className="text-sm leading-5 text-ink-2">
-            The link works once and expires in 30 minutes. Check spam if it
+            The link works once and expires in 60 minutes. Check spam if it
             isn’t there in a minute.
           </span>
         </div>

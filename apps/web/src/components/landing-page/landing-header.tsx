@@ -121,6 +121,12 @@ export function LandingHeader({
             >
               Dark
             </Segment>
+            <Segment
+              active={mode === "system"}
+              onClick={() => chooseMode("system")}
+            >
+              System
+            </Segment>
           </div>
           <Link
             href={paths.auth.signIn()}
@@ -203,14 +209,38 @@ export function LandingHeader({
               </Link>
             ),
           )}
-          <Button
-            variant="custom"
-            type="button"
-            onClick={() => chooseMode(theme === "dark" ? "light" : "dark")}
-            style={{ textAlign: "left", padding: "10px 0" }}
+          <div
+            role="group"
+            aria-label="Theme"
+            style={{
+              display: "flex",
+              gap: 2,
+              padding: 3,
+              border: "1px solid var(--line)",
+              borderRadius: 999,
+              alignSelf: "flex-start",
+              marginTop: 8,
+            }}
           >
-            Use {theme === "dark" ? "light" : "dark"} theme
-          </Button>
+            <Segment
+              active={mode === "light"}
+              onClick={() => chooseMode("light")}
+            >
+              Light
+            </Segment>
+            <Segment
+              active={mode === "dark"}
+              onClick={() => chooseMode("dark")}
+            >
+              Dark
+            </Segment>
+            <Segment
+              active={mode === "system"}
+              onClick={() => chooseMode("system")}
+            >
+              System
+            </Segment>
+          </div>
         </nav>
       )}
     </header>

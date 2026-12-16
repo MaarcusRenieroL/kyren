@@ -68,8 +68,6 @@ export function HeroSection({
             }}
           />
           <div
-            role="img"
-            aria-label="The Today screen: a running task, what is next, the day ring and the team pulse"
             style={{
               position: "relative",
               borderRadius: 28,
@@ -163,14 +161,7 @@ export function HeroSection({
                     Good morning, Mira
                   </div>
                 </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "minmax(0,1.35fr) minmax(0,1fr)",
-                    gap: 16,
-                    alignItems: "start",
-                  }}
-                >
+                <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
                   <HeroWindowFocus timer={timer} />
                   <HeroWindowStatus
                     ringPct={ringPct}

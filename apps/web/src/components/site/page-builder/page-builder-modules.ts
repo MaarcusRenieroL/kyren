@@ -1,12 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {
-  GROUPS,
-  MD,
-  MODBY,
-  MODS,
-  TINT,
-  ic,
-} from "../site-data";
+import { GROUPS, MD, MODBY, MODS, TINT, ic } from "../site-data";
 import {
   cellG,
   codeSt,
@@ -104,14 +97,21 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
   const mod = p.module ?? "tasks";
   const MDx = MD[mod] || MD.tasks;
   const lkOn = isOn("k2");
+  const liveLinks = MDx.links.filter((l: any) => l[1]).length;
+  const comingLinks = MDx.links.length - liveLinks;
   const md = {
     ...MDx,
     codeSt: codeSt(TINT[MDx.group], 40),
-    lkMeta: `${MDx.links.filter((l: any) => l[1]).length} live links · ${MDx.links.filter((l: any) => !l[1]).length} coming`,
+    lkMeta:
+      comingLinks > 0
+        ? `${liveLinks} live links · ${comingLinks} coming`
+        : `${liveLinks} live links`,
   };
 
   const mdLinks = MDx.links.map(([n, live, t]: any) => {
-    const x = MODBY[n] ?? (n === "Meetings" ? MODBY.Calendar : MODBY["Organization settings"])!;
+    const x =
+      MODBY[n] ??
+      (n === "Meetings" ? MODBY.Calendar : MODBY["Organization settings"])!;
     return {
       n,
       t,
@@ -150,12 +150,18 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
   const tl = buildTl();
   const tdProps = buildTdProps();
 
+  const liveCount = MODS.filter((x: any) => x[3]).length;
+  const comingCount = MODS.length - liveCount;
+  const filtOpts: Array<[string, string]> = [
+    ["all", `All ${MODS.length}`],
+    ["live", `Live ${liveCount}`],
+    ...(comingCount > 0
+      ? [["coming", `Coming ${comingCount}`] as [string, string]]
+      : []),
+  ];
+
   return {
-    filtSeg: [
-      ["all", "All 18"],
-      ["live", "Live 7"],
-      ["coming", "Coming 11"],
-    ].map(([k, l]: any) => ({
+    filtSeg: filtOpts.map(([k, l]: any) => ({
       l,
       st: seg2(filt === k),
       go: () => setS({ filt: k }),

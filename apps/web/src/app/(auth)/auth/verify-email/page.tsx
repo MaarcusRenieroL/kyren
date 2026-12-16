@@ -26,6 +26,7 @@ function VerifyEmailContent() {
   const searchParams = useSearchParams();
 
   const email = searchParams.get("email")?.trim().toLowerCase() ?? "";
+  const sent = searchParams.get("sent") === "1";
 
   const [otp, setOtp] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -33,8 +34,9 @@ function VerifyEmailContent() {
   const wait = useCountdown();
   const startWait = wait.start;
 
-  // A code was just sent, so the first resend waits out the same minute.
-  useEffect(() => startWait(60), [startWait]);
+  useEffect(() => {
+    if (sent) startWait(60);
+  }, [sent, startWait]);
 
   useEffect(() => {
     if (!email) {
@@ -44,17 +46,19 @@ function VerifyEmailContent() {
   }, [email, router]);
 
   useEffect(() => {
+    if (!email) return;
+
     const checkSession = async () => {
       const { data } = await authClient.getSession();
 
-      if (data?.user.emailVerified) {
+      if (data?.user.emailVerified && data.user.email.toLowerCase() === email) {
         router.replace(paths.dashboard());
         router.refresh();
       }
     };
 
     void checkSession();
-  }, [router]);
+  }, [email, router]);
 
   const handleVerify = async () => {
     if (otp.length !== 6) {
@@ -127,70 +131,77 @@ function VerifyEmailContent() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
-      <AuthHeading
-        title="Check your email"
-        description={
-          <>
-            We sent a 6-digit code to{" "}
-            <span className="font-mono text-ink break-all">{email}</span>. It
-            expires in 10 minutes.
-          </>
-        }
-      />
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleVerify();
+      }}
+    >
+      <div className="flex flex-col gap-5">
+        <AuthHeading
+          title="Check your email"
+          description={
+            <>
+              We sent a 6-digit code to{" "}
+              <span className="font-mono text-ink break-all">{email}</span>. It
+              expires in 10 minutes.
+            </>
+          }
+        />
 
-      <div className="flex flex-col gap-2.5">
-        <InputOTP
-          maxLength={6}
-          value={otp}
-          onChange={setOtp}
-          disabled={isLoading}
-          autoFocus
-          aria-label="Verification code"
-          containerClassName="gap-[18px]"
+        <div className="flex flex-col gap-2.5">
+          <InputOTP
+            maxLength={6}
+            value={otp}
+            onChange={setOtp}
+            disabled={isLoading}
+            autoFocus
+            aria-label="Verification code"
+            containerClassName="gap-[18px]"
+          >
+            {[0, 3].map((start) => (
+              <InputOTPGroup key={start} className="gap-1.5 sm:gap-2">
+                {[0, 1, 2].map((offset) => (
+                  <InputOTPSlot
+                    key={start + offset}
+                    index={start + offset}
+                    className="h-14 w-11 rounded-xl border bg-surface font-mono text-[22px] first:rounded-xl first:border-l sm:h-16 sm:w-14 sm:text-[26px] data-[active=true]:ring-4 data-[active=true]:ring-ring/22"
+                  />
+                ))}
+              </InputOTPGroup>
+            ))}
+          </InputOTP>
+          <p className="text-[13px] leading-5 text-ink-3">
+            You can paste the whole code.{" "}
+            {wait.done ? (
+              <Button
+                variant="custom"
+                type="button"
+                onClick={handleResend}
+                disabled={isResending}
+                className="rounded-xs text-signal underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
+              >
+                {isResending ? "Sending…" : "Resend the code"}
+              </Button>
+            ) : (
+              <span className="font-mono">
+                Resend in {formatMmSs(wait.seconds, false)}
+              </span>
+            )}
+          </p>
+        </div>
+
+        <Button
+          type="submit"
+          loading={isLoading}
+          // Short codes are checked on press, never by a dead button.
+          className="w-full"
         >
-          {[0, 3].map((start) => (
-            <InputOTPGroup key={start} className="gap-1.5 sm:gap-2">
-              {[0, 1, 2].map((offset) => (
-                <InputOTPSlot
-                  key={start + offset}
-                  index={start + offset}
-                  className="h-14 w-11 rounded-xl border bg-surface font-mono text-[22px] first:rounded-xl first:border-l sm:h-16 sm:w-14 sm:text-[26px] data-[active=true]:ring-4 data-[active=true]:ring-ring/22"
-                />
-              ))}
-            </InputOTPGroup>
-          ))}
-        </InputOTP>
-        <p className="text-[13px] leading-5 text-ink-3">
-          You can paste the whole code.{" "}
-          {wait.done ? (
-            <Button
-              variant="custom"
-              type="button"
-              onClick={handleResend}
-              disabled={isResending}
-              className="rounded-xs text-signal underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
-            >
-              {isResending ? "Sending…" : "Resend the code"}
-            </Button>
-          ) : (
-            <span className="font-mono">
-              Resend in {formatMmSs(wait.seconds, false)}
-            </span>
-          )}
-        </p>
+          Verify email
+        </Button>
       </div>
-
-      <Button
-        type="button"
-        onClick={handleVerify}
-        loading={isLoading}
-        // Short codes are checked on press, never by a dead button.
-        className="w-full"
-      >
-        Verify email
-      </Button>
-    </div>
+    </form>
   );
 }
 

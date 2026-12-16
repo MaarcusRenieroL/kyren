@@ -57,7 +57,7 @@ export const buildTdProps = () =>
     ["Project", "Kyren Web"],
     ["Due", "Tomorrow"],
     ["Tracked", "01:12:40", 0, 1],
-    ["Key", "ZEN-18", 0, 1],
+    ["Key", "KYR-18", 0, 1],
   ].map(([k, v, c, mo]: any) => ({
     k,
     v,
@@ -70,16 +70,16 @@ export const buildTdProps = () =>
   }));
 
 export const tdLinks = [
-  ["Project", "Kyren Web", "ZEN · 31 open tasks"],
+  ["Project", "Kyren Web", "KYR · 31 open tasks"],
   ["Blocks", "BIL-7 · Migrate invoices table", "Arjun · overdue Oct 11"],
-  ["Related task", "ZEN-14 · Session timeout banner", "Tom · done Oct 8"],
+  ["Related task", "KYR-14 · Session timeout banner", "Tom · done Oct 8"],
   ["Doc", "Session handling spec", "Edited 1h ago by Priya"],
 ].map(([k, t, s0]: any) => ({ k, t, s: s0 }));
 
 export const upNext = [
   ["ONB-14", "Invite teammates step", "Overdue", "var(--rose)"],
-  ["ZEN-24", "Rate-limit the invite endpoint", "Due today", "var(--amber)"],
-  ["ZEN-15", "Empty states for Docs home", "In review", "var(--cyan)"],
+  ["KYR-24", "Rate-limit the invite endpoint", "Due today", "var(--amber)"],
+  ["KYR-15", "Empty states for Docs home", "In review", "var(--cyan)"],
 ].map(([k, t, s0, c]: any) => ({ k, t, s: s0, st: pill(c) }));
 
 export const dh = [
@@ -126,21 +126,15 @@ export const dh = [
 }));
 
 export const docTasks = [
-  ["prog", "ZEN-18", "Fix login redirect loop on expired sessions"],
-  ["done", "ZEN-14", "Session timeout banner"],
+  ["prog", "KYR-18", "Fix login redirect loop on expired sessions"],
+  ["done", "KYR-14", "Session timeout banner"],
 ].map(([g, k, t]: any) => ({ g: glyph(g), k, t }));
 
 export const share = [
   ["EN", "Engineering", "Team · 8 people", "Can edit", "var(--sky)"],
   ["PR", "Priya Raman", "Owner of this doc", "Owner"],
   ["LH", "Lena Hoffmann", "Member", "Can view"],
-  [
-    "G",
-    "Guests",
-    "People outside Northwind Labs",
-    "No access",
-    "var(--tile2)",
-  ],
+  ["G", "Guests", "People outside Northwind Labs", "No access", "var(--tile2)"],
 ].map(([i, n, s0, r, c]: any) => ({
   i,
   n,

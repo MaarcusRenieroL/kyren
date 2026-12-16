@@ -43,7 +43,8 @@ export function ModulePermissions({ v }: { v: any }) {
           <h2
             style={{
               margin: "0",
-              fontFamily: "var(--font-bricolage), var(--font-geist), sans-serif",
+              fontFamily:
+                "var(--font-bricolage), var(--font-geist), sans-serif",
               fontWeight: "700",
               fontSize: "var(--h2)",
               lineHeight: "1",
@@ -74,8 +75,8 @@ export function ModulePermissions({ v }: { v: any }) {
               textWrap: "pretty",
             }}
           >
-            {md.n} uses the workspace roles. These are the defaults,
-            and Owners can change them in Roles & permissions.
+            {md.n} uses the workspace roles. These are the defaults, and Owners
+            can change them in Roles & permissions.
           </p>
         </div>
         <div
@@ -90,80 +91,91 @@ export function ModulePermissions({ v }: { v: any }) {
             overflow: "hidden",
           }}
         >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "var(--mxCols)",
-              height: "52px",
-              alignItems: "center",
-            }}
-          >
-            <div
-              style={{
-                padding: "0 20px",
-                fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
-                fontSize: "11px",
-                letterSpacing: ".06em",
-                textTransform: "uppercase",
-                color: "var(--ink3)",
-              }}
-            >
-              Permission
-            </div>
-            {roleNames.map((rl: any, i28: number) => (
-              <Fragment key={i28}>
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
-                    fontSize: "11px",
-                    color: "var(--ink2)",
-                  }}
-                >
-                  {rl}
-                </div>
-              </Fragment>
-            ))}
-          </div>
-          {mdPerm.map((r: any, i29: number) => (
-            <Fragment key={i29}>
+          <div style={{ overflowX: "auto" }}>
+            <div style={{ minWidth: "540px" }}>
               <div
                 style={{
                   display: "grid",
                   gridTemplateColumns: "var(--mxCols)",
-                  minHeight: "48px",
-                  borderTop: "1px solid var(--line2)",
+                  height: "52px",
+                  alignItems: "center",
                 }}
               >
                 <div
                   style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "6px",
-                    padding: "8px 20px",
-                    fontSize: "14px",
-                    flexWrap: "wrap",
+                    padding: "0 20px",
+                    fontFamily:
+                      "var(--font-geist-mono), ui-monospace, monospace",
+                    fontSize: "11px",
+                    letterSpacing: ".06em",
+                    textTransform: "uppercase",
+                    color: "var(--ink3)",
                   }}
                 >
-                  <span style={{ fontWeight: "500" }}>{r.mod}</span>
-                  <span style={{ color: "var(--ink2)" }}>{r.act}</span>
+                  Permission
                 </div>
-                {r.cells.map((c: any, i30: number) => (
-                  <Fragment key={i30}>
+                {roleNames.map((rl: any, i28: number) => (
+                  <Fragment key={i28}>
                     <div
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
+                        textAlign: "center",
+                        fontFamily:
+                          "var(--font-geist-mono), ui-monospace, monospace",
+                        fontSize: "11px",
+                        color: "var(--ink2)",
                       }}
                     >
-                      <span style={c.g}>{c.t}</span>
+                      {rl}
                     </div>
                   </Fragment>
                 ))}
               </div>
-            </Fragment>
-          ))}
+              {mdPerm.map((r: any, i29: number) => (
+                <Fragment key={i29}>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "var(--mxCols)",
+                      minHeight: "48px",
+                      borderTop: "1px solid var(--line2)",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "8px 20px",
+                        fontSize: "14px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontWeight: "500" }}>{r.mod}</span>
+                      <span style={{ color: "var(--ink2)" }}>{r.act}</span>
+                    </div>
+                    {r.cells.map((c: any, i30: number) => (
+                      <Fragment key={i30}>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <span aria-hidden={!c.t || undefined} style={c.g}>
+                            {c.t}
+                          </span>
+                          {!c.t ? (
+                            <span className="sr-only">{c.label}</span>
+                          ) : null}
+                        </div>
+                      </Fragment>
+                    ))}
+                  </div>
+                </Fragment>
+              ))}
+            </div>
+          </div>
         </div>
         <div
           style={{

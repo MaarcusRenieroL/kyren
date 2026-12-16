@@ -33,7 +33,7 @@ export function AttachedTaskCard({ attached }: { attached: number }) {
               color: "var(--ink2)",
             }}
           >
-            ZEN-142
+            KYR-142
           </span>
           <span style={stateChip("var(--amber)")}>In progress</span>
           <span

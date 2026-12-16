@@ -57,7 +57,10 @@ export default function SignupPage() {
     });
 
     if (error) {
-      toastError(error.statusText ?? "Signup failed", error.message);
+      toastError(
+        "Signup failed",
+        error.message ?? "Could not create your account.",
+      );
       return;
     }
 
@@ -79,7 +82,7 @@ export default function SignupPage() {
       );
     }
 
-    router.replace(paths.auth.verifyEmail(email));
+    router.replace(`${paths.auth.verifyEmail(email)}&sent=1`);
   };
 
   return (
@@ -171,6 +174,8 @@ export default function SignupPage() {
             id="terms"
             checked={terms}
             invalid={termsError}
+            ariaDescribedBy={termsError ? "terms-error" : undefined}
+            ariaErrorMessage={termsError ? "terms-error" : undefined}
             onChange={(value) => {
               setTerms(value);
               if (value) setTermsError(false);
@@ -180,6 +185,7 @@ export default function SignupPage() {
           </ConsentCheckbox>
           {termsError ? (
             <p
+              id="terms-error"
               role="alert"
               className="-mt-1 ml-7 text-[13px] leading-5 text-danger-text"
             >

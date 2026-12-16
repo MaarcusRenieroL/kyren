@@ -1,8 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { RefObject } from "react";
-import { clamp } from "../site-data";
 import { createGo } from "./builder-helpers";
-import type { Mode, SiteBuilderCtx, SitePageProps, SiteState } from "./builder-types";
+import type {
+  Mode,
+  SiteBuilderCtx,
+  SitePageProps,
+  SiteState,
+} from "./builder-types";
 import { buildLegalContact } from "./page-builder-legal-contact";
 import { buildModules } from "./page-builder-modules";
 import { buildNavAndShell } from "./page-builder-nav";
@@ -21,7 +25,9 @@ export interface BuildSitePageValsParams {
   chooseMode: (next: Mode) => void;
 }
 
-export function buildSitePageVals(params: BuildSitePageValsParams): Record<string, any> {
+export function buildSitePageVals(
+  params: BuildSitePageValsParams,
+): Record<string, any> {
   const {
     props,
     state,
@@ -121,7 +127,9 @@ export function buildSitePageVals(params: BuildSitePageValsParams): Record<strin
 
   return {
     ...buildNavAndShell(ctx),
-    ...(props.page === "module" || props.page === "modules" ? buildModules(ctx) : {}),
+    ...(props.page === "module" || props.page === "modules"
+      ? buildModules(ctx)
+      : {}),
     ...(props.page === "legal" ? buildLegalContact(ctx) : {}),
   };
 }

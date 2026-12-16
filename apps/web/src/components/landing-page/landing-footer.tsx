@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { FOOT_LIVE } from "./landing-data";
 import {
   DISPLAY,
@@ -51,9 +52,7 @@ export function LandingFooter({
         <span style={{ fontSize: 14, color: "var(--ink2)" }}>
           The operating system for startups.
         </span>
-        <span
-          style={{ fontFamily: MONO, fontSize: 11, color: "var(--ink3)" }}
-        >
+        <span style={{ fontFamily: MONO, fontSize: 11, color: "var(--ink3)" }}>
           © 2026 Kyren
         </span>
       </div>
@@ -75,17 +74,16 @@ export function LandingFooter({
             fontSize: 14,
           }}
         >
-          {FOOT_LIVE.map((name) => (
-            <a
-              key={name}
-              href="#modules"
+          {FOOT_LIVE.map((mod) => (
+            <Link
+              key={mod.id}
+              href={`/modules/${mod.id}`}
               style={{ color: "var(--ink)", textDecoration: "none" }}
             >
-              {name}
-            </a>
+              {mod.name}
+            </Link>
           ))}
         </div>
-
       </div>
       <div
         style={{
@@ -96,26 +94,32 @@ export function LandingFooter({
         }}
       >
         <span style={label}>Company</span>
-        {["Pricing", "Roadmap", "Changelog", "About", "Status"].map(
+        {["Pricing", "Roadmap", "Changelog", "About", "Status", "Security"].map(
           (name) => (
-            <a
+            <Link
               key={name}
               href={`/${name.toLowerCase()}`}
               style={{ color: "var(--ink2)", textDecoration: "none" }}
             >
               {name}
-            </a>
+            </Link>
           ),
         )}
         <span style={{ ...label, marginTop: 8 }}>Legal</span>
-        {["Privacy", "Terms", "Security", "Cookies"].map((name) => (
-          <a
-            key={name}
-            href={`/${name.toLowerCase()}`}
+        {[
+          ["Privacy", "/privacy"],
+          ["Terms", "/terms"],
+          ["Cookies", "/cookies"],
+          ["DPA", "/dpa"],
+          ["Subprocessors", "/subprocessors"],
+        ].map(([name, href]) => (
+          <Link
+            key={href}
+            href={href!}
             style={{ color: "var(--ink2)", textDecoration: "none" }}
           >
             {name}
-          </a>
+          </Link>
         ))}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -138,10 +142,7 @@ export function LandingFooter({
           >
             Light
           </Segment>
-          <Segment
-            active={mode === "dark"}
-            onClick={() => chooseMode("dark")}
-          >
+          <Segment active={mode === "dark"} onClick={() => chooseMode("dark")}>
             Dark
           </Segment>
           <Segment

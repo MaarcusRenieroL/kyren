@@ -55,7 +55,7 @@ export function ModuleTasksScreenThree({ v }: { v: any }) {
               color: "var(--ink3)",
             }}
           >
-            FOCUS · ZEN-18
+            FOCUS · KYR-18
           </span>
           <span
             style={{

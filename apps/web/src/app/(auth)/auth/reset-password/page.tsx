@@ -75,12 +75,19 @@ function ResetPasswordForm() {
     });
 
     if (error) {
+      const tokenInvalid =
+        error.code === "INVALID_TOKEN" ||
+        error.code === "TOKEN_EXPIRED" ||
+        /invalid|expired/i.test(error.message ?? "");
+
       toastError(
-        error.statusText ?? "Reset failed",
-        error.message ?? "Please request a new password reset link.",
+        "Reset failed",
+        error.message ?? "Could not reset your password.",
       );
 
-      router.replace(paths.auth.forgotPassword());
+      if (tokenInvalid) {
+        router.replace(paths.auth.forgotPassword());
+      }
       return;
     }
 

@@ -72,37 +72,48 @@ export default function InviteAcceptPage() {
 
     setIsAccepting(true);
 
-    const { error } = await authClient.organization.acceptInvitation({
-      invitationId: code,
-    });
+    try {
+      const { error } = await authClient.organization.acceptInvitation({
+        invitationId: code,
+      });
 
-    if (error) {
-      toastError(error.statusText, error.message);
+      if (error) {
+        toastError(
+          "Could not accept invitation",
+          error.message ?? "Please try again.",
+        );
+        return;
+      }
+
+      toastSuccess("Success", "Invite accepted successfully");
+      router.push(paths.dashboard());
+      router.refresh();
+    } finally {
       setIsAccepting(false);
-      return;
     }
-
-    toastSuccess("Success", "Invite accepted successfully");
-    router.push(paths.dashboard());
-    router.refresh();
   };
 
   const handleDeclineInvite = async () => {
     setIsDeclining(true);
 
-    const { error } = await authClient.organization.rejectInvitation({
-      invitationId: invite,
-    });
+    try {
+      const { error } = await authClient.organization.rejectInvitation({
+        invitationId: invite,
+      });
 
-    if (error) {
-      toastError(error.statusText, error.message);
-      return;
+      if (error) {
+        toastError(
+          "Could not decline invitation",
+          error.message ?? "Please try again.",
+        );
+        return;
+      }
+
+      toastSuccess("Success", "Invite rejected successfully");
+      router.push(paths.auth.createOrganization());
+    } finally {
+      setIsDeclining(false);
     }
-
-    setIsDeclining(false);
-
-    toastSuccess("Success", "Invite rejected successfully");
-    router.push(paths.auth.createOrganization());
   };
 
   const memberCountLabel =
@@ -182,6 +193,7 @@ export default function InviteAcceptPage() {
         <Button
           className="w-full"
           loading={isAccepting}
+          disabled={isDeclining}
           onClick={() => handleAcceptInvite(invite)}
         >
           Accept invitation
@@ -190,6 +202,7 @@ export default function InviteAcceptPage() {
           variant="ghost"
           className="w-full"
           loading={isDeclining}
+          disabled={isAccepting}
           onClick={handleDeclineInvite}
         >
           Decline
