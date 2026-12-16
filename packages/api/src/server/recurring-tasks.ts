@@ -1,8 +1,15 @@
-import { and, asc, desc, eq, lte } from "@kyren/db/drizzle";
-import { members, projects, taskRecurrences, tasks } from "@kyren/db/schema";
-import { sql } from "@kyren/db/drizzle";
+import { and, asc, desc, eq, isNull, lte, ne, sql } from "@kyren/db/drizzle";
+import {
+  activityEvents,
+  members,
+  projects,
+  taskRecurrences,
+  tasks,
+} from "@kyren/db/schema";
 
 import type { DbHandle } from "./access";
+import { runTaskAutomations } from "./automations/engine";
+import { postTaskEvent } from "./chat-events";
 
 type Db = DbHandle & {
   transaction: <T>(run: (tx: DbHandle) => Promise<T>) => Promise<T>;
@@ -13,29 +20,42 @@ export type Cadence = "daily" | "weekly" | "monthly";
 
 const DAY = 86_400_000;
 
+function addMonthsUtc(from: Date, months: number) {
+  const target = new Date(from.getTime());
+  target.setUTCDate(1);
+  target.setUTCMonth(target.getUTCMonth() + months);
+
+  const lastDay = new Date(
+    Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+
+  target.setUTCDate(Math.min(from.getUTCDate(), lastDay));
+  return target;
+}
+
 /** The first date on the schedule that comes after `after`, counting on from `from`. */
 export function nextOccurrence(from: Date, cadence: Cadence, after: Date) {
-  let next = from;
-
-  for (let i = 0; i < 5_000 && next.getTime() <= after.getTime(); i += 1) {
-    if (cadence === "monthly") {
-      const target = new Date(next);
-
-      target.setUTCDate(1);
-      target.setUTCMonth(target.getUTCMonth() + 1);
-
-      const lastDay = new Date(
-        Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0),
-      ).getUTCDate();
-
-      target.setUTCDate(Math.min(from.getUTCDate(), lastDay));
-      next = target;
-    } else {
-      next = new Date(next.getTime() + (cadence === "daily" ? DAY : 7 * DAY));
-    }
+  if (from.getTime() > after.getTime()) {
+    return from;
   }
 
-  return next;
+  if (cadence === "monthly") {
+    let months =
+      (after.getUTCFullYear() - from.getUTCFullYear()) * 12 +
+      (after.getUTCMonth() - from.getUTCMonth());
+    let candidate = addMonthsUtc(from, months);
+
+    if (candidate.getTime() <= after.getTime()) {
+      months += 1;
+      candidate = addMonthsUtc(from, months);
+    }
+
+    return candidate;
+  }
+
+  const step = cadence === "daily" ? DAY : 7 * DAY;
+  const steps = Math.floor((after.getTime() - from.getTime()) / step) + 1;
+  return new Date(from.getTime() + steps * step);
 }
 
 /**
@@ -67,7 +87,7 @@ export async function createDueRecurringTasks(
   for (const rule of due) {
     const next = nextOccurrence(rule.nextRunAt, rule.cadence as Cadence, now);
 
-    const made = await db.transaction(async (tx) => {
+    const spawned = await db.transaction(async (tx) => {
       // Claim it first so two runs never create it twice.
       const claimed = await tx
         .update(taskRecurrences)
@@ -80,7 +100,7 @@ export async function createDueRecurringTasks(
         )
         .returning({ id: taskRecurrences.id });
 
-      if (!claimed.length) return false;
+      if (!claimed.length) return null;
 
       await (tx as unknown as Pick<Db, "execute">).execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${rule.projectId}, 0))`,
@@ -93,10 +113,16 @@ export async function createDueRecurringTasks(
           taskKeyPrefix: projects.taskKeyPrefix,
         })
         .from(projects)
-        .where(eq(projects.id, rule.projectId))
+        .where(
+          and(
+            eq(projects.id, rule.projectId),
+            isNull(projects.deletedAt),
+            ne(projects.status, "archived"),
+          ),
+        )
         .limit(1);
 
-      if (!project) return false;
+      if (!project) return null;
 
       const [latest] = await tx
         .select({ taskNumber: tasks.taskNumber })
@@ -115,45 +141,109 @@ export async function createDueRecurringTasks(
             .limit(1)
         : [];
 
-      await tx.insert(tasks).values({
+      const [task] = await tx
+        .insert(tasks)
+        .values({
+          organizationId: rule.organizationId,
+          projectId: project.id,
+          teamId: project.teamId,
+          name: rule.name,
+          description: rule.description,
+          priority: rule.priority,
+          assignedToMemberId: assignee?.id ?? null,
+          createdByMemberId: rule.createdByMemberId,
+          dueAt:
+            rule.dueInDays === null
+              ? null
+              : new Date(now.getTime() + rule.dueInDays * DAY),
+          taskNumber,
+          key: `${project.taskKeyPrefix}-${taskNumber}`,
+        })
+        .returning({
+          id: tasks.id,
+          key: tasks.key,
+          name: tasks.name,
+          status: tasks.status,
+          projectId: tasks.projectId,
+          teamId: tasks.teamId,
+          parentTaskId: tasks.parentTaskId,
+          assignedToMemberId: tasks.assignedToMemberId,
+          priority: tasks.priority,
+          createdByMemberId: tasks.createdByMemberId,
+        });
+
+      if (!task) return null;
+
+      await tx.insert(activityEvents).values({
         organizationId: rule.organizationId,
-        projectId: project.id,
-        teamId: project.teamId,
-        name: rule.name,
-        description: rule.description,
-        priority: rule.priority,
-        assignedToMemberId: assignee?.id ?? null,
-        createdByMemberId: rule.createdByMemberId,
-        dueAt:
-          rule.dueInDays === null
-            ? null
-            : new Date(now.getTime() + rule.dueInDays * DAY),
-        taskNumber,
-        key: `${project.taskKeyPrefix}-${taskNumber}`,
+        actorUserId: null,
+        action: "task.created",
+        targetType: "task",
+        targetId: task.id,
+        targetLabel: task.key,
+        projectId: task.projectId,
+        teamId: task.teamId,
+        metadata: { name: task.name, recurring: true },
       });
 
-      return true;
+      return task;
     });
 
-    if (made) created += 1;
+    if (spawned) {
+      created += 1;
+
+      await postTaskEvent(db, {
+        organizationId: rule.organizationId,
+        actorMemberId: spawned.createdByMemberId,
+        event: "created",
+        task: {
+          id: spawned.id,
+          key: spawned.key,
+          name: spawned.name,
+          projectId: spawned.projectId,
+        },
+      });
+
+      await runTaskAutomations({
+        db,
+        organizationId: rule.organizationId,
+        event: "task.created",
+        task: {
+          id: spawned.id,
+          key: spawned.key,
+          status: spawned.status,
+          projectId: spawned.projectId,
+          parentTaskId: spawned.parentTaskId,
+          assignedToMemberId: spawned.assignedToMemberId,
+          priority: spawned.priority,
+        },
+        actorMemberId: spawned.createdByMemberId,
+      });
+    }
   }
 
   return created;
 }
 
-let lastLazyRun = 0;
+const lastLazyRun = new Map<string, number>();
 
-/** A cheap check from a task list load, at most every 20 seconds per server. */
-export async function createDueRecurringTasksLazily(db: Db) {
+/** A cheap check from a task list load, at most every 20 seconds per organization. */
+export async function createDueRecurringTasksLazily(
+  db: Db,
+  organizationId: string,
+) {
   // Tests run the sweep themselves; a page load must not claim another file's rules.
   if (process.env.VITEST) return;
 
-  if (Date.now() - lastLazyRun < 20_000) return;
+  const now = Date.now();
+  const previous = lastLazyRun.get(organizationId) ?? 0;
 
-  lastLazyRun = Date.now();
+  if (now - previous < 20_000) return;
+
+  lastLazyRun.set(organizationId, now);
 
   try {
-    await createDueRecurringTasks(db);
+    await createDueRecurringTasks(db, new Date(), organizationId);
   } catch (error) {
     console.error("[tasks] repeating tasks failed", error);
   }

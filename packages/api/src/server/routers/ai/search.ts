@@ -60,7 +60,7 @@ async function canViewTickets(ctx: OrganizationContext) {
  * Assistant helpers. These are keyword heuristics and database summaries, not
  * calls to a model. Every result is limited to what the caller may see.
  */
-  /** Keyword search across the tasks, docs and tickets the caller can see. */
+/** Keyword search across the tasks, docs and tickets the caller can see. */
 
 export const aiSearchProcedures = {
   semanticSearch: listProcedure("tasks.view")
@@ -86,6 +86,20 @@ export const aiSearchProcedures = {
         ? await visibleDocsCondition(ctx.permissions, "docs.view")
         : undefined;
       const ticketsVisible = await canViewTickets(ctx);
+      const hasTasks =
+        enabled.has("tasks") &&
+        (taskProjects.length > 0 ||
+          (await ctx.permissions.check("tasks.view")).allowed);
+      const hasDocs =
+        enabled.has("docs") &&
+        (await ctx.permissions.check("docs.view")).allowed;
+
+      if (!hasTasks && !hasDocs && !ticketsVisible) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You do not have permission to search.",
+        });
+      }
 
       const taskPredicates = [
         ilike(tasks.name, pattern),

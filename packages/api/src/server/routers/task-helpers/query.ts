@@ -12,8 +12,11 @@ import type { AuditHandle } from "@kyren/audit/server";
 import type { TRPCContext } from "../../../types";
 import { runTaskAutomations } from "../../automations/engine";
 
-export async function getCurrentMember(ctx: TRPCContext) {
-  const { db, user, activeOrganization } = ctx;
+export async function getCurrentMember(
+  ctx: TRPCContext,
+  handle: Pick<TRPCContext["db"], "select"> = ctx.db,
+) {
+  const { user, activeOrganization } = ctx;
 
   if (!user?.id || !activeOrganization?.id) {
     throw new TRPCError({
@@ -22,7 +25,7 @@ export async function getCurrentMember(ctx: TRPCContext) {
     });
   }
 
-  const [member] = await db
+  const [member] = await handle
     .select({ id: members.id })
     .from(members)
     .where(

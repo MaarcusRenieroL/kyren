@@ -206,7 +206,10 @@ export const organizationRouter = router({
 
       // Only the invited address may read an invitation. Anything else looks
       // the same as an unknown id, so invitation ids cannot be probed.
-      if (invite.email.toLowerCase() !== ctx.user.email.toLowerCase()) {
+      if (
+        !ctx.user.emailVerified ||
+        invite.email.toLowerCase() !== ctx.user.email.toLowerCase()
+      ) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "Invitation not found.",

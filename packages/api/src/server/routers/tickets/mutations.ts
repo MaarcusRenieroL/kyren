@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNull, sql } from "@kyren/db/drizzle";
+import { and, eq, inArray, isNull, sql } from "@kyren/db/drizzle";
 import { tasks, ticketMessages, tickets } from "@kyren/db/schema";
 import { z } from "zod";
 
@@ -122,6 +122,14 @@ export const ticketMutationsProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const ticket = await findTicket(ctx, input.id);
+
+      if (ticket.status === "spam" && input.kind === "reply") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot reply to a spam ticket.",
+        });
+      }
+
       const memberId = await currentMemberId(ctx);
 
       await ctx.db.transaction(async (tx) => {
@@ -176,17 +184,21 @@ export const ticketMutationsProcedures = {
       let taskId: string | null = null;
 
       if (input.taskKey) {
-        const [task] = await ctx.db
-          .select({ id: tasks.id })
-          .from(tasks)
-          .where(
-            and(
-              eq(tasks.organizationId, ctx.activeOrganization.id),
-              sql`upper(${tasks.key}) = ${input.taskKey.toUpperCase()}`,
-              isNull(tasks.deletedAt),
-            ),
-          )
-          .limit(1);
+        const viewable = await ctx.permissions.viewableProjectIds("tasks.view");
+        const [task] = viewable.length
+          ? await ctx.db
+              .select({ id: tasks.id })
+              .from(tasks)
+              .where(
+                and(
+                  eq(tasks.organizationId, ctx.activeOrganization.id),
+                  sql`upper(${tasks.key}) = ${input.taskKey.toUpperCase()}`,
+                  inArray(tasks.projectId, viewable),
+                  isNull(tasks.deletedAt),
+                ),
+              )
+              .limit(1)
+          : [];
 
         if (!task) {
           throw new TRPCError({

@@ -65,6 +65,7 @@ export const chatLinksDiscussionProcedures = {
       if (!channel) {
         const base = normalizeChannelName(item.slug) || "discussion";
         let name = base;
+        let resolved = false;
 
         for (let attempt = 2; attempt < 6; attempt += 1) {
           const [taken] = await ctx.db
@@ -78,9 +79,16 @@ export const chatLinksDiscussionProcedures = {
             )
             .limit(1);
 
-          if (!taken) break;
+          if (!taken) {
+            resolved = true;
+            break;
+          }
 
           name = `${base.slice(0, 76)}-${attempt}`;
+        }
+
+        if (!resolved) {
+          name = `${base.slice(0, 71)}-${crypto.randomUUID().slice(0, 8)}`;
         }
 
         const [row] = await ctx.db

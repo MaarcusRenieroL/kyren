@@ -13,7 +13,11 @@ import { projects, sprints, tasks } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { projectFromInput } from "../../resources";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 import { isoDate, uuid } from "../../zod-common";
 import { recordTaskChanges } from "../task-helpers";
 import { safeTimeZone, zonedDay, zonedDayStart } from "../../../time-zone";
@@ -44,18 +48,23 @@ const projectInput = z.object({ projectId: uuid });
 /** The project must belong to the organization; the permission check alone does not prove that. */
 async function ownProject(ctx: OrganizationContext, projectId: string) {
   const [project] = await ctx.db
-    .select({ id: projects.id })
+    .select({ id: projects.id, status: projects.status })
     .from(projects)
     .where(
       and(
         eq(projects.id, projectId),
         eq(projects.organizationId, ctx.activeOrganization.id),
+        isNull(projects.deletedAt),
       ),
     )
     .limit(1);
 
   if (!project) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+  }
+
+  if (project.status === "archived") {
+    throw bad("This project is archived. Restore it to make changes.");
   }
 }
 
@@ -86,7 +95,6 @@ async function sprintOf(
 }
 
 const utcDay = (date: Date) => date.toISOString().slice(0, 10);
-
 
 export const sprintPlanningProcedures = {
   assign: planTasks(["task.updated"])

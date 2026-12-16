@@ -1,10 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, gt, inArray, isNull, ne } from "@kyren/db/drizzle";
-import {
-  chatMembers,
-  chatMessages,
-  chatThreadFollows,
-} from "@kyren/db/schema";
+import { chatMembers, chatMessages, chatThreadFollows } from "@kyren/db/schema";
 import { z } from "zod";
 import {
   currentMemberId,
@@ -14,7 +10,6 @@ import {
 } from "../../chat";
 import { hydrateMessages } from "../chat-messages";
 import { uuid, chatProcedure, channelLabels } from "../chat-extras-shared";
-
 
 export const chatReadingThreadsProcedures = {
   threads: chatProcedure("chat.view").query(async ({ ctx }) => {
@@ -176,6 +171,20 @@ export const chatReadingThreadsProcedures = {
     .input(z.object({ parentId: uuid }))
     .mutation(async ({ ctx, input }) => {
       const memberId = await currentMemberId(ctx);
+      const [parent] = await ctx.db
+        .select({ channelId: chatMessages.channelId })
+        .from(chatMessages)
+        .where(eq(chatMessages.id, input.parentId))
+        .limit(1);
+
+      if (!parent) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Thread not found.",
+        });
+      }
+
+      await readableChannel(ctx, parent.channelId);
 
       await ctx.db
         .insert(chatThreadFollows)
@@ -204,6 +213,6 @@ export const chatReadingThreadsProcedures = {
         )
         .limit(1);
 
-      return { following: row?.following ?? true };
+      return { following: row?.following ?? false };
     }),
 };

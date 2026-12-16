@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, isNull } from "@kyren/db/drizzle";
+import { and, asc, desc, eq, inArray, isNull } from "@kyren/db/drizzle";
 import {
   chatDrafts,
   chatMessages,
@@ -7,7 +7,11 @@ import {
   chatScheduled,
 } from "@kyren/db/schema";
 import { z } from "zod";
-import { currentMemberId, readableChannel, readableChannelIds } from "../../chat";
+import {
+  currentMemberId,
+  readableChannel,
+  readableChannelIds,
+} from "../../chat";
 import { hydrateMessages } from "../chat-messages";
 import {
   uuid,
@@ -16,7 +20,6 @@ import {
   postableChannel,
   assertThreadParent,
 } from "../chat-extras-shared";
-
 
 export const chatDraftsScheduleProcedures = {
   draftGet: chatProcedure("chat.view")
@@ -86,10 +89,19 @@ export const chatDraftsScheduleProcedures = {
   /** Every conversation the caller has an unsent draft in. */
   draftList: chatProcedure("chat.view").query(async ({ ctx }) => {
     const memberId = await currentMemberId(ctx);
+    const readable = await readableChannelIds(ctx, memberId);
+
+    if (!readable.length) return [];
+
     const rows = await ctx.db
       .select()
       .from(chatDrafts)
-      .where(eq(chatDrafts.memberId, memberId))
+      .where(
+        and(
+          eq(chatDrafts.memberId, memberId),
+          inArray(chatDrafts.channelId, readable),
+        ),
+      )
       .orderBy(desc(chatDrafts.updatedAt))
       .limit(50);
     const labels = await channelLabels(
@@ -147,12 +159,17 @@ export const chatDraftsScheduleProcedures = {
 
   scheduledList: chatProcedure("chat.view").query(async ({ ctx }) => {
     const memberId = await currentMemberId(ctx);
+    const readable = await readableChannelIds(ctx, memberId);
+
+    if (!readable.length) return [];
+
     const rows = await ctx.db
       .select()
       .from(chatScheduled)
       .where(
         and(
           eq(chatScheduled.memberId, memberId),
+          inArray(chatScheduled.channelId, readable),
           isNull(chatScheduled.sentAt),
           isNull(chatScheduled.canceledAt),
         ),

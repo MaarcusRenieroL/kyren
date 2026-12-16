@@ -56,13 +56,16 @@ export const getDocBySlugSchema = z.object({
 export const updateDocTitleSchema = z.object({
   id: z.string().uuid(),
   title: z.string().trim().min(1, "Title is required.").max(160),
+  /** The version this edit was made from. A newer one is not overwritten. */
+  expectedUpdatedAt: z.coerce.date().optional(),
 });
 
 export const updateDocContentSchema = z.object({
   id: z.string().uuid(),
   content: z.string().max(100000),
+  contentJson: z.record(z.string(), z.unknown()).nullable().optional(),
   /** The version this edit was made from. A newer one is not overwritten. */
-  expectedUpdatedAt: z.coerce.date().optional(),
+  expectedUpdatedAt: z.coerce.date(),
 });
 
 export const docVersionSchema = z.object({

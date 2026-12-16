@@ -1,8 +1,105 @@
 import { taskPrioritySchema, taskStatusSchema } from "../../types/zod-schema";
-import { and, eq, sql } from "@kyren/db/drizzle";
-import { automations, tasks } from "@kyren/db/schema";
+import { and, count, eq, isNull, ne, sql } from "@kyren/db/drizzle";
+import {
+  activityEvents,
+  automations,
+  tasks,
+  workLinks,
+} from "@kyren/db/schema";
 import { postFromAutomation } from "./post-helper";
 import type { EngineContext } from "./types";
+
+async function unblockDownstreamFromAutomation(
+  db: EngineContext["db"],
+  organizationId: string,
+  completedTask: { id: string; key: string },
+  actorMemberId: string | null | undefined,
+) {
+  const blockedLinks = await db
+    .select({ targetId: workLinks.targetId })
+    .from(workLinks)
+    .where(
+      and(
+        eq(workLinks.organizationId, organizationId),
+        eq(workLinks.sourceType, "task"),
+        eq(workLinks.sourceId, completedTask.id),
+        eq(workLinks.targetType, "task"),
+        eq(workLinks.kind, "blocks"),
+      ),
+    );
+
+  for (const link of blockedLinks) {
+    const [targetTask] = await db
+      .select({
+        id: tasks.id,
+        key: tasks.key,
+        name: tasks.name,
+        status: tasks.status,
+        projectId: tasks.projectId,
+        teamId: tasks.teamId,
+        parentTaskId: tasks.parentTaskId,
+        assignedToMemberId: tasks.assignedToMemberId,
+        priority: tasks.priority,
+      })
+      .from(tasks)
+      .where(
+        and(
+          eq(tasks.id, link.targetId),
+          eq(tasks.organizationId, organizationId),
+          isNull(tasks.deletedAt),
+        ),
+      )
+      .limit(1);
+
+    if (!targetTask || targetTask.status === "done") continue;
+
+    const [remaining] = await db
+      .select({ count: count() })
+      .from(workLinks)
+      .innerJoin(tasks, eq(tasks.id, workLinks.sourceId))
+      .where(
+        and(
+          eq(workLinks.organizationId, organizationId),
+          eq(workLinks.targetType, "task"),
+          eq(workLinks.targetId, targetTask.id),
+          eq(workLinks.sourceType, "task"),
+          eq(workLinks.kind, "blocks"),
+          isNull(tasks.deletedAt),
+          ne(tasks.status, "done"),
+        ),
+      );
+
+    if (Number(remaining?.count ?? 0) > 0) continue;
+
+    await db.insert(activityEvents).values({
+      organizationId,
+      actorUserId: null,
+      action: "task.unblocked",
+      targetType: "task",
+      targetId: targetTask.id,
+      targetLabel: targetTask.key,
+      projectId: targetTask.projectId,
+      teamId: targetTask.teamId,
+      metadata: { name: targetTask.name, unblockedBy: completedTask.key },
+    });
+
+    await runTaskAutomations({
+      db,
+      organizationId,
+      event: "task.blockers_resolved",
+      task: {
+        id: targetTask.id,
+        key: targetTask.key,
+        status: targetTask.status,
+        projectId: targetTask.projectId,
+        parentTaskId: targetTask.parentTaskId,
+        assignedToMemberId: targetTask.assignedToMemberId,
+        priority: targetTask.priority,
+      },
+      actorMemberId,
+    });
+  }
+}
 
 export async function runTaskAutomations({
   db,
@@ -27,9 +124,11 @@ export async function runTaskAutomations({
 
     if (!activeRules.length) return;
 
+    const snapshot = { ...task };
+
     const applyRule = async (rule: any) => {
       // Check project scoping
-      if (rule.projectId && rule.projectId !== task.projectId) {
+      if (rule.projectId && rule.projectId !== snapshot.projectId) {
         return;
       }
 
@@ -39,7 +138,7 @@ export async function runTaskAutomations({
 
       if (event === "task.status_changed") {
         const matchesTo =
-          !trigConfig.toStatus || trigConfig.toStatus === task.status;
+          !trigConfig.toStatus || trigConfig.toStatus === snapshot.status;
         const matchesFrom =
           !trigConfig.fromStatus || trigConfig.fromStatus === previousStatus;
         shouldExecute = matchesTo && matchesFrom;
@@ -63,38 +162,169 @@ export async function runTaskAutomations({
       ) {
         // If this was triggered because subtasks are all done, update the parent task!
         const targetTaskId =
-          event === "task.subtasks_all_done" && task.parentTaskId
-            ? task.parentTaskId
-            : task.id;
+          event === "task.subtasks_all_done" && snapshot.parentTaskId
+            ? snapshot.parentTaskId
+            : snapshot.id;
 
-        await db
-          .update(tasks)
-          .set({
-            status: actionConfig.targetStatus,
-            completedAt:
-              actionConfig.targetStatus === "done" ? new Date() : null,
-            updatedAt: new Date(),
+        const [target] = await db
+          .select({
+            id: tasks.id,
+            key: tasks.key,
+            name: tasks.name,
+            status: tasks.status,
+            projectId: tasks.projectId,
+            teamId: tasks.teamId,
           })
-          .where(eq(tasks.id, targetTaskId));
-        executedAction = true;
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.id, targetTaskId),
+              eq(tasks.organizationId, organizationId),
+              isNull(tasks.deletedAt),
+            ),
+          )
+          .limit(1);
+
+        if (target && target.status !== actionConfig.targetStatus) {
+          const nextStatus = actionConfig.targetStatus;
+          const completion =
+            nextStatus === "done"
+              ? target.status === "done"
+                ? {}
+                : { completedAt: new Date() }
+              : { completedAt: null };
+
+          const [updated] = await db
+            .update(tasks)
+            .set({
+              status: nextStatus,
+              ...completion,
+              updatedAt: new Date(),
+            })
+            .where(and(eq(tasks.id, target.id), isNull(tasks.deletedAt)))
+            .returning({ id: tasks.id });
+
+          if (updated) {
+            executedAction = true;
+            if (target.id === snapshot.id) {
+              snapshot.status = nextStatus;
+            }
+
+            await db.insert(activityEvents).values({
+              organizationId,
+              actorUserId: null,
+              action: "task.status_changed",
+              targetType: "task",
+              targetId: target.id,
+              targetLabel: target.key,
+              projectId: target.projectId,
+              teamId: target.teamId,
+              metadata: {
+                name: target.name,
+                automation: rule.name,
+                changes: [
+                  { field: "status", from: target.status, to: nextStatus },
+                ],
+              },
+            });
+
+            if (nextStatus === "done" && target.status !== "done") {
+              await unblockDownstreamFromAutomation(
+                db,
+                organizationId,
+                { id: target.id, key: target.key },
+                actorMemberId,
+              );
+            }
+          }
+        }
       } else if (rule.actionType === "assign_actor" && actorMemberId) {
         // Assign to the actor if currently unassigned
-        if (!task.assignedToMemberId) {
-          await db
+        if (!snapshot.assignedToMemberId) {
+          const [updated] = await db
             .update(tasks)
             .set({ assignedToMemberId: actorMemberId, updatedAt: new Date() })
-            .where(eq(tasks.id, task.id));
-          executedAction = true;
+            .where(
+              and(
+                eq(tasks.id, snapshot.id),
+                isNull(tasks.deletedAt),
+                isNull(tasks.assignedToMemberId),
+              ),
+            )
+            .returning({
+              id: tasks.id,
+              key: tasks.key,
+              name: tasks.name,
+              projectId: tasks.projectId,
+              teamId: tasks.teamId,
+            });
+
+          if (updated) {
+            executedAction = true;
+            snapshot.assignedToMemberId = actorMemberId;
+
+            await db.insert(activityEvents).values({
+              organizationId,
+              actorUserId: null,
+              action: "task.assigned",
+              targetType: "task",
+              targetId: updated.id,
+              targetLabel: updated.key,
+              projectId: updated.projectId,
+              teamId: updated.teamId,
+              metadata: {
+                name: updated.name,
+                automation: rule.name,
+                assignedToMemberId: actorMemberId,
+              },
+            });
+          }
         }
       } else if (
         rule.actionType === "set_priority" &&
         taskPrioritySchema.safeParse(actionConfig.priority).success
       ) {
-        await db
-          .update(tasks)
-          .set({ priority: actionConfig.priority, updatedAt: new Date() })
-          .where(eq(tasks.id, task.id));
-        executedAction = true;
+        if (snapshot.priority !== actionConfig.priority) {
+          const prevPriority = snapshot.priority;
+          const [updated] = await db
+            .update(tasks)
+            .set({ priority: actionConfig.priority, updatedAt: new Date() })
+            .where(and(eq(tasks.id, snapshot.id), isNull(tasks.deletedAt)))
+            .returning({
+              id: tasks.id,
+              key: tasks.key,
+              name: tasks.name,
+              projectId: tasks.projectId,
+              teamId: tasks.teamId,
+            });
+
+          if (updated) {
+            executedAction = true;
+            snapshot.priority = actionConfig.priority;
+
+            await db.insert(activityEvents).values({
+              organizationId,
+              actorUserId: null,
+              action: "task.updated",
+              targetType: "task",
+              targetId: updated.id,
+              targetLabel: updated.key,
+              projectId: updated.projectId,
+              teamId: updated.teamId,
+              metadata: {
+                name: updated.name,
+                automation: rule.name,
+                changes: [
+                  {
+                    field: "priority",
+                    from: prevPriority,
+                    to: actionConfig.priority,
+                  },
+                ],
+              },
+            });
+          }
+        }
       } else if (
         rule.actionType === "post_to_channel" &&
         actionConfig.channelId
@@ -103,7 +333,7 @@ export async function runTaskAutomations({
           organizationId,
           channelId: actionConfig.channelId,
           actorMemberId,
-          text: `${task.key} · automation “${rule.name}” ran`,
+          text: `${snapshot.key} · automation “${rule.name}” ran`,
         });
       }
 

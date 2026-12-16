@@ -92,6 +92,7 @@ export async function assertThreadParent(
         eq(chatMessages.organizationId, ctx.activeOrganization.id),
         eq(chatMessages.channelId, channelId),
         isNull(chatMessages.parentId),
+        isNull(chatMessages.deletedAt),
       ),
     )
     .limit(1);

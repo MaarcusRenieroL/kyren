@@ -32,6 +32,9 @@ export function getChangedTaskFields(
     status?: string;
     priority?: string;
     assignedToMemberId?: string | null;
+    parentTaskId?: string | null;
+    estimatePoints?: number | null;
+    timeSpentMinutes?: number;
     dueAt?: Date | null;
   },
 ) {
@@ -50,6 +53,13 @@ export function getChangedTaskFields(
       "assignedToMemberId",
       previousTask.assignedToMemberId,
       values.assignedToMemberId,
+    ],
+    ["parentTaskId", previousTask.parentTaskId, values.parentTaskId],
+    ["estimatePoints", previousTask.estimatePoints, values.estimatePoints],
+    [
+      "timeSpentMinutes",
+      previousTask.timeSpentMinutes,
+      values.timeSpentMinutes,
     ],
     ["dueAt", previousTask.dueAt, values.dueAt],
   ] as const;

@@ -3,7 +3,7 @@ import { tasks, workLinks } from "@kyren/db/schema";
 
 import type { DbHandle } from "./access";
 
-// "ZEN-12", "BIL-4": a project key prefix, a dash and a number.
+// "KYR-12", "BIL-4": a project key prefix, a dash and a number.
 const taskKeyPattern = /\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b/g;
 
 /** The distinct task keys named in a piece of text. */

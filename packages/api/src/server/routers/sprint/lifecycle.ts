@@ -13,7 +13,11 @@ import { projects, sprints, tasks } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { projectFromInput } from "../../resources";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 import { isoDate, uuid } from "../../zod-common";
 import { recordTaskChanges } from "../task-helpers";
 import { safeTimeZone, zonedDay, zonedDayStart } from "../../../time-zone";
@@ -44,18 +48,23 @@ const projectInput = z.object({ projectId: uuid });
 /** The project must belong to the organization; the permission check alone does not prove that. */
 async function ownProject(ctx: OrganizationContext, projectId: string) {
   const [project] = await ctx.db
-    .select({ id: projects.id })
+    .select({ id: projects.id, status: projects.status })
     .from(projects)
     .where(
       and(
         eq(projects.id, projectId),
         eq(projects.organizationId, ctx.activeOrganization.id),
+        isNull(projects.deletedAt),
       ),
     )
     .limit(1);
 
   if (!project) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+  }
+
+  if (project.status === "archived") {
+    throw bad("This project is archived. Restore it to make changes.");
   }
 }
 
@@ -86,7 +95,6 @@ async function sprintOf(
 }
 
 const utcDay = (date: Date) => date.toISOString().slice(0, 10);
-
 
 export const sprintLifecycleProcedures = {
   list: view()
@@ -190,22 +198,26 @@ export const sprintLifecycleProcedures = {
         throw bad("Only a planned sprint can be started.");
       }
 
-      const [active] = await ctx.db
-        .select({ name: sprints.name })
-        .from(sprints)
-        .where(
-          and(
-            eq(sprints.projectId, input.projectId),
-            eq(sprints.status, "active"),
-          ),
-        )
-        .limit(1);
-
-      if (active) {
-        throw bad(`${active.name} is still running. Complete it first.`);
-      }
-
       await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`sprints:${input.projectId}`}, 0))`,
+        );
+
+        const [active] = await tx
+          .select({ name: sprints.name })
+          .from(sprints)
+          .where(
+            and(
+              eq(sprints.projectId, input.projectId),
+              eq(sprints.status, "active"),
+            ),
+          )
+          .limit(1);
+
+        if (active) {
+          throw bad(`${active.name} is still running. Complete it first.`);
+        }
+
         await tx
           .update(sprints)
           .set({ status: "active" })
@@ -265,15 +277,22 @@ export const sprintLifecycleProcedures = {
           .from(tasks)
           .where(and(eq(tasks.sprintId, sprint.id), isNull(tasks.deletedAt)));
 
+        const now = new Date();
         await tx
           .update(tasks)
-          .set({ sprintId: destination })
-          .where(and(eq(tasks.sprintId, sprint.id), ne(tasks.status, "done")));
+          .set({ sprintId: destination, updatedAt: now })
+          .where(
+            and(
+              eq(tasks.sprintId, sprint.id),
+              ne(tasks.status, "done"),
+              isNull(tasks.deletedAt),
+            ),
+          );
         await tx
           .update(sprints)
           .set({
             status: "completed",
-            completedAt: new Date(),
+            completedAt: now,
             committedPoints: totals?.committed ?? 0,
             completedPoints: totals?.completed ?? 0,
           })

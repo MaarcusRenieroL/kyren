@@ -9,8 +9,10 @@ import {
   sql,
 } from "@kyren/db/drizzle";
 import {
+  chatAttachments,
   chatChannels,
   chatMessages,
+  files,
   legalHolds,
   retentionPolicies,
   tickets,
@@ -42,8 +44,42 @@ export async function isUnderHold(db: Db, organizationId: string) {
   return Boolean(row);
 }
 
+async function retireAttachmentsForMessages(
+  db: Db,
+  messageIds: string[],
+  now: Date,
+) {
+  if (!messageIds.length) return;
+
+  const attached = await db
+    .select({ fileId: chatAttachments.fileId })
+    .from(chatAttachments)
+    .where(inArray(chatAttachments.messageId, messageIds));
+  const fileIds = Array.from(new Set(attached.map((row) => row.fileId)));
+
+  if (!fileIds.length) return;
+
+  await db
+    .update(files)
+    .set({ deletedAt: now })
+    .where(
+      and(
+        inArray(files.id, fileIds),
+        isNull(files.deletedAt),
+        sql`not exists (
+          select 1 from ${chatAttachments}
+          where ${chatAttachments.fileId} = ${files.id}
+            and ${chatAttachments.messageId} not in (${sql.join(
+              messageIds.map((id) => sql`${id}`),
+              sql`, `,
+            )})
+        )`,
+      ),
+    );
+}
+
 /** Deletes messages past a channel's retention window (pins are kept). */
-export async function purgeExpired(db: Db) {
+export async function purgeExpired(db: Db, now = new Date()) {
   const held = await heldOrganizationIds(db);
   const channels = await db
     .select({ id: chatChannels.id, days: chatChannels.retentionDays })
@@ -57,15 +93,26 @@ export async function purgeExpired(db: Db) {
   let removed = 0;
 
   for (const channel of channels) {
-    const rows = await db
-      .delete(chatMessages)
+    const cutoff = new Date(now.getTime() - (channel.days ?? 0) * DAY);
+    const expired = await db
+      .select({ id: chatMessages.id })
+      .from(chatMessages)
       .where(
         and(
           eq(chatMessages.channelId, channel.id),
           isNull(chatMessages.pinnedAt),
-          sql`${chatMessages.createdAt} < now() - (${channel.days} * interval '1 day')`,
+          lt(chatMessages.createdAt, cutoff),
         ),
-      )
+      );
+
+    if (!expired.length) continue;
+
+    const ids = expired.map((row) => row.id);
+    await retireAttachmentsForMessages(db, ids, now);
+
+    const rows = await db
+      .delete(chatMessages)
+      .where(inArray(chatMessages.id, ids))
       .returning({ id: chatMessages.id });
 
     removed += rows.length;
@@ -95,18 +142,28 @@ export async function applyRetention(db: Db, now = new Date()) {
     const cutoff = new Date(now.getTime() - policy.days * DAY);
 
     if (policy.dataType === "chat_messages") {
-      const rows = await db
-        .delete(chatMessages)
+      const expired = await db
+        .select({ id: chatMessages.id })
+        .from(chatMessages)
         .where(
           and(
             eq(chatMessages.organizationId, policy.organizationId),
             isNull(chatMessages.pinnedAt),
             lt(chatMessages.createdAt, cutoff),
           ),
-        )
-        .returning({ id: chatMessages.id });
+        );
 
-      chat += rows.length;
+      if (expired.length) {
+        const ids = expired.map((row) => row.id);
+        await retireAttachmentsForMessages(db, ids, now);
+
+        const rows = await db
+          .delete(chatMessages)
+          .where(inArray(chatMessages.id, ids))
+          .returning({ id: chatMessages.id });
+
+        chat += rows.length;
+      }
     }
 
     if (policy.dataType === "closed_tickets") {
@@ -128,7 +185,7 @@ export async function applyRetention(db: Db, now = new Date()) {
     }
   }
 
-  const channelWindows = await purgeExpired(db);
+  const channelWindows = await purgeExpired(db, now);
 
   return {
     chatMessages: chat + channelWindows,

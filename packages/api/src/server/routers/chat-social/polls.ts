@@ -20,7 +20,6 @@ import {
   assertThreadParent,
 } from "../chat-extras-shared";
 
-
 export const chatPollsProcedures = {
   createPoll: chatProcedure("chat.post")
     .input(
@@ -70,7 +69,9 @@ export const chatPollsProcedures = {
         .select({ poll: chatPolls, channelId: chatMessages.channelId })
         .from(chatPolls)
         .innerJoin(chatMessages, eq(chatMessages.id, chatPolls.messageId))
-        .where(eq(chatPolls.id, input.pollId))
+        .where(
+          and(eq(chatPolls.id, input.pollId), isNull(chatMessages.deletedAt)),
+        )
         .limit(1);
 
       if (!poll || input.optionIndex >= poll.poll.options.length) {
@@ -78,13 +79,6 @@ export const chatPollsProcedures = {
       }
 
       const access = await postableChannel(ctx, poll.channelId);
-
-      if (poll.poll.closedAt) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "This poll is closed.",
-        });
-      }
 
       const mine = and(
         eq(chatPollVotes.pollId, input.pollId),
@@ -98,6 +92,29 @@ export const chatPollsProcedures = {
           sql`select pg_advisory_xact_lock(hashtextextended(${`poll:${input.pollId}:${access.memberId}`}, 0))`,
         );
 
+        const [fresh] = await tx
+          .select({ poll: chatPolls })
+          .from(chatPolls)
+          .innerJoin(chatMessages, eq(chatMessages.id, chatPolls.messageId))
+          .where(
+            and(eq(chatPolls.id, input.pollId), isNull(chatMessages.deletedAt)),
+          )
+          .limit(1);
+
+        if (!fresh) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Poll not found.",
+          });
+        }
+
+        if (fresh.poll.closedAt) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This poll is closed.",
+          });
+        }
+
         const removed = await tx
           .delete(chatPollVotes)
           .where(and(mine, eq(chatPollVotes.optionIndex, input.optionIndex)))
@@ -105,7 +122,7 @@ export const chatPollsProcedures = {
 
         if (!removed.length) {
           // One choice per person unless the poll allows several.
-          if (!poll.poll.multiple) await tx.delete(chatPollVotes).where(mine);
+          if (!fresh.poll.multiple) await tx.delete(chatPollVotes).where(mine);
 
           await tx.insert(chatPollVotes).values({
             pollId: input.pollId,
@@ -128,7 +145,9 @@ export const chatPollsProcedures = {
         })
         .from(chatPolls)
         .innerJoin(chatMessages, eq(chatMessages.id, chatPolls.messageId))
-        .where(eq(chatPolls.id, input.pollId))
+        .where(
+          and(eq(chatPolls.id, input.pollId), isNull(chatMessages.deletedAt)),
+        )
         .limit(1);
 
       if (!poll) {
@@ -165,6 +184,7 @@ export const chatPollsProcedures = {
           and(
             eq(chatMessages.id, input.messageId),
             eq(chatMessages.organizationId, ctx.activeOrganization.id),
+            isNull(chatMessages.deletedAt),
           ),
         )
         .limit(1);
@@ -210,5 +230,4 @@ export const chatPollsProcedures = {
     }),
 
   // ── Custom emoji ────────────────────────────────────────────────────────
-
 };

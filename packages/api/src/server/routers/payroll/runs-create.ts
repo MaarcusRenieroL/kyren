@@ -1,18 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, gte, inArray, or, sql } from "@kyren/db/drizzle";
-import {
-  compensations,
-  employees,
-  payRuns,
-  payslips,
-} from "@kyren/db/schema";
+import { compensations, employees, payRuns, payslips } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
 import { isUniqueViolation } from "../../db-errors";
 import { proratedBase } from "../../payroll-math";
 import { isoDate, uuid } from "../../zod-common";
-import { computePay, procedure } from "./types";
+import { computePay, currencyCode, procedure } from "./types";
 
 export const payrollRunsCreateProcedures = {
   createRun: procedure("payroll.manage", ["payroll.run_created"])
@@ -24,12 +19,7 @@ export const payrollRunsCreateProcedures = {
           periodEnd: isoDate,
           deductionRateBps: z.number().int().min(0).max(10_000).default(2000),
           /** Which salaries this run pays, when people are paid in several. */
-          currency: z
-            .string()
-            .trim()
-            .regex(/^[A-Za-z]{3}$/, "Use a three-letter currency code.")
-            .transform((code) => code.toUpperCase())
-            .optional(),
+          currency: currencyCode.optional(),
         })
         .refine((value) => value.periodEnd >= value.periodStart, {
           message: "The period can't end before it starts.",
@@ -88,7 +78,16 @@ export const payrollRunsCreateProcedures = {
             person.endDate,
           ),
         }))
-        .filter((person) => person.base > 0);
+        .filter((person) => {
+          if (person.base > 0) return true;
+          if (person.annualSalary !== 0) return false;
+          const started =
+            !person.startDate || person.startDate <= input.periodEnd;
+          const notEnded =
+            !person.endDate || person.endDate >= input.periodStart;
+
+          return started && notEnded;
+        });
 
       // A run's total adds the lines up, which only makes sense in one
       // currency, so each currency is paid in its own run.
@@ -201,11 +200,7 @@ export const payrollRunsCreateProcedures = {
       z.object({
         label: z.string().trim().min(1, "Name the pay run.").max(80),
         payDate: isoDate,
-        currency: z
-          .string()
-          .trim()
-          .regex(/^[A-Za-z]{3}$/, "Use a three-letter currency code.")
-          .transform((code) => code.toUpperCase()),
+        currency: currencyCode,
         deductionRateBps: z.number().int().min(0).max(10_000).default(2000),
         employeeIds: z.array(uuid).min(1, "Pick at least one person.").max(500),
       }),

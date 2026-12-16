@@ -10,6 +10,7 @@ import {
 import type { DbHandle } from "./access";
 import { queueMentionEmails } from "./chat-mention-mail";
 import { syncMentions } from "./mentions";
+import { publishOrgEvent } from "./event-bus";
 
 export type PostInput = {
   organizationId: string;
@@ -124,6 +125,13 @@ export async function postChatMessage(tx: DbHandle, input: PostInput) {
       // An explicit unfollow stays unfollowed.
       .onConflictDoNothing();
   }
+
+  void publishOrgEvent(input.organizationId, {
+    type: "chat.message",
+    channelId: input.channelId,
+    messageId: message!.id,
+    parentId: input.parentId ?? null,
+  });
 
   return message!;
 }

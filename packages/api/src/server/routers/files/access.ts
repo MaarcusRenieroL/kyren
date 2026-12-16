@@ -1,10 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import {
-  and,
-  eq,
-  isNull,
-  sql,
-} from "@kyren/db/drizzle";
+import { and, eq, isNull, sql } from "@kyren/db/drizzle";
 import {
   chatEmojis,
   chatMessages,
@@ -17,6 +12,8 @@ import { z } from "zod";
 import { currentMemberId, readableChannelIds } from "../../chat";
 import { organizationLimits } from "../../platform-policy";
 import {
+  assertAnyPermission,
+  moduleProcedure,
   permissionProcedure,
   type OrganizationContext,
 } from "../../trpc";
@@ -29,6 +26,15 @@ export const uuid = z.string().uuid();
 
 export const filesProcedure = (permission: string, audit?: string[]) =>
   permissionProcedure(permission, undefined, { module: "files", audit });
+
+export const filesAnyProcedure = (permissions: string[], audit?: string[]) =>
+  moduleProcedure("files")
+    .meta({ permissions, ...(audit ? { audit } : {}) })
+    .use(async ({ ctx, next }) => {
+      await assertAnyPermission(ctx as OrganizationContext, permissions);
+
+      return next({ ctx });
+    });
 
 export const chatProcedure = (permission: string) =>
   permissionProcedure(permission, undefined, { module: "chat" });
@@ -89,7 +95,10 @@ export async function assertRoom(
 }
 
 /** Conversations whose files the caller may see; none when Chat is off. */
-export async function readableChannels(ctx: OrganizationContext, memberId: string) {
+export async function readableChannels(
+  ctx: OrganizationContext,
+  memberId: string,
+) {
   const enabled = await ctx.enabledModules();
 
   return enabled.has("chat") ? readableChannelIds(ctx, memberId) : [];

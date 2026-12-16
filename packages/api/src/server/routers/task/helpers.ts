@@ -42,6 +42,13 @@ export async function assertParentTask(
     if (!row || row.projectId !== projectId) throw invalid;
     cursor = row.parentTaskId;
   }
+
+  if (cursor) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Task nesting depth cannot exceed 50 levels.",
+    });
+  }
 }
 
 export type TaskUpdateResult = {

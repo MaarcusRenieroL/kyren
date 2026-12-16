@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { buildChanges } from "@kyren/audit";
-import { and, eq } from "@kyren/db/drizzle";
+import { and, eq, isNull } from "@kyren/db/drizzle";
 import { docs, projects, tasks, teams } from "@kyren/db/schema";
 
 import { updateProjectBySlugSchema } from "../../../types/zod-schema";
@@ -33,6 +33,7 @@ export const projectUpdateProcedures = {
           and(
             eq(projects.slug, currentSlug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         )
         .limit(1);

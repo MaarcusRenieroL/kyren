@@ -10,7 +10,8 @@ import { ipMatches } from "./ip-policy";
 
 type Db = typeof Database;
 
-const ttlMs = 15_000;
+const ttlMs = 5_000;
+const maxStatusEntries = 2_000;
 
 /** One cached value per server; changes clear it on the server that made them. */
 function remembered<T>(load: (db: Db) => Promise<T>) {
@@ -85,9 +86,10 @@ export async function organizationStatus(
   db: Db,
   organizationId: string,
 ): Promise<OrganizationStatus> {
+  const now = Date.now();
   const hit = statuses.get(organizationId);
 
-  if (hit && hit.until > Date.now()) return hit.value;
+  if (hit && hit.until > now) return hit.value;
 
   const [row] = await db
     .select({
@@ -102,7 +104,16 @@ export async function organizationStatus(
     reason: row?.reason ?? null,
   };
 
-  statuses.set(organizationId, { value, until: Date.now() + ttlMs });
+  if (statuses.size >= maxStatusEntries) {
+    for (const [k, entry] of statuses) {
+      if (entry.until <= now) statuses.delete(k);
+    }
+    if (statuses.size >= maxStatusEntries) {
+      const oldest = statuses.keys().next().value;
+      if (oldest !== undefined) statuses.delete(oldest);
+    }
+  }
+  statuses.set(organizationId, { value, until: now + ttlMs });
 
   return value;
 }

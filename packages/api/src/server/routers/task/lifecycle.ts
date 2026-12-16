@@ -10,12 +10,7 @@ import {
   or,
   sql,
 } from "@kyren/db/drizzle";
-import {
-  activityEvents,
-  members,
-  projects,
-  tasks,
-} from "@kyren/db/schema";
+import { activityEvents, members, projects, tasks } from "@kyren/db/schema";
 
 import {
   deleteTaskByKeySchema,
@@ -69,6 +64,7 @@ export const taskLifecycleProcedures = {
             and(
               eq(tasks.parentTaskId, task.id),
               eq(tasks.organizationId, activeOrganization.id),
+              isNull(tasks.deletedAt),
             ),
           )
           .returning({ id: tasks.id });
@@ -121,9 +117,11 @@ export const taskLifecycleProcedures = {
         projectId: tasks.projectId,
         teamId: tasks.teamId,
         projectName: projects.name,
+        ownerUserId: members.userId,
       })
       .from(tasks)
       .innerJoin(projects, eq(projects.id, tasks.projectId))
+      .leftJoin(members, eq(members.id, tasks.createdByMemberId))
       .where(
         and(
           eq(tasks.organizationId, ctx.activeOrganization.id),
@@ -136,18 +134,29 @@ export const taskLifecycleProcedures = {
       .orderBy(desc(tasks.deletedAt))
       .limit(100);
 
+    const anyProjectSet = new Set(anyProjects);
+    const permissionCache = new Map<string, Promise<boolean>>();
+
     const allowed = await Promise.all(
-      rows.map(
-        async (row) =>
-          anyProjects.includes(row.projectId) ||
-          (
-            await ctx.permissions.check("tasks.delete_own", {
+      rows.map((row) => {
+        if (anyProjectSet.has(row.projectId)) {
+          return Promise.resolve(true);
+        }
+
+        const cacheKey = `${row.projectId}:${row.teamId ?? ""}:${row.ownerUserId ?? ""}`;
+        let cached = permissionCache.get(cacheKey);
+        if (!cached) {
+          cached = ctx.permissions
+            .check("tasks.delete_own", {
               projectId: row.projectId,
               teamId: row.teamId,
-              ownerUserId: ctx.user.id,
+              ownerUserId: row.ownerUserId ?? null,
             })
-          ).allowed,
-      ),
+            .then((decision) => decision.allowed);
+          permissionCache.set(cacheKey, cached);
+        }
+        return cached;
+      }),
     );
 
     return rows

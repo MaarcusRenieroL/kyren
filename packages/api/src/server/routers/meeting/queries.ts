@@ -10,7 +10,11 @@ import { actionItemsOf } from "../../meeting-actions";
 import { projectFromInput } from "../../resources";
 import { mailMeeting } from "../../meeting-mail";
 import { sendDueMeetingRemindersLazily } from "../../meeting-reminders";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 import type { TRPCContext } from "../../../types";
 import { taskRouter } from "../task";
 import { uuid } from "../../zod-common";
@@ -64,12 +68,11 @@ async function visible(ctx: OrganizationContext, id: string) {
   return meeting;
 }
 
-
 export const meetingQueriesProcedures = {
   list: procedure("calendar.view")
     .input(z.object({ when: z.enum(["upcoming", "past"]) }))
     .query(async ({ ctx, input }) => {
-      await sendDueMeetingRemindersLazily(ctx.db);
+      await sendDueMeetingRemindersLazily(ctx.db, ctx.activeOrganization.id);
 
       const now = new Date();
       // Meetings last at most 8 hours, so that bounds what can still be running.
@@ -197,5 +200,4 @@ export const meetingQueriesProcedures = {
         attendees,
       };
     }),
-
 };

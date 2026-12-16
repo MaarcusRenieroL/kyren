@@ -4,7 +4,11 @@ import { members, users, whiteboards } from "@kyren/db/schema";
 import { z } from "zod";
 import { holdsOwn } from "../../access";
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 
 const uuid = z.string().uuid();
 
@@ -15,70 +19,8 @@ const procedure = (permission: string, audit?: string[], also?: string[]) =>
     also,
   });
 
-import {
-  boardElement,
-  boardElements,
-  type BoardElement,
-  mergeBoard,
-  num,
-  title,
-  tooLarge,
-} from "./schema";
-
-async function manageable(
-  ctx: OrganizationContext,
-  id: string,
-  { trashed = false }: { trashed?: boolean } = {},
-) {
-  const memberId = await currentMemberId(ctx);
-  const [board] = await ctx.db
-    .select({
-      id: whiteboards.id,
-      title: whiteboards.title,
-      createdByMemberId: whiteboards.createdByMemberId,
-    })
-    .from(whiteboards)
-    .where(
-      and(
-        eq(whiteboards.id, id),
-        eq(whiteboards.organizationId, ctx.activeOrganization.id),
-        trashed
-          ? isNotNull(whiteboards.deletedAt)
-          : isNull(whiteboards.deletedAt),
-      ),
-    )
-    .limit(1);
-
-  if (!board) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Board not found." });
-  }
-
-  const allowed =
-    (await ctx.permissions.can("whiteboards.delete_any")) ||
-    (board.createdByMemberId === memberId &&
-      (await holdsOwn(ctx, "whiteboards.delete_own")));
-
-  if (!allowed) {
-    throw new TRPCError({
-      code: "FORBIDDEN",
-      message: "You can only change boards you created.",
-    });
-  }
-
-  return board;
-}
-
-/** Who has each board open: board id → member id → name and last seen. */
-const viewers = new Map<
-  string,
-  Map<
-    string,
-    { name: string; at: number; cursor: { x: number; y: number } | null }
-  >
->();
-/** Someone is "here" until 20 seconds after their last check-in. */
-const PRESENCE_MS = 20_000;
-
+import { boardElement, num } from "./schema";
+import { updatePresence } from "./presence";
 
 export const whiteboardReadProcedures = {
   presence: procedure("whiteboards.view")
@@ -107,29 +49,12 @@ export const whiteboardReadProcedures = {
       }
 
       const memberId = await currentMemberId(ctx);
-      const now = Date.now();
-      const here = viewers.get(board.id) ?? new Map();
-
-      here.set(memberId, {
-        name: ctx.user.name || ctx.user.email,
-        at: now,
-        cursor: input.cursor,
-      });
-
-      viewers.set(board.id, here);
-
-      // Forget everyone who has gone quiet, on every board, and boards
-      // nobody is on, so the map only holds people looking right now.
-      for (const [boardId, people] of viewers) {
-        for (const [id, seen] of people) {
-          if (now - seen.at > PRESENCE_MS) people.delete(id);
-        }
-        if (!people.size) viewers.delete(boardId);
-      }
-
-      return [...here.entries()]
-        .filter(([id]) => id !== memberId)
-        .map(([id, seen]) => ({ id, name: seen.name, cursor: seen.cursor }));
+      return updatePresence(
+        board.id,
+        memberId,
+        ctx.user.name || ctx.user.email,
+        input.cursor,
+      );
     }),
 
   list: procedure("whiteboards.view", undefined, [
@@ -238,5 +163,4 @@ export const whiteboardReadProcedures = {
         viewerName: ctx.user.name || ctx.user.email,
       };
     }),
-
 };

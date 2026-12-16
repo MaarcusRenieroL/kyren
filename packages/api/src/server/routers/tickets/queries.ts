@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   ilike,
+  inArray,
   isNull,
   or,
   sql,
@@ -41,6 +42,8 @@ export const ticketQueriesProcedures = {
       z.object({
         view: z.enum(ticketViews).default("mine"),
         q: z.string().trim().max(100).optional(),
+        limit: z.number().int().min(1).max(200).default(200),
+        offset: z.number().int().min(0).default(0),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -90,7 +93,9 @@ export const ticketQueriesProcedures = {
 
         conditions.push(
           or(
+            ilike(sql`'SUP-' || ${tickets.number}::text`, pattern),
             ilike(tickets.subject, pattern),
+            ilike(tickets.description, pattern),
             ilike(tickets.requesterName, pattern),
             ilike(tickets.requesterEmail, pattern),
           )!,
@@ -107,14 +112,19 @@ export const ticketQueriesProcedures = {
         .leftJoin(users, eq(users.id, members.userId))
         .where(and(...conditions))
         .orderBy(desc(tickets.updatedAt))
-        .limit(200);
+        .offset(input.offset)
+        .limit(input.limit + 1);
+
+      const hasMore = rows.length > input.limit;
+      const page = hasMore ? rows.slice(0, input.limit) : rows;
 
       const away = await awayUntilByMember(ctx.db, organizationId);
       const policies = await loadSlaPolicies(ctx);
 
       return {
         counts,
-        tickets: rows.map(({ ticket, assignee }) => ({
+        hasMore,
+        tickets: page.map(({ ticket, assignee }) => ({
           sla: serializeSla(
             slaState(
               ticket,
@@ -224,13 +234,23 @@ export const ticketQueriesProcedures = {
         .where(eq(ticketMessages.ticketId, ticket.id))
         .orderBy(asc(ticketMessages.createdAt));
 
-      const [task] = ticket.linkedTaskId
-        ? await ctx.db
-            .select({ id: tasks.id, key: tasks.key, name: tasks.name })
-            .from(tasks)
-            .where(eq(tasks.id, ticket.linkedTaskId))
-            .limit(1)
+      const viewable = ticket.linkedTaskId
+        ? await ctx.permissions.viewableProjectIds("tasks.view")
         : [];
+      const [task] =
+        ticket.linkedTaskId && viewable.length
+          ? await ctx.db
+              .select({ id: tasks.id, key: tasks.key, name: tasks.name })
+              .from(tasks)
+              .where(
+                and(
+                  eq(tasks.id, ticket.linkedTaskId),
+                  inArray(tasks.projectId, viewable),
+                  isNull(tasks.deletedAt),
+                ),
+              )
+              .limit(1)
+          : [];
 
       const policies = await loadSlaPolicies(ctx);
 

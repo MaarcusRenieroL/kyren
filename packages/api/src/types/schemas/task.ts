@@ -32,8 +32,8 @@ export const createTaskSchema = z.object({
   /** A chat message to link the new task to, when made from that message. */
   linkMessageId: z.string().uuid().optional(),
   projectId: z
-    .string({ error: "Pick a project so this task gets a key like ZEN-18." })
-    .uuid("Pick a project so this task gets a key like ZEN-18."),
+    .string({ error: "Pick a project so this task gets a key like KYR-18." })
+    .uuid("Pick a project so this task gets a key like KYR-18."),
   name: z.string().trim().min(1, "Task name is required.").max(120),
   description: z.string().trim().max(10000).optional().or(z.literal("")),
   status: taskStatusSchema.default("todo"),
@@ -70,6 +70,8 @@ export const getTasksSchema = z.object({
   teamId: z.string().uuid().optional().nullable(),
   /** Only this project's tasks (still limited to projects the caller sees). */
   projectId: z.string().uuid().optional(),
+  limit: z.number().int().min(1).max(1000).optional(),
+  offset: z.number().int().min(0).optional(),
 });
 
 export const getTaskByKeySchema = z.object({

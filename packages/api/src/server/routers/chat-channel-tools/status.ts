@@ -21,7 +21,6 @@ import {
   manageableChannel,
 } from "../chat-extras-shared";
 
-
 export const chatChannelStatusProcedures = {
   statusGet: chatProcedure("chat.view").query(async ({ ctx }) => {
     const memberId = await currentMemberId(ctx);
@@ -43,15 +42,16 @@ export const chatChannelStatusProcedures = {
   statusSet: chatProcedure("chat.view")
     .input(
       z.object({
-        emoji: z.string().max(16).nullable(),
-        text: z.string().trim().max(80).nullable(),
+        emoji: z.string().max(16).nullable().optional(),
+        text: z.string().trim().max(80).nullable().optional(),
         /** Minutes until the status clears; null keeps it. */
         clearInMinutes: z
           .number()
           .int()
           .min(1)
           .max(60 * 24 * 14)
-          .nullable(),
+          .nullable()
+          .optional(),
         /** Minutes of do not disturb; 0 turns it off; null leaves it. */
         dndMinutes: z
           .number()
@@ -70,11 +70,15 @@ export const chatChannelStatusProcedures = {
         .limit(1);
       const now = Date.now();
       const values = {
-        emoji: input.emoji,
-        text: input.text,
-        expiresAt: input.clearInMinutes
-          ? new Date(now + input.clearInMinutes * 60_000)
-          : null,
+        emoji:
+          input.emoji === undefined ? (existing?.emoji ?? null) : input.emoji,
+        text: input.text === undefined ? (existing?.text ?? null) : input.text,
+        expiresAt:
+          input.clearInMinutes === undefined
+            ? (existing?.expiresAt ?? null)
+            : input.clearInMinutes
+              ? new Date(now + input.clearInMinutes * 60_000)
+              : null,
         dndUntil:
           input.dndMinutes === null
             ? (existing?.dndUntil ?? null)
@@ -93,5 +97,4 @@ export const chatChannelStatusProcedures = {
     }),
 
   // ── Channel extras: canvas, bookmarks, retention, huddles, export ───────
-
 };

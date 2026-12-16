@@ -186,7 +186,7 @@ export const chatMessageSearchProcedures = {
       .where(
         and(
           eq(chatMembers.memberId, memberId),
-          sql`exists (select 1 from ${chatMessages} m where m."channelId" = ${chatMembers.channelId} and m."deletedAt" is null and m."createdAt" > ${chatMembers.lastReadAt} and (m.body like ${`%<@${memberId}>%`} or m.body ~ '<!(channel|here)>'))`,
+          sql`exists (select 1 from ${chatMessages} m where m."channelId" = ${chatMembers.channelId} and m."organizationId" = ${ctx.activeOrganization.id} and m."deletedAt" is null and m."createdAt" > ${chatMembers.lastReadAt} and m."authorMemberId" is distinct from ${memberId} and (m.body like ${`%<@${memberId}>%`} or m.body ~ '<!(channel|here)>'))`,
         ),
       );
 

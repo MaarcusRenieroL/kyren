@@ -3,7 +3,18 @@ import { employees } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { enforceRateLimit } from "../../rate-limit";
-import { employeeInput, procedure } from "./types";
+import { employeeBaseInput, procedure } from "./types";
+
+function dedupKey(row: {
+  email?: string | null;
+  name: string;
+  startDate?: string | null;
+  jobTitle?: string | null;
+}): string {
+  if (row.email) return `email:${row.email.toLowerCase()}`;
+
+  return `noemail:${row.name.trim().toLowerCase()}\0${row.startDate ?? ""}\0${(row.jobTitle ?? "").trim().toLowerCase()}`;
+}
 
 export const hrImportProcedures = {
   /**
@@ -15,7 +26,7 @@ export const hrImportProcedures = {
       z.object({
         rows: z
           .array(
-            employeeInput.pick({
+            employeeBaseInput.pick({
               name: true,
               email: true,
               jobTitle: true,
@@ -44,25 +55,26 @@ export const hrImportProcedures = {
         );
 
         const existing = await tx
-          .select({ email: employees.email })
+          .select({
+            email: employees.email,
+            name: employees.name,
+            startDate: employees.startDate,
+            jobTitle: employees.jobTitle,
+          })
           .from(employees)
           .where(eq(employees.organizationId, organizationId));
-        const seen = new Set(
-          existing.flatMap((row) =>
-            row.email ? [row.email.toLowerCase()] : [],
-          ),
-        );
+        const seen = new Set(existing.map(dedupKey));
         let created = 0;
         let skipped = 0;
 
         for (const row of input.rows) {
-          const key = row.email?.toLowerCase();
+          const key = dedupKey(row);
 
-          if (key && seen.has(key)) {
+          if (seen.has(key)) {
             skipped += 1;
             continue;
           }
-          if (key) seen.add(key);
+          seen.add(key);
 
           const [added] = await tx
             .insert(employees)
@@ -75,6 +87,14 @@ export const hrImportProcedures = {
             metadata: { imported: true },
           });
           created += 1;
+        }
+
+        if (created === 0) {
+          await ctx.audit.record(tx, {
+            action: "employee.added",
+            target: { id: organizationId, label: "No new people imported" },
+            metadata: { imported: true, created: 0, skipped },
+          });
         }
 
         return { created, skipped };

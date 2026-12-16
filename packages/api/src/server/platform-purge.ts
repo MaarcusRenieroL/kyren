@@ -20,8 +20,8 @@ export async function purgeScheduledOrganizations(
   } = {},
 ) {
   const now = options.now ?? new Date();
-  const due = await db
-    .select({ id: organizations.id, name: organizations.name })
+  const candidates = await db
+    .select({ id: organizations.id })
     .from(organizations)
     .where(
       and(
@@ -31,24 +31,51 @@ export async function purgeScheduledOrganizations(
     )
     .limit(10);
 
-  for (const organization of due) {
-    await db.insert(platformAuditEvents).values({
-      actorId: SYSTEM_ACTOR_ID,
-      actorEmail: "system",
-      action: "tenant.purged",
-      organizationId: organization.id,
-      targetType: "organization",
-      targetId: organization.id,
-      label: organization.name,
-    });
-    const keys = (
-      await db
-        .select({ key: files.storageKey })
-        .from(files)
-        .where(eq(files.organizationId, organization.id))
-    ).map((row) => row.key);
+  let purged = 0;
 
-    await db.delete(organizations).where(eq(organizations.id, organization.id));
+  for (const candidate of candidates) {
+    const keys = await db.transaction(async (tx) => {
+      const [organization] = await tx
+        .select({ id: organizations.id, name: organizations.name })
+        .from(organizations)
+        .where(
+          and(
+            eq(organizations.id, candidate.id),
+            isNotNull(organizations.deletionScheduledFor),
+            lte(organizations.deletionScheduledFor, now),
+          ),
+        )
+        .for("update", { skipLocked: true })
+        .limit(1);
+
+      if (!organization) return null;
+
+      const fileKeys = (
+        await tx
+          .select({ key: files.storageKey })
+          .from(files)
+          .where(eq(files.organizationId, organization.id))
+      ).map((row) => row.key);
+
+      await tx
+        .delete(organizations)
+        .where(eq(organizations.id, organization.id));
+      await tx.insert(platformAuditEvents).values({
+        actorId: SYSTEM_ACTOR_ID,
+        actorEmail: "system",
+        action: "tenant.purged",
+        organizationId: organization.id,
+        targetType: "organization",
+        targetId: organization.id,
+        label: organization.name,
+      });
+
+      return fileKeys;
+    });
+
+    if (keys === null) continue;
+
+    purged += 1;
 
     if (keys.length && options.removeFiles) {
       try {
@@ -59,5 +86,5 @@ export async function purgeScheduledOrganizations(
     }
   }
 
-  return due.length;
+  return purged;
 }

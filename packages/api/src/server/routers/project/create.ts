@@ -21,11 +21,6 @@ export const projectCreateProcedures = {
       const { name, slug, description } = input;
       const { db, user, activeOrganization } = ctx;
       let teamId = input.teamId ?? null;
-      const taskKeyPrefix = await createUniqueTaskKeyPrefix({
-        db,
-        organizationId: activeOrganization.id,
-        slug,
-      });
 
       if (teamId) {
         const [team] = await db
@@ -50,6 +45,12 @@ export const projectCreateProcedures = {
       }
 
       const project = await db.transaction(async (tx) => {
+        const taskKeyPrefix = await createUniqueTaskKeyPrefix({
+          db: tx,
+          organizationId: activeOrganization.id,
+          slug,
+        });
+
         const [created] = await tx
           .insert(projects)
           .values({

@@ -50,22 +50,29 @@ export async function sendDueMeetingReminders(
   return reminded;
 }
 
-let lastLazyRun = 0;
+const lastLazyRuns = new Map<string, number>();
 
 /**
- * A cheap check from a page load, at most once a minute per server. Tests run
- * the sweep themselves, so a page load in one test file never claims the
+ * A cheap check from a page load, at most once a minute per organization. Tests
+ * run the sweep themselves, so a page load in one test file never claims the
  * meetings of another.
  */
-export async function sendDueMeetingRemindersLazily(db: DbHandle) {
+export async function sendDueMeetingRemindersLazily(
+  db: DbHandle,
+  organizationId: string,
+) {
   if (process.env.VITEST) return;
 
-  if (Date.now() - lastLazyRun < 60_000) return;
+  const now = Date.now();
+  const lastRun = lastLazyRuns.get(organizationId) ?? 0;
 
-  lastLazyRun = Date.now();
+  if (now - lastRun < 60_000) return;
+
+  if (lastLazyRuns.size > 10_000) lastLazyRuns.clear();
+  lastLazyRuns.set(organizationId, now);
 
   try {
-    await sendDueMeetingReminders(db);
+    await sendDueMeetingReminders(db, organizationId);
   } catch (error) {
     console.error("[meetings] reminders failed", error);
   }

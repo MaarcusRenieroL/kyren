@@ -139,37 +139,57 @@ export const payrollRunsLifecycleProcedures = {
   approveRun: procedure("payroll.approve", ["payroll.run_approved"])
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const run = await findRun(ctx, input.id);
-
-      assertStatus(run, "draft", "approved");
-
-      // Two people sign off on money: whoever made the run cannot approve it.
       const memberId = await currentMemberId(ctx);
 
-      // Nor can anyone who set a bonus on it.
-      const [edited] = await ctx.db
-        .select({ id: payslips.id })
-        .from(payslips)
-        .where(
-          and(
-            eq(payslips.payRunId, run.id),
-            eq(payslips.bonusSetByMemberId, memberId),
-          ),
-        )
-        .limit(1);
-
-      if (run.createdByMemberId === memberId || edited) {
-        throw new TRPCError({
-          code: "FORBIDDEN",
-          message:
-            "Someone who did not create or change this pay run has to approve it.",
-        });
-      }
-
       await ctx.db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({
+            id: payRuns.id,
+            label: payRuns.label,
+            status: payRuns.status,
+            createdByMemberId: payRuns.createdByMemberId,
+          })
+          .from(payRuns)
+          .where(
+            and(
+              eq(payRuns.id, input.id),
+              eq(payRuns.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .for("update");
+
+        if (!locked) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Pay run not found.",
+          });
+        }
+
+        assertStatus(locked, "draft", "approved");
+
+        // Two people sign off on money: whoever made the run or set a bonus on it cannot approve it.
+        const [edited] = await tx
+          .select({ id: payslips.id })
+          .from(payslips)
+          .where(
+            and(
+              eq(payslips.payRunId, locked.id),
+              eq(payslips.bonusSetByMemberId, memberId),
+            ),
+          )
+          .limit(1);
+
+        if (locked.createdByMemberId === memberId || edited) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "Someone who did not create or change this pay run has to approve it.",
+          });
+        }
+
         await moveRun(
           tx,
-          run,
+          locked,
           "draft",
           {
             status: "approved",
@@ -180,11 +200,11 @@ export const payrollRunsLifecycleProcedures = {
         );
         await ctx.audit.record(tx, {
           action: "payroll.run_approved",
-          target: { id: run.id, label: run.label },
+          target: { id: locked.id, label: locked.label },
         });
       });
 
-      return { id: run.id };
+      return { id: input.id };
     }),
 
   markPaid: procedure("payroll.approve", ["payroll.run_paid"])

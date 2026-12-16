@@ -77,7 +77,11 @@ export const chatMessageSendProcedures = {
       if (input.parentId) {
         const parent = await loadMessage(ctx, input.parentId);
 
-        if (parent.channelId !== input.channelId || parent.parentId) {
+        if (
+          parent.channelId !== input.channelId ||
+          parent.parentId ||
+          parent.deletedAt
+        ) {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message: "Reply in the thread of a message in this channel.",
@@ -192,6 +196,20 @@ export const chatMessageSendProcedures = {
     .mutation(async ({ ctx, input }) => {
       const message = await loadMessage(ctx, input.messageId);
       const access = await channelAccess(ctx, message.channelId);
+
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Message not found.",
+        });
+      }
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
+        });
+      }
 
       if (message.authorMemberId !== access.memberId && !access.canManage) {
         throw new TRPCError({

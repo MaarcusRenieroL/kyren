@@ -1,8 +1,24 @@
 import { randomBytes } from "node:crypto";
 
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, gte, inArray, lt } from "@kyren/db/drizzle";
-import { meetingAttendees, meetings, members, users } from "@kyren/db/schema";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  sql,
+} from "@kyren/db/drizzle";
+import {
+  meetingAttendees,
+  meetings,
+  members,
+  tasks,
+  users,
+} from "@kyren/db/schema";
 import { z } from "zod";
 
 import { aiAvailable, askClaude } from "../../chat-ai";
@@ -10,7 +26,11 @@ import { actionItemsOf } from "../../meeting-actions";
 import { projectFromInput } from "../../resources";
 import { mailMeeting } from "../../meeting-mail";
 import { sendDueMeetingRemindersLazily } from "../../meeting-reminders";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 import type { TRPCContext } from "../../../types";
 import { taskRouter } from "../task";
 import { uuid } from "../../zod-common";
@@ -63,7 +83,6 @@ async function visible(ctx: OrganizationContext, id: string) {
 
   return meeting;
 }
-
 
 export const meetingMutationsProcedures = {
   create: procedure("calendar.create", ["meeting.scheduled"])
@@ -151,6 +170,21 @@ export const meetingMutationsProcedures = {
     .mutation(async ({ ctx, input }) => {
       const meeting = await visible(ctx, input.id);
 
+      if (meeting.status === "canceled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This meeting was canceled.",
+        });
+      }
+
+      if (meeting.organizerUserId === ctx.user.id && input.response === "no") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "The organizer cannot decline their own meeting. Cancel it instead.",
+        });
+      }
+
       await ctx.db
         .update(meetingAttendees)
         .set({ response: input.response })
@@ -198,11 +232,29 @@ export const meetingMutationsProcedures = {
         });
       }
 
+      if (meeting.status === "canceled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This meeting is already canceled.",
+        });
+      }
+
       await ctx.db.transaction(async (tx) => {
-        await tx
+        const [updated] = await tx
           .update(meetings)
           .set({ status: "canceled" })
-          .where(eq(meetings.id, meeting.id));
+          .where(
+            and(eq(meetings.id, meeting.id), eq(meetings.status, "scheduled")),
+          )
+          .returning({ id: meetings.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This meeting is already canceled.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "meeting.canceled",
           target: { id: meeting.id, label: meeting.title },
@@ -230,18 +282,52 @@ export const meetingMutationsProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const meeting = await visible(ctx, input.id);
-      const tasksApi = taskRouter.createCaller(ctx as unknown as TRPCContext);
-      const keys: string[] = [];
+      const description = `From the meeting "${meeting.title}".`;
+      const uniqueTitles = [...new Set(input.titles)];
 
-      for (const name of input.titles) {
-        const task = await tasksApi.createTask({
-          projectId: input.projectId,
-          name,
-          description: `From the meeting "${meeting.title}".`,
-        });
+      const keys = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${meeting.id}, 0))`,
+        );
 
-        keys.push(task.key);
-      }
+        const existing = await tx
+          .select({ name: tasks.name, key: tasks.key })
+          .from(tasks)
+          .where(
+            and(
+              eq(tasks.projectId, input.projectId),
+              eq(tasks.description, description),
+              inArray(tasks.name, uniqueTitles),
+              isNull(tasks.deletedAt),
+            ),
+          );
+        const existingByName = new Map(
+          existing.map((row) => [row.name, row.key]),
+        );
+        const tasksApi = taskRouter.createCaller({
+          ...ctx,
+          db: tx,
+        } as unknown as TRPCContext);
+        const createdKeys: string[] = [];
+
+        for (const name of uniqueTitles) {
+          const existingKey = existingByName.get(name);
+          if (existingKey) {
+            createdKeys.push(existingKey);
+            continue;
+          }
+
+          const task = await tasksApi.createTask({
+            projectId: input.projectId,
+            name,
+            description,
+          });
+
+          createdKeys.push(task.key);
+        }
+
+        return createdKeys;
+      });
 
       return { keys };
     }),
@@ -251,6 +337,15 @@ export const meetingMutationsProcedures = {
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
       const meeting = await visible(ctx, input.id);
+
+      if (meeting.status === "canceled") {
+        ctx.audit.skipped("ai.used");
+
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This meeting was canceled.",
+        });
+      }
 
       if (!meeting.notes?.trim()) {
         ctx.audit.skipped("ai.used");

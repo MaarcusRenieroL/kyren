@@ -13,6 +13,7 @@ const procedure = (audit?: string[]) =>
 
 const fieldSchema = z
   .object({
+    id: z.string().trim().min(1).max(40).optional(),
     label: z.string().trim().min(1).max(80),
     type: z.enum(["name", "email", "text", "longtext", "choice"]),
     required: z.boolean(),
@@ -47,13 +48,33 @@ export const intakeRouter = router({
     .mutation(({ ctx, input }) =>
       ctx.db.transaction(async (tx) => {
         const organizationId = ctx.activeOrganization.id;
-        const fields: IntakeField[] = input.fields.map((field, index) => ({
-          id: `f${index + 1}`,
-          label: field.label,
-          type: field.type,
-          required: field.required,
-          ...(field.type === "choice" ? { options: field.options } : {}),
-        }));
+        const usedIds = new Set<string>();
+        for (const field of input.fields) {
+          if (field.id) usedIds.add(field.id);
+        }
+        const assignedIds = new Set<string>();
+        let nextNum = 1;
+        const fields: IntakeField[] = input.fields.map((field) => {
+          let id = field.id && !assignedIds.has(field.id) ? field.id : "";
+          if (!id) {
+            while (
+              usedIds.has(`f${nextNum}`) ||
+              assignedIds.has(`f${nextNum}`)
+            ) {
+              nextNum++;
+            }
+            id = `f${nextNum++}`;
+          }
+          assignedIds.add(id);
+
+          return {
+            id,
+            label: field.label,
+            type: field.type,
+            required: field.required,
+            ...(field.type === "choice" ? { options: field.options } : {}),
+          };
+        });
         const values = {
           name: input.name,
           description: input.description,

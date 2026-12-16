@@ -5,6 +5,7 @@ import { projectUpdateProcedures } from "./project/update";
 import { projectLifecycleProcedures } from "./project/lifecycle";
 import { projectAccessProcedures } from "./project/access";
 import { projectDependenciesProcedures } from "./project/dependencies";
+import { projectMilestonesProcedures } from "./project/milestones";
 
 export const projectRouter = router({
   ...projectCreateProcedures,
@@ -13,4 +14,5 @@ export const projectRouter = router({
   ...projectLifecycleProcedures,
   ...projectAccessProcedures,
   ...projectDependenciesProcedures,
+  ...projectMilestonesProcedures,
 });

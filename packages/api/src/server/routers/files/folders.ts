@@ -1,10 +1,16 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, isNull, sql } from "@kyren/db/drizzle";
-import { fileFolders, files, chatAttachments, chatMessages } from "@kyren/db/schema";
+import {
+  chatAttachments,
+  chatMessages,
+  fileFolders,
+  files,
+  mailAttachments,
+} from "@kyren/db/schema";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
-import { filesProcedure, uuid } from "./access";
+import { filesAnyProcedure, filesProcedure, uuid } from "./access";
 import {
   folderName,
   folderNameTaken,
@@ -18,6 +24,7 @@ export const filesFoldersProcedures = {
   folders: filesProcedure("files.view").query(async ({ ctx }) => {
     const memberId = await currentMemberId(ctx);
     const canManageAny = await ctx.permissions.can("files.delete_any");
+    const canUpload = await ctx.permissions.can("files.upload");
     const rows = await ctx.db
       .select({
         id: fileFolders.id,
@@ -43,7 +50,7 @@ export const filesFoldersProcedures = {
 
     return rows.map(({ createdByMemberId, ...row }) => ({
       ...row,
-      canManage: canManageAny || createdByMemberId === memberId,
+      canManage: canManageAny || (canUpload && createdByMemberId === memberId),
     }));
   }),
 
@@ -73,7 +80,10 @@ export const filesFoldersProcedures = {
         .catch(folderNameTaken);
     }),
 
-  renameFolder: filesProcedure("files.upload", ["files.folder_renamed"])
+  renameFolder: filesAnyProcedure(
+    ["files.upload", "files.delete_any"],
+    ["files.folder_renamed"],
+  )
     .input(z.object({ id: uuid, name: folderName }))
     .mutation(async ({ ctx, input }) => {
       const folder = await manageableFolder(ctx, input.id);
@@ -96,7 +106,10 @@ export const filesFoldersProcedures = {
     }),
 
   /** Deletes a folder; its files move to the top of the library, not away. */
-  deleteFolder: filesProcedure("files.upload", ["files.folder_deleted"])
+  deleteFolder: filesAnyProcedure(
+    ["files.upload", "files.delete_any"],
+    ["files.folder_deleted"],
+  )
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
       const folder = await manageableFolder(ctx, input.id);
@@ -114,10 +127,20 @@ export const filesFoldersProcedures = {
     }),
 
   /** Moves a file the caller may manage into a folder, or out (null). */
-  moveFile: filesProcedure("files.delete_own", ["files.file_moved"])
+  moveFile: filesAnyProcedure(
+    ["files.delete_own", "files.delete_any"],
+    ["files.file_moved"],
+  )
     .input(z.object({ id: uuid, folderId: uuid.nullable() }))
     .mutation(async ({ ctx, input }) => {
       const file = await manageableFile(ctx, input.id);
+
+      if (file.source !== "library" && input.folderId !== null) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Only library files can be moved into folders.",
+        });
+      }
 
       await ctx.db.transaction(async (tx) => {
         // Checked and held inside the move, so a folder deleted at the same
@@ -141,7 +164,10 @@ export const filesFoldersProcedures = {
     }),
 
   /** Renames a file the caller owns or may manage. */
-  rename: filesProcedure("files.delete_own", ["files.file_renamed"])
+  rename: filesAnyProcedure(
+    ["files.delete_own", "files.delete_any"],
+    ["files.file_renamed"],
+  )
     .input(z.object({ id: uuid, name: z.string().trim().min(1).max(255) }))
     .mutation(async ({ ctx, input }) => {
       const file = await manageableFile(ctx, input.id);
@@ -164,29 +190,65 @@ export const filesFoldersProcedures = {
    * Removes a file. One that live messages still carry is refused: deleting
    * it would leave those messages pointing at nothing.
    */
-  remove: filesProcedure("files.delete_own", ["files.file_deleted"])
+  remove: filesAnyProcedure(
+    ["files.delete_own", "files.delete_any"],
+    ["files.file_deleted"],
+  )
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
       const file = await manageableFile(ctx, input.id);
-      const [used] = await ctx.db
-        .select({ n: sql<number>`count(*)`.mapWith(Number) })
-        .from(chatAttachments)
-        .innerJoin(chatMessages, eq(chatMessages.id, chatAttachments.messageId))
-        .where(
-          and(
-            eq(chatAttachments.fileId, file.id),
-            isNull(chatMessages.deletedAt),
-          ),
-        );
-
-      if (used?.n) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: `This file is shared in ${used.n} ${used.n === 1 ? "message" : "messages"}. Delete ${used.n === 1 ? "it" : "them"} in Chat first.`,
-        });
-      }
 
       await ctx.db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ id: files.id })
+          .from(files)
+          .where(and(eq(files.id, file.id), isNull(files.deletedAt)))
+          .limit(1)
+          .for("update");
+
+        if (!locked) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "File not found.",
+          });
+        }
+
+        const liveAttachments = await tx
+          .select({ id: chatAttachments.id })
+          .from(chatAttachments)
+          .innerJoin(
+            chatMessages,
+            eq(chatMessages.id, chatAttachments.messageId),
+          )
+          .where(
+            and(
+              eq(chatAttachments.fileId, file.id),
+              isNull(chatMessages.deletedAt),
+            ),
+          )
+          .for("update");
+
+        if (liveAttachments.length) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `This file is shared in ${liveAttachments.length} ${liveAttachments.length === 1 ? "message" : "messages"}. Delete ${liveAttachments.length === 1 ? "it" : "them"} in Chat first.`,
+          });
+        }
+
+        const mailRefs = await tx
+          .select({ id: mailAttachments.id })
+          .from(mailAttachments)
+          .where(eq(mailAttachments.fileId, file.id))
+          .for("update");
+
+        if (mailRefs.length) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "This file is attached to mail and cannot be deleted here.",
+          });
+        }
+
         await tx
           .update(files)
           .set({ deletedAt: new Date() })

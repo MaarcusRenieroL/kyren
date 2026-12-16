@@ -1,4 +1,4 @@
-import { eq } from "@kyren/db/drizzle";
+import { eq, sql } from "@kyren/db/drizzle";
 import { projects } from "@kyren/db/schema";
 
 export const createTaskKeyPrefixBase = (slug: string) => {
@@ -16,10 +16,14 @@ export const createUniqueTaskKeyPrefix = async ({
   organizationId,
   slug,
 }: {
-  db: typeof import("@kyren/db").db;
+  db: Pick<typeof import("@kyren/db").db, "select" | "execute">;
   organizationId: string;
   slug: string;
 }) => {
+  await db.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`project_prefix:${organizationId}`}, 0))`,
+  );
+
   const basePrefix = createTaskKeyPrefixBase(slug);
   const existingProjects = await db
     .select({ taskKeyPrefix: projects.taskKeyPrefix })
@@ -38,7 +42,8 @@ export const createUniqueTaskKeyPrefix = async ({
 
   while (true) {
     const suffixText = String(suffix);
-    const candidate = `${basePrefix.slice(0, 6 - suffixText.length)}${suffixText}`;
+    const baseLen = Math.max(1, 10 - suffixText.length);
+    const candidate = `${basePrefix.slice(0, baseLen)}${suffixText}`;
 
     if (!existingPrefixes.has(candidate)) {
       return candidate;

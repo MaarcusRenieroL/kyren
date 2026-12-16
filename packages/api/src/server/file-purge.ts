@@ -2,7 +2,6 @@ import {
   and,
   asc,
   eq,
-  inArray,
   isNotNull,
   isNull,
   lt,
@@ -60,27 +59,27 @@ export async function purgeDeletedFiles(
           join ${chatMessages} on ${chatMessages.id} = ${chatAttachments.messageId}
           where ${chatAttachments.fileId} = ${files.id} and ${chatMessages.deletedAt} is null
         )`,
+        sql`not exists (select 1 from ${mailAttachments} where ${mailAttachments.fileId} = ${files.id})`,
       ),
     )
     .orderBy(asc(files.deletedAt))
     .limit(options.batch ?? 200);
 
-  const removed: string[] = [];
+  let removed = 0;
 
   for (const file of due) {
     try {
-      await options.removeFiles([file.key]);
-      removed.push(file.id);
+      await db.transaction(async (tx) => {
+        await tx.delete(files).where(eq(files.id, file.id));
+        await options.removeFiles!([file.key]);
+      });
+      removed += 1;
     } catch (error) {
       await reportError("purge-deleted-files", error);
     }
   }
 
-  if (removed.length) {
-    await db.delete(files).where(inArray(files.id, removed));
-  }
-
-  return removed.length;
+  return removed;
 }
 
 /** How long a mail upload may wait for a message to carry it. */

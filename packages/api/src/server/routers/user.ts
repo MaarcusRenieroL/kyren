@@ -5,21 +5,14 @@ import {
   invitations,
   members,
   organizations,
+  platformSupportTickets,
   taskComments,
   tasks,
   users,
 } from "@kyren/db/schema";
+import { z } from "zod";
 import { authenticatedProcedure, protectedProcedure, router } from "../trpc";
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "@kyren/db/drizzle";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "@kyren/db/drizzle";
 
 import { visibleDocsCondition } from "../access";
 import { currentMemberId, readableChannelIds } from "../chat";
@@ -195,4 +188,34 @@ export const userRouter = router({
       docsCreated: ownDocs,
     };
   }),
+
+  /** Submits a Kyren product-support ticket into the /platform/support queue. */
+  reportPlatformIssue: protectedProcedure
+    .input(
+      z.object({
+        subject: z.string().trim().min(3).max(200),
+        body: z.string().trim().min(10).max(5000),
+        priority: z.enum(["low", "normal", "high", "urgent"]).default("normal"),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      await enforceRateLimit(ctx.db, `api:platform-support:${ctx.user.id}`, {
+        max: 10,
+        windowMs: 60 * 60 * 1000,
+      });
+
+      const [ticket] = await ctx.db
+        .insert(platformSupportTickets)
+        .values({
+          organizationId: ctx.activeOrganization.id,
+          userId: ctx.user.id,
+          reporterEmail: ctx.user.email,
+          subject: input.subject,
+          body: input.body,
+          priority: input.priority,
+        })
+        .returning({ id: platformSupportTickets.id });
+
+      return ticket!;
+    }),
 });

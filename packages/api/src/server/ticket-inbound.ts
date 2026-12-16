@@ -86,6 +86,8 @@ export async function receiveTicketMail(
   const organizationId = inbox.organizationId;
   const subject = mail.subject.trim().slice(0, 200) || "(no subject)";
   const body = mail.text.trim().slice(0, 10_000);
+
+  if (!body) return { status: "ignored" };
   const name =
     mail.fromName?.trim().slice(0, 120) || address.split("@")[0]!.slice(0, 120);
   const threaded = /\[SUP-(\d{1,9})\]/i.exec(mail.subject);

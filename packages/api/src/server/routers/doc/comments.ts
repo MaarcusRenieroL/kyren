@@ -187,7 +187,7 @@ export const docCommentsProcedures = {
       const member = await getCurrentMember(ctx);
 
       return ctx.db.transaction(async (tx) => {
-        const comment = await openComment(tx, ctx, input.id);
+        const comment = await openComment(tx, ctx, input.id, true);
 
         // Only the author puts words in their own mouth.
         if (comment.authorMemberId !== member.id) {
@@ -200,8 +200,28 @@ export const docCommentsProcedures = {
         const [edited] = await tx
           .update(docComments)
           .set({ body: sanitizeRichText(input.body), updatedAt: new Date() })
-          .where(eq(docComments.id, comment.id))
+          .where(
+            and(eq(docComments.id, comment.id), isNull(docComments.deletedAt)),
+          )
           .returning();
+
+        if (!edited) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Comment not found.",
+          });
+        }
+
+        const liveComments = await tx
+          .select({ body: docComments.body })
+          .from(docComments)
+          .where(
+            and(
+              eq(docComments.organizationId, ctx.activeOrganization.id),
+              eq(docComments.docId, comment.doc.id),
+              isNull(docComments.deletedAt),
+            ),
+          );
 
         await ctx.audit.record(tx, {
           action: "doc.comment_edited",
@@ -214,12 +234,12 @@ export const docCommentsProcedures = {
           organizationId: ctx.activeOrganization.id,
           memberId: member.id,
           source: { type: "doc", id: comment.doc.id },
-          text: input.body,
+          text: liveComments.map((row) => row.body).join("\n"),
           via: "comment",
-          mode: "append",
+          mode: "replace",
         });
 
-        return edited!;
+        return edited;
       });
     }),
 
@@ -257,6 +277,26 @@ export const docCommentsProcedures = {
               isNull(docComments.deletedAt),
             ),
           );
+
+        const remainingComments = await tx
+          .select({ body: docComments.body })
+          .from(docComments)
+          .where(
+            and(
+              eq(docComments.organizationId, ctx.activeOrganization.id),
+              eq(docComments.docId, comment.doc.id),
+              isNull(docComments.deletedAt),
+            ),
+          );
+
+        await syncMentions(tx, {
+          organizationId: ctx.activeOrganization.id,
+          memberId: member.id,
+          source: { type: "doc", id: comment.doc.id },
+          text: remainingComments.map((row) => row.body).join("\n"),
+          via: "comment",
+          mode: "replace",
+        });
 
         await ctx.audit.record(tx, {
           action: "doc.comment_deleted",

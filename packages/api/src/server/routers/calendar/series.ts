@@ -140,11 +140,36 @@ export const calendarSeriesProcedures = {
 
       assertUntil(data, event.timeZone);
 
+      const newStartDay = occurrenceDay(
+        { allDay: data.allDay, timeZone: event.timeZone },
+        data.startsAt,
+      );
+      if (newStartDay < day) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "The new start date can't be before the occurrence you are changing.",
+        });
+      }
+
+      const nextSkippedFor = (skippedList: string[]) =>
+        !data.repeat || data.repeat !== event.repeat
+          ? []
+          : skippedList.filter(
+              (skipped) =>
+                skipped >= newStartDay &&
+                (!data.repeatUntil || skipped <= data.repeatUntil),
+            );
+
       if (day === occurrenceDay(event, event.startsAt)) {
         await ctx.db.transaction(async (tx) => {
           await tx
             .update(calendarEvents)
-            .set({ ...data, updatedAt: new Date() })
+            .set({
+              ...data,
+              skipped: nextSkippedFor(event.skipped),
+              updatedAt: new Date(),
+            })
             .where(eq(calendarEvents.id, event.id));
           await ctx.audit.record(tx, {
             action: "calendar.event_updated",
@@ -163,7 +188,7 @@ export const calendarSeriesProcedures = {
             ...data,
             timeZone: event.timeZone,
             // Days already taken out of the series stay out.
-            skipped: ended.skipped.filter((skipped) => skipped >= day),
+            skipped: nextSkippedFor(ended.skipped),
             organizationId: ctx.activeOrganization.id,
             createdByMemberId: event.createdByMemberId,
           })
@@ -198,10 +223,25 @@ export const calendarSeriesProcedures = {
     .mutation(async ({ ctx, input }) => {
       const event = await manageable(ctx, input.id);
       const day = assertOccurrence(event, input.startsAt);
-      const first = day === occurrenceDay(event, event.startsAt);
+      const beforeDay = dayBefore(day);
+      const hasRemaining =
+        day !== occurrenceDay(event, event.startsAt) &&
+        occurrences(
+          {
+            startsAt: event.startsAt,
+            endsAt: event.endsAt,
+            repeat: event.repeat as RepeatKind,
+            repeatUntil: beforeDay,
+            timeZone: event.allDay ? "UTC" : event.timeZone,
+            skipped: event.skipped,
+          },
+          new Date(event.startsAt.getTime() - 1),
+          input.startsAt,
+          1,
+        ).length > 0;
 
       await ctx.db.transaction(async (tx) => {
-        if (first) {
+        if (!hasRemaining) {
           await tx
             .delete(calendarEvents)
             .where(eq(calendarEvents.id, event.id));

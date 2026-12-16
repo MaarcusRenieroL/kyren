@@ -75,22 +75,36 @@ export const timesheetRouter = router({
   running: viewer().query(async ({ ctx }) => {
     const [row] = await ctx.db
       .select({
+        timerId: runningTimers.id,
         startedAt: runningTimers.startedAt,
         taskKey: tasks.key,
         taskName: tasks.name,
+        taskDeletedAt: tasks.deletedAt,
       })
       .from(runningTimers)
-      .innerJoin(tasks, eq(tasks.id, runningTimers.taskId))
+      .leftJoin(tasks, eq(tasks.id, runningTimers.taskId))
       .where(
         and(
           eq(runningTimers.organizationId, ctx.activeOrganization.id),
           eq(runningTimers.userId, ctx.user.id),
-          isNull(tasks.deletedAt),
         ),
       )
       .limit(1);
 
-    return row ?? null;
+    if (!row) return null;
+
+    if (!row.taskKey || row.taskDeletedAt !== null) {
+      await ctx.db
+        .delete(runningTimers)
+        .where(eq(runningTimers.id, row.timerId));
+      return null;
+    }
+
+    return {
+      startedAt: row.startedAt,
+      taskKey: row.taskKey,
+      taskName: row.taskName!,
+    };
   }),
 
   /** Starts a timer on a task. A timer already running is stopped and logged first. */
@@ -148,6 +162,13 @@ export const timesheetRouter = router({
     .input(range)
     .query(async ({ ctx, input }) => {
       const { start, end, zone } = bounds(input);
+      const visibleProjects =
+        await ctx.permissions.viewableProjectIds("tasks.view");
+
+      if (!visibleProjects.length) {
+        return { entries: [], totalMinutes: 0 };
+      }
+
       const rows = await ctx.db
         .select({
           id: taskTimeLogs.id,
@@ -164,6 +185,8 @@ export const timesheetRouter = router({
           and(
             eq(taskTimeLogs.organizationId, ctx.activeOrganization.id),
             eq(members.userId, ctx.user.id),
+            inArray(tasks.projectId, visibleProjects),
+            isNull(tasks.deletedAt),
             gte(taskTimeLogs.createdAt, start),
             lt(taskTimeLogs.createdAt, end),
           ),
@@ -250,6 +273,25 @@ async function finish(tx: DbHandle, organizationId: string, userId: string) {
     .for("update");
 
   if (!timer) return null;
+
+  const [task] = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.id, timer.taskId),
+        eq(tasks.organizationId, organizationId),
+        isNull(tasks.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!task) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Cannot log time on a deleted task.",
+    });
+  }
 
   await tx.delete(runningTimers).where(eq(runningTimers.id, timer.id));
 

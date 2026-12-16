@@ -267,10 +267,10 @@ export const filesLibraryProcedures = {
               ? ilike(files.mimeType, "image/%")
               : undefined,
             input.kind === "document"
-              ? sql`(${files.mimeType} like 'text/%' or ${files.mimeType} like 'application/%')`
+              ? sql`(${files.mimeType} like 'text/%' or (${files.mimeType} like 'application/%' and ${files.mimeType} <> 'application/octet-stream'))`
               : undefined,
             input.kind === "other"
-              ? sql`(${files.mimeType} not like 'image/%' and ${files.mimeType} not like 'text/%' and ${files.mimeType} not like 'application/%')`
+              ? sql`(${files.mimeType} not like 'image/%' and ${files.mimeType} not like 'text/%' and (${files.mimeType} not like 'application/%' or ${files.mimeType} = 'application/octet-stream'))`
               : undefined,
           ),
         )

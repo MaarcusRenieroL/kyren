@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
 import { uuid } from "../../zod-common";
-import { money, procedure } from "./types";
+import { currencyCode, money, procedure } from "./types";
 
 export const payrollSalariesProcedures = {
   salaries: procedure("payroll.view").query(async ({ ctx }) => {
@@ -40,12 +40,7 @@ export const payrollSalariesProcedures = {
       z.object({
         employeeId: uuid,
         annualSalary: money,
-        currency: z
-          .string()
-          .trim()
-          .toUpperCase()
-          .regex(/^[A-Z]{3}$/, "Use a 3-letter currency code.")
-          .default("USD"),
+        currency: currencyCode.default("USD"),
       }),
     )
     .mutation(async ({ ctx, input }) => {

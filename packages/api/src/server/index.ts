@@ -3,6 +3,7 @@ export type { AppRouter } from "./root";
 export { createEnabledModulesLoader, loadEnabledModules } from "./modules";
 export {
   createPermissionContext,
+  invalidatePermissionCache,
   loadPermissionSnapshot,
   type PermissionContext,
 } from "./permissions";
@@ -26,3 +27,22 @@ export {
   maintenanceState,
   organizationLimits,
 } from "./platform-policy";
+export {
+  cacheDel,
+  cacheDelPrefix,
+  cacheGet,
+  cacheSet,
+  getRedis,
+} from "./redis";
+export {
+  publishOrgEvent,
+  subscribeOrgEvents,
+  type RealtimeEvent,
+} from "./event-bus";
+export {
+  completeWithAi,
+  resolveAiConfig,
+  type AiCompletionRequest,
+  type AiCompletionResult,
+  type AiProviderKind,
+} from "./ai-provider";

@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { auth } from "@kyren/auth";
-import { and, asc, desc, eq, gte, lte } from "@kyren/db/drizzle";
+import { and, asc, desc, eq, gte, lte, sql } from "@kyren/db/drizzle";
 import {
   activityEvents,
   employees,
@@ -14,7 +14,12 @@ import { z } from "zod";
 import { assertHoldsAll } from "../../access";
 import { awayUntilByMember } from "../../away";
 import { callAuth } from "../../auth-calls";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import { invalidatePermissionCache } from "../../permissions";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 import { isoDate } from "../../zod-common";
 
 const memberIdSchema = z.object({ memberId: z.string().uuid() });
@@ -150,6 +155,8 @@ export const memberMutationsProcedures = {
         },
       });
 
+      await invalidatePermissionCache(activeOrganization.id, target.userId);
+
       return { memberId: target.id, role: input.role };
     }),
 
@@ -203,6 +210,8 @@ export const memberMutationsProcedures = {
         },
       });
 
+      await invalidatePermissionCache(activeOrganization.id, target.userId);
+
       return { memberId: target.id };
     }),
 
@@ -235,7 +244,7 @@ export const memberMutationsProcedures = {
             and(
               eq(members.userId, user.id),
               eq(members.organizationId, activeOrganization.id),
-              eq(members.role, "owner"),
+              sql`'owner' = any(string_to_array(replace(${members.role}, ' ', ''), ','))`,
             ),
           )
           .returning({ id: members.id });
@@ -263,7 +272,10 @@ export const memberMutationsProcedures = {
         });
       });
 
+      await invalidatePermissionCache(activeOrganization.id, target.userId);
+
+      await invalidatePermissionCache(activeOrganization.id);
+
       return { memberId: target.id };
     }),
-
 };

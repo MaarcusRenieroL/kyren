@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   or,
+  sql,
   type SQL,
 } from "@kyren/db/drizzle";
 import {
@@ -20,7 +21,11 @@ import { slugify } from "@kyren/utils";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 
 const procedure = (permission: string, audit?: string[]) =>
   permissionProcedure(permission, undefined, { module: "tickets", audit });
@@ -73,8 +78,6 @@ const articleInput = z.object({
   audience: z.enum(["internal", "public"]),
 });
 
-
-
 export const kbArticlesProcedures = {
   list: procedure("tickets.view")
     .input(z.object({}))
@@ -112,17 +115,23 @@ export const kbArticlesProcedures = {
         .limit(200),
     ),
 
-  /** Published articles that mention every word of the question (for an agent writing a reply). */
+  /** Published articles that mention any significant word of the question, ranked by match count. */
   suggest: procedure("tickets.view")
     .input(z.object({ query: z.string().trim().min(1).max(200) }))
     .query(({ ctx, input }) => {
-      const words = input.query.split(/\s+/).slice(0, 6);
+      const rawWords = input.query.split(/\s+/).filter(Boolean).slice(0, 6);
+      const significant = rawWords.filter((w) => w.length >= 2);
+      const words = significant.length > 0 ? significant : rawWords;
       const matches: SQL[] = words.map(
         (word) =>
           or(
             ilike(kbArticles.title, `%${escapeLike(word)}%`),
             ilike(kbArticles.body, `%${escapeLike(word)}%`),
           )!,
+      );
+      const score = sql.join(
+        matches.map((m) => sql`case when ${m} then 1 else 0 end`),
+        sql` + `,
       );
 
       return ctx.db
@@ -139,10 +148,10 @@ export const kbArticlesProcedures = {
             eq(kbArticles.organizationId, ctx.activeOrganization.id),
             eq(kbArticles.status, "published"),
             isNull(kbArticles.deletedAt),
-            ...matches,
+            or(...matches)!,
           ),
         )
-        .orderBy(asc(kbArticles.title))
+        .orderBy(desc(score), asc(kbArticles.title))
         .limit(5);
     }),
 
@@ -196,6 +205,11 @@ export const kbArticlesProcedures = {
 
           return row;
         }
+
+        // Serialize slug generation per organization; the lock ends with the transaction.
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 1))`,
+        );
 
         const base = slugify(input.title) || "article";
         const taken = new Set(

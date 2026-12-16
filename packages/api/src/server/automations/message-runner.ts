@@ -1,11 +1,14 @@
-import { and, desc, eq, sql } from "@kyren/db/drizzle";
+import { and, desc, eq, isNull, ne, sql } from "@kyren/db/drizzle";
 import {
+  activityEvents,
   automations,
   chatChannels,
   projects,
   tasks,
   workLinks,
 } from "@kyren/db/schema";
+import { postTaskEvent } from "../chat-events";
+import { runTaskAutomations } from "./engine";
 import { postFromAutomation } from "./post-helper";
 import type { MessageContext } from "./types";
 
@@ -114,7 +117,7 @@ async function createTaskFromMessage(
     message: MessageContext["message"];
   },
 ) {
-  return db.transaction(async (tx: any) => {
+  const created = await db.transaction(async (tx: any) => {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${input.projectId}, 0))`,
     );
@@ -124,12 +127,15 @@ async function createTaskFromMessage(
         id: projects.id,
         teamId: projects.teamId,
         prefix: projects.taskKeyPrefix,
+        status: projects.status,
       })
       .from(projects)
       .where(
         and(
           eq(projects.id, input.projectId),
           eq(projects.organizationId, input.organizationId),
+          isNull(projects.deletedAt),
+          ne(projects.status, "archived"),
         ),
       )
       .limit(1);
@@ -160,7 +166,17 @@ async function createTaskFromMessage(
         name: name || "Task from chat",
         createdByMemberId: input.memberId,
       })
-      .returning({ id: tasks.id, key: tasks.key });
+      .returning({
+        id: tasks.id,
+        key: tasks.key,
+        name: tasks.name,
+        status: tasks.status,
+        projectId: tasks.projectId,
+        parentTaskId: tasks.parentTaskId,
+        assignedToMemberId: tasks.assignedToMemberId,
+        priority: tasks.priority,
+        createdByMemberId: tasks.createdByMemberId,
+      });
 
     await tx.insert(workLinks).values({
       organizationId: input.organizationId,
@@ -172,6 +188,50 @@ async function createTaskFromMessage(
       createdByMemberId: input.memberId,
     });
 
-    return task as { id: string; key: string };
+    await tx.insert(activityEvents).values({
+      organizationId: input.organizationId,
+      actorUserId: null,
+      action: "task.created",
+      targetType: "task",
+      targetId: task.id,
+      targetLabel: task.key,
+      projectId: project.id,
+      teamId: project.teamId,
+      metadata: { name: task.name, fromChatAutomation: true },
+    });
+
+    return task;
   });
+
+  if (!created) return null;
+
+  await postTaskEvent(db, {
+    organizationId: input.organizationId,
+    actorMemberId: created.createdByMemberId,
+    event: "created",
+    task: {
+      id: created.id,
+      key: created.key,
+      name: created.name,
+      projectId: created.projectId,
+    },
+  });
+
+  await runTaskAutomations({
+    db,
+    organizationId: input.organizationId,
+    event: "task.created",
+    task: {
+      id: created.id,
+      key: created.key,
+      status: created.status,
+      projectId: created.projectId,
+      parentTaskId: created.parentTaskId,
+      assignedToMemberId: created.assignedToMemberId,
+      priority: created.priority,
+    },
+    actorMemberId: created.createdByMemberId,
+  });
+
+  return { id: created.id, key: created.key };
 }

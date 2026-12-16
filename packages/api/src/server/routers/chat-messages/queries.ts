@@ -25,6 +25,7 @@ export const chatMessageQueryProcedures = {
       z.object({
         channelId: uuid,
         before: z.coerce.date().optional(),
+        after: z.coerce.date().optional(),
         aroundId: uuid.optional(),
       }),
     )
@@ -35,6 +36,8 @@ export const chatMessageQueryProcedures = {
         isNull(chatMessages.parentId),
       );
       let rows: Row[];
+      let hasMore = false;
+      let hasNewer = false;
 
       if (input.aroundId) {
         const anchor = await loadMessage(ctx, input.aroundId);
@@ -53,24 +56,42 @@ export const chatMessageQueryProcedures = {
         }
 
         const at = top.createdAt;
+        const half = PAGE / 2;
         const [older, newer] = await Promise.all([
           ctx.db
             .select()
             .from(chatMessages)
             .where(and(base, lte(chatMessages.createdAt, at)))
             .orderBy(desc(chatMessages.createdAt))
-            .limit(PAGE / 2),
+            .limit(half + 1),
           ctx.db
             .select()
             .from(chatMessages)
             .where(and(base, gt(chatMessages.createdAt, at)))
             .orderBy(asc(chatMessages.createdAt))
-            .limit(PAGE / 2),
+            .limit(half + 1),
         ]);
 
-        rows = [...older.reverse(), ...newer];
+        hasMore = older.length > half;
+        hasNewer = newer.length > half;
+
+        const olderSlice = hasMore ? older.slice(0, half) : older;
+        const newerSlice = hasNewer ? newer.slice(0, half) : newer;
+
+        rows = [...olderSlice.reverse(), ...newerSlice];
+      } else if (input.after) {
+        const fetched = await ctx.db
+          .select()
+          .from(chatMessages)
+          .where(and(base, gt(chatMessages.createdAt, input.after)))
+          .orderBy(asc(chatMessages.createdAt))
+          .limit(PAGE + 1);
+
+        hasNewer = fetched.length > PAGE;
+        hasMore = hasNewer;
+        rows = hasNewer ? fetched.slice(0, PAGE) : fetched;
       } else {
-        rows = (
+        const fetched = (
           await ctx.db
             .select()
             .from(chatMessages)
@@ -85,16 +106,17 @@ export const chatMessageQueryProcedures = {
             .orderBy(desc(chatMessages.createdAt))
             .limit(PAGE + 1)
         ).reverse();
+
+        hasMore = fetched.length > PAGE;
+        rows = hasMore ? fetched.slice(1) : fetched;
       }
 
-      const hasMore = !input.aroundId && rows.length > PAGE;
-      const page = hasMore ? rows.slice(1) : rows;
-
       return {
-        messages: await hydrateMessages(ctx, page, access.memberId, {
+        messages: await hydrateMessages(ctx, rows, access.memberId, {
           withReplies: true,
         }),
-        hasMore: input.aroundId ? true : hasMore,
+        hasMore,
+        hasNewer,
       };
     }),
 
@@ -104,6 +126,13 @@ export const chatMessageQueryProcedures = {
     .query(async ({ ctx, input }) => {
       const parent = await loadMessage(ctx, input.messageId);
       const access = await readableChannel(ctx, parent.channelId);
+
+      if (parent.parentId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Message is a reply, not a thread parent.",
+        });
+      }
       const replies = await ctx.db
         .select()
         .from(chatMessages)

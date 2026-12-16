@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { buildChanges } from "@kyren/audit";
-import { and, asc, eq, inArray } from "@kyren/db/drizzle";
+import { and, asc, eq, inArray, isNull } from "@kyren/db/drizzle";
 import {
   docs,
   projects,
@@ -34,6 +34,7 @@ export const projectAccessProcedures = {
           and(
             eq(projects.slug, input.slug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         )
         .limit(1);
@@ -139,6 +140,7 @@ export const projectAccessProcedures = {
           and(
             eq(projects.slug, input.slug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         )
         .limit(1);

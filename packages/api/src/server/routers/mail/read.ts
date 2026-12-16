@@ -1,5 +1,15 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, sql } from "@kyren/db/drizzle";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "@kyren/db/drizzle";
 import {
   files,
   mailAttachments,
@@ -12,11 +22,7 @@ import { z } from "zod";
 import { currentMemberId } from "../../chat";
 import { likePattern } from "../../like";
 import { uuid } from "../../zod-common";
-import {
-  procedure,
-  visibleMessage,
-  nameMap,
-} from "./helpers";
+import { procedure, visibleMessage, nameMap } from "./helpers";
 
 export const mailReadProcedures = {
   unread: procedure("mail.view").query(async ({ ctx }) => {
@@ -66,6 +72,11 @@ export const mailReadProcedures = {
         });
       }
 
+      const isTrashed = (item: NonNullable<typeof first>) =>
+        Boolean(item.asRecipient?.trashedAt) ||
+        (item.mine && Boolean(item.message.senderTrashedAt));
+      const viewingTrash = isTrashed(first);
+
       const thread = await ctx.db
         .select({ id: mailMessages.id })
         .from(mailMessages)
@@ -82,6 +93,7 @@ export const mailReadProcedures = {
       )
         .filter((item): item is NonNullable<typeof item> => item !== null)
         .filter((item) => item.message.sentAt || item.message.id === input.id)
+        .filter((item) => viewingTrash || !isTrashed(item))
         .sort(
           (a, b) =>
             +(a.message.sentAt ?? a.message.updatedAt) -
@@ -89,7 +101,10 @@ export const mailReadProcedures = {
         );
 
       const unreadIds = messages
-        .filter((item) => item.asRecipient && !item.asRecipient.readAt)
+        .filter(
+          (item) =>
+            item.asRecipient && !item.asRecipient.readAt && !isTrashed(item),
+        )
         .map((item) => item.asRecipient!.id);
 
       if (unreadIds.length) {
@@ -167,5 +182,4 @@ export const mailReadProcedures = {
         })),
       };
     }),
-
 };

@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNull, ne, or, sql } from "@kyren/db/drizzle";
+import { and, eq, ilike, isNull, ne, or, sql } from "@kyren/db/drizzle";
 import {
   accounts,
   apiKeys,
@@ -40,6 +40,10 @@ export async function eraseMember(
     organizationId: string;
     memberId: string;
     redactContent: boolean;
+    onAfterErase?: (
+      tx: Db,
+      result: { accountErased: boolean },
+    ) => Promise<void>;
   },
 ) {
   const { organizationId, memberId } = input;
@@ -159,7 +163,12 @@ export async function eraseMember(
       .where(eq(members.userId, row.userId))
       .limit(1);
 
-    if (stillMember.length) return { accountErased: false };
+    if (stillMember.length) {
+      const res = { accountErased: false };
+      if (input.onAfterErase)
+        await input.onAfterErase(tx as unknown as Db, res);
+      return res;
+    }
 
     await tx
       .update(apiKeys)
@@ -170,9 +179,17 @@ export async function eraseMember(
     await tx.delete(sessions).where(eq(sessions.userId, row.userId));
     await tx.delete(accounts).where(eq(accounts.userId, row.userId));
     await tx.delete(twoFactors).where(eq(twoFactors.userId, row.userId));
+
+    const escapedEmail = row.email.replace(/[\\%_]/g, (c) => `\\${c}`);
     await tx
       .delete(verifications)
-      .where(eq(verifications.identifier, row.email));
+      .where(
+        or(
+          ilike(verifications.identifier, escapedEmail),
+          ilike(verifications.identifier, `%:${escapedEmail}`),
+          ilike(verifications.identifier, `%-${escapedEmail}`),
+        ),
+      );
     await tx
       .update(users)
       .set({
@@ -185,6 +202,8 @@ export async function eraseMember(
       })
       .where(eq(users.id, row.userId));
 
-    return { accountErased: true };
+    const res = { accountErased: true };
+    if (input.onAfterErase) await input.onAfterErase(tx as unknown as Db, res);
+    return res;
   });
 }

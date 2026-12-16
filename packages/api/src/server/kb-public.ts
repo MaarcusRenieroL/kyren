@@ -35,7 +35,7 @@ export async function publicArticles(db: Db, orgSlug: string) {
 
   if (!org) return null;
 
-  return db
+  const articles = await db
     .select({
       slug: kbArticles.slug,
       title: kbArticles.title,
@@ -44,6 +44,8 @@ export async function publicArticles(db: Db, orgSlug: string) {
     .from(kbArticles)
     .where(live(org.id))
     .orderBy(asc(kbArticles.title));
+
+  return { organization: org.name, articles };
 }
 
 /** One published public article, or null. Drafts and internal articles never come back. */

@@ -1,10 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, gt, inArray, isNull, ne } from "@kyren/db/drizzle";
-import {
-  chatMembers,
-  chatMessages,
-  chatThreadFollows,
-} from "@kyren/db/schema";
+import { chatMembers, chatMessages, chatThreadFollows } from "@kyren/db/schema";
 import { z } from "zod";
 import {
   currentMemberId,
@@ -13,8 +9,12 @@ import {
   readableChannelIds,
 } from "../../chat";
 import { hydrateMessages } from "../chat-messages";
-import { uuid, chatProcedure, channelLabels } from "../chat-extras-shared";
-
+import {
+  uuid,
+  chatProcedure,
+  channelLabels,
+  postableChannel,
+} from "../chat-extras-shared";
 
 export const chatReadingStateProcedures = {
   markUnread: chatProcedure("chat.view")
@@ -22,7 +22,11 @@ export const chatReadingStateProcedures = {
     .mutation(async ({ ctx, input }) => {
       const access = await readableChannel(ctx, input.channelId);
       const [message] = await ctx.db
-        .select({ createdAt: chatMessages.createdAt })
+        .select({
+          createdAt: chatMessages.createdAt,
+          parentId: chatMessages.parentId,
+          deletedAt: chatMessages.deletedAt,
+        })
         .from(chatMessages)
         .where(
           and(
@@ -32,7 +36,21 @@ export const chatReadingStateProcedures = {
         )
         .limit(1);
 
-      if (!message || !access.membership) return { ok: true };
+      if (!message) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Message not found.",
+        });
+      }
+
+      if (message.parentId || message.deletedAt) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Can only mark top-level messages as unread.",
+        });
+      }
+
+      if (!access.membership) return { ok: true };
 
       await ctx.db
         .update(chatMembers)
@@ -84,7 +102,7 @@ export const chatReadingStateProcedures = {
   typing: chatProcedure("chat.post")
     .input(z.object({ channelId: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const memberId = await currentMemberId(ctx);
+      const access = await postableChannel(ctx, input.channelId);
 
       await ctx.db
         .update(chatMembers)
@@ -92,7 +110,7 @@ export const chatReadingStateProcedures = {
         .where(
           and(
             eq(chatMembers.channelId, input.channelId),
-            eq(chatMembers.memberId, memberId),
+            eq(chatMembers.memberId, access.memberId),
           ),
         );
 

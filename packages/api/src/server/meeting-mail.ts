@@ -78,39 +78,49 @@ export async function mailMeeting(
       ),
     );
   const send = override ?? realMailer;
+  const recipients = people.filter(
+    (person) =>
+      person.userId !== meeting.organizerUserId || options.includeOrganizer,
+  );
+  const CONCURRENCY = 10;
   let sent = 0;
 
-  for (const person of people) {
-    if (
-      person.userId === meeting.organizerUserId &&
-      !options.includeOrganizer
-    ) {
-      continue;
-    }
+  for (let i = 0; i < recipients.length; i += CONCURRENCY) {
+    const batch = recipients.slice(i, i + CONCURRENCY);
+    const results = await Promise.allSettled(
+      batch.map(async (person) => {
+        const mail: MeetingMail = {
+          kind,
+          to: person.email,
+          title: meeting.title,
+          startsAt: meeting.startsAt,
+          durationMinutes: meeting.durationMinutes,
+          organizer: organizer?.name ?? "Someone",
+          path: `/calendar/meetings/${meeting.id}`,
+        };
 
-    const mail: MeetingMail = {
-      kind,
-      to: person.email,
-      title: meeting.title,
-      startsAt: meeting.startsAt,
-      durationMinutes: meeting.durationMinutes,
-      organizer: organizer?.name ?? "Someone",
-      path: `/calendar/meetings/${meeting.id}`,
-    };
+        try {
+          await send(mail);
+          return true;
+        } catch (error) {
+          console.error("[meetings] could not send a meeting email", error);
 
-    try {
-      await send(mail);
-      sent += 1;
-    } catch (error) {
-      console.error("[meetings] could not send a meeting email", error);
+          // A reminder that arrives after the meeting started is no use; invites
+          // and cancellations are still worth retrying.
+          if (kind !== "reminder") {
+            await enqueueJob(db as unknown as typeof database, "meeting_mail", {
+              ...mail,
+              startsAt: mail.startsAt.toISOString(),
+            }).catch(() => undefined);
+          }
+          return false;
+        }
+      }),
+    );
 
-      // A reminder that arrives after the meeting started is no use; invites
-      // and cancellations are still worth retrying.
-      if (kind !== "reminder") {
-        await enqueueJob(db as unknown as typeof database, "meeting_mail", {
-          ...mail,
-          startsAt: mail.startsAt.toISOString(),
-        }).catch(() => undefined);
+    for (const result of results) {
+      if (result.status === "fulfilled" && result.value) {
+        sent += 1;
       }
     }
   }

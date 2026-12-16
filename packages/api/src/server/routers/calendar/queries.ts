@@ -28,7 +28,13 @@ import {
 import { z } from "zod";
 import { holdsOwn } from "../../access";
 import { currentMemberId, readableChannelIds } from "../../chat";
-import { safeTimeZone, zonedDay, zonedDayStart } from "../../../time-zone";
+import {
+  safeTimeZone,
+  zonedDay,
+  zonedDayStart,
+  zonedInstant,
+  zonedWall,
+} from "../../../time-zone";
 import { isoDate } from "../../zod-common";
 import {
   DAY,
@@ -90,7 +96,13 @@ export const calendarQueriesProcedures = {
             and(
               scoped,
               isNull(calendarEvents.repeat),
-              gt(calendarEvents.endsAt, input.from),
+              or(
+                gt(calendarEvents.endsAt, input.from),
+                and(
+                  eq(calendarEvents.endsAt, calendarEvents.startsAt),
+                  gte(calendarEvents.startsAt, input.from),
+                ),
+              ),
             ),
           )
           .orderBy(asc(calendarEvents.startsAt))
@@ -136,7 +148,14 @@ export const calendarQueriesProcedures = {
               seriesStartsAt: event.startsAt.toISOString(),
               seriesEndsAt: event.endsAt.toISOString(),
             };
-            const length = event.endsAt.getTime() - event.startsAt.getTime();
+            const zone = event.allDay ? "UTC" : safeTimeZone(event.timeZone);
+            const startWall = zonedWall(event.startsAt, zone);
+            const endWall = zonedWall(event.endsAt, zone);
+            const daySpan = Math.round(
+              (Date.parse(`${endWall.day}T00:00:00Z`) -
+                Date.parse(`${startWall.day}T00:00:00Z`)) /
+                DAY,
+            );
             const starts = event.repeat
               ? occurrences(
                   {
@@ -155,16 +174,44 @@ export const calendarQueriesProcedures = {
                 )
               : [event.startsAt];
 
-            return starts.map((start) => ({
-              ...base,
-              startsAt: start.toISOString(),
-              endsAt: new Date(start.getTime() + length).toISOString(),
-            }));
+            return starts.map((start) => {
+              let end: Date;
+              if (
+                !event.repeat ||
+                start.getTime() === event.startsAt.getTime()
+              ) {
+                end =
+                  start.getTime() === event.startsAt.getTime()
+                    ? event.endsAt
+                    : new Date(
+                        start.getTime() +
+                          (event.endsAt.getTime() - event.startsAt.getTime()),
+                      );
+              } else {
+                const occWall = zonedWall(start, zone);
+                const occEndDay = new Date(
+                  Date.parse(`${occWall.day}T00:00:00Z`) + daySpan * DAY,
+                )
+                  .toISOString()
+                  .slice(0, 10);
+                end = zonedInstant(occEndDay, endWall.msOfDay, zone);
+                if (end.getTime() < start.getTime()) {
+                  end = new Date(
+                    start.getTime() +
+                      (event.endsAt.getTime() - event.startsAt.getTime()),
+                  );
+                }
+              }
+              return {
+                ...base,
+                startsAt: start.toISOString(),
+                endsAt: end.toISOString(),
+              };
+            });
           })
           .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
           // One response stays bounded however many series repeat in it.
           .slice(0, MAX_ITEMS)
       );
     }),
-
 };

@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, isNotNull, isNull } from "@kyren/db/drizzle";
-import { docs } from "@kyren/db/schema";
+import { docs, projects } from "@kyren/db/schema";
 
 import { deleteDocSchema, restoreDocSchema } from "../../../types/zod-schema";
 import { docById } from "../../resources";
@@ -67,10 +67,52 @@ export const docTrashProcedures = {
       const { id } = input;
 
       return db.transaction(async (tx) => {
+        const [existingDoc] = await tx
+          .select({
+            id: docs.id,
+            projectId: docs.projectId,
+          })
+          .from(docs)
+          .where(
+            and(
+              eq(docs.organizationId, activeOrganization.id),
+              eq(docs.id, id),
+              isNotNull(docs.deletedAt),
+            ),
+          )
+          .limit(1);
+
+        if (!existingDoc) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Doc not found",
+          });
+        }
+
+        let nextProjectId = existingDoc.projectId;
+        if (existingDoc.projectId) {
+          const [liveProject] = await tx
+            .select({ id: projects.id })
+            .from(projects)
+            .where(
+              and(
+                eq(projects.id, existingDoc.projectId),
+                eq(projects.organizationId, activeOrganization.id),
+                isNull(projects.deletedAt),
+              ),
+            )
+            .limit(1);
+
+          if (!liveProject) {
+            nextProjectId = null;
+          }
+        }
+
         const [restoredDoc] = await tx
           .update(docs)
           .set({
             deletedAt: null,
+            projectId: nextProjectId,
             updatedAt: new Date(),
           })
           .where(

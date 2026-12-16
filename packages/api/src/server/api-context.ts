@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { db } from "@kyren/db";
-import { eq } from "@kyren/db/drizzle";
+import { and, eq } from "@kyren/db/drizzle";
 import { members, organizations, users } from "@kyren/db/schema";
 
 import type { TRPCContext } from "../types";
@@ -28,7 +28,13 @@ export async function apiKeyCaller(owner: ApiKeyOwner, headers: Headers) {
     .select({ member: members, user: users })
     .from(members)
     .innerJoin(users, eq(users.id, members.userId))
-    .where(eq(members.organizationId, org.id));
+    .where(
+      and(
+        eq(members.organizationId, org.id),
+        eq(members.userId, owner.user.id),
+      ),
+    )
+    .limit(1);
 
   const activeOrganization = {
     ...org,

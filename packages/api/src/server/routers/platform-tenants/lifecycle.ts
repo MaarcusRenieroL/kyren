@@ -44,14 +44,17 @@ const exportSkips =
 
 // So do secret columns in ordinary tables: the links behind an inbox, an
 // intake form or a customer portal work for whoever holds them.
-const secretColumn = /token|secret|password|hash/i;
+const secretColumn = /token|secret|password|hash|storagekey/i;
+const maxExportRowsPerTable = 10_000;
 
-function withoutSecrets(rows: unknown) {
+function withoutSecrets(rows: unknown, table: string) {
   return Array.isArray(rows)
     ? rows.map((row) =>
         Object.fromEntries(
           Object.entries(row as Record<string, unknown>).filter(
-            ([column]) => !secretColumn.test(column),
+            ([column]) =>
+              !secretColumn.test(column) &&
+              !(table === "invitation" && column === "id"),
           ),
         ),
       )
@@ -74,7 +77,6 @@ async function findOrganization(db: typeof Database, id: string) {
 
   return organization;
 }
-
 
 export const platformTenantsLifecycleProcedures = {
   setFlags: platformProcedure
@@ -154,11 +156,14 @@ export const platformTenantsLifecycleProcedures = {
 
         const result = (await ctx.db.execute(
           sql`select coalesce(jsonb_agg(to_jsonb(t)), '[]'::jsonb) as rows
-              from ${sql.identifier(table)} t
-              where t."organizationId" = ${input.id}`,
+              from (
+                select * from ${sql.identifier(table)}
+                where "organizationId" = ${input.id}
+                limit ${maxExportRowsPerTable}
+              ) t`,
         )) as unknown as { rows: { rows: unknown }[] };
 
-        data[table] = withoutSecrets(result.rows[0]?.rows);
+        data[table] = withoutSecrets(result.rows[0]?.rows, table);
       }
 
       const people = await ctx.db
@@ -194,6 +199,13 @@ export const platformTenantsLifecycleProcedures = {
     .input(idInput.extend({ confirmSlug: z.string().trim().min(1).max(100) }))
     .mutation(async ({ ctx, input }) => {
       const organization = await findOrganization(ctx.db, input.id);
+
+      if (organization.deletionScheduledFor) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Deletion is already scheduled for this organization.",
+        });
+      }
 
       if (input.confirmSlug !== organization.slug) {
         throw new TRPCError({

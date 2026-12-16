@@ -35,7 +35,6 @@ import { platformProcedure, router } from "../../trpc";
 
 const idInput = z.object({ id: z.string().uuid() });
 
-
 export const platformMaintenanceRouter = router({
   get: platformProcedure.query(({ ctx }) => maintenanceState(ctx.db)),
 
@@ -219,7 +218,12 @@ export const platformAnnouncementsRouter = router({
       const [row] = await ctx.db
         .update(platformAnnouncements)
         .set({ withdrawnAt: new Date() })
-        .where(eq(platformAnnouncements.id, input.id))
+        .where(
+          and(
+            eq(platformAnnouncements.id, input.id),
+            isNull(platformAnnouncements.withdrawnAt),
+          ),
+        )
         .returning();
 
       if (!row) {

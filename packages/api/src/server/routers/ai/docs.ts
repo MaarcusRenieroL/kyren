@@ -60,8 +60,7 @@ async function canViewTickets(ctx: OrganizationContext) {
  * Assistant helpers. These are keyword heuristics and database summaries, not
  * calls to a model. Every result is limited to what the caller may see.
  */
-  /** Keyword search across the tasks, docs and tickets the caller can see. */
-
+/** Keyword search across the tasks, docs and tickets the caller can see. */
 
 export const aiDocsProcedures = {
   generateLivingSpec: permissionProcedure("docs.view", undefined, {
@@ -127,7 +126,7 @@ export const aiDocsProcedures = {
           : [];
 
       const completed = linkedTasks.filter((t) => t.status === "done");
-      const inProgress = linkedTasks.filter((t) => t.status === "in_progress");
+      const inProgress = linkedTasks.filter((t) => t.status === "in-progress");
 
       const summaryNote =
         `\n\n### Living Spec Update (${new Date().toISOString().split("T")[0]})\n` +

@@ -136,19 +136,45 @@ const agent = new Agent({
   keepAliveTimeout: 1,
 });
 
-function meta(html: string, ...names: string[]) {
+export function meta(html: string, ...names: string[]) {
+  const tags = html.match(/<meta\b[^>]*>/gi) ?? [];
+
   for (const name of names) {
-    const pattern = new RegExp(
-      `<meta[^>]+(?:property|name)=["']${name}["'][^>]*>`,
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const namePattern = new RegExp(
+      `\\b(?:property|name)=["']${escaped}["']`,
       "i",
     );
-    const tag = html.match(pattern)?.[0];
-    const content = tag?.match(/content=["']([^"']*)["']/i)?.[1];
 
-    if (content) return decode(content.trim());
+    for (const tag of tags) {
+      if (!namePattern.test(tag)) continue;
+
+      const content = tag.match(/\bcontent=["']([^"']*)["']/i)?.[1];
+
+      if (content) return decode(content.trim());
+    }
   }
 
   return null;
+}
+
+export function safeImageUrl(
+  raw: string | null,
+  baseUrl: string,
+): string | null {
+  if (!raw) return null;
+
+  try {
+    const parsed = new URL(raw, baseUrl);
+
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+
+    return parsed.toString();
+  } catch {
+    return null;
+  }
 }
 
 function decode(text: string) {
@@ -184,6 +210,7 @@ export async function fetchPreview(value: string): Promise<Preview | null> {
       });
 
       if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => undefined);
         const next = response.headers.get("location");
 
         if (!next) return null;
@@ -198,6 +225,7 @@ export async function fetchPreview(value: string): Promise<Preview | null> {
       const type = response.headers.get("content-type") ?? "";
 
       if (!response.ok || !type.includes("text/html") || !response.body) {
+        await response.body?.cancel().catch(() => undefined);
         return null;
       }
 
@@ -228,7 +256,7 @@ export async function fetchPreview(value: string): Promise<Preview | null> {
         url: value,
         title,
         description: meta(html, "og:description", "description"),
-        image: image ? new URL(image, url).toString() : null,
+        image: safeImageUrl(image, url),
         siteName: meta(html, "og:site_name") ?? new URL(url).hostname,
       };
     }

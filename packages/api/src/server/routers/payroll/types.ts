@@ -5,10 +5,34 @@ import { z } from "zod";
 
 import { permissionProcedure, type OrganizationContext } from "../../trpc";
 
-/** Whole minor units (cents), kept within a Postgres integer. */
-export const money = z.number().int().min(0).max(2_000_000_000);
+export const PG_INT_MAX = 2_147_483_647;
 
-export const procedure = (permission: string, audit?: string[], also?: string[]) =>
+/** Whole minor units (cents), kept within a Postgres integer. */
+export const money = z.number().int().min(0).max(1_000_000_000);
+
+const supportedCurrencies = new Set(
+  (
+    Intl as unknown as {
+      supportedValuesOf?: (key: string) => string[];
+    }
+  ).supportedValuesOf?.("currency") ?? [],
+);
+
+export const currencyCode = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z]{3}$/, "Use a 3-letter currency code.")
+  .refine(
+    (code) => supportedCurrencies.size === 0 || supportedCurrencies.has(code),
+    { message: "Enter a valid ISO currency code." },
+  );
+
+export const procedure = (
+  permission: string,
+  audit?: string[],
+  also?: string[],
+) =>
   permissionProcedure(permission, undefined, {
     module: "payroll",
     audit,
@@ -23,8 +47,16 @@ export function computePay(
 ) {
   const gross = base + bonus;
   const deductions = Math.round((gross * deductionRateBps) / 10_000);
+  const net = gross - deductions;
 
-  return { deductions, net: gross - deductions };
+  if (gross > PG_INT_MAX || deductions > PG_INT_MAX || net > PG_INT_MAX) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Total pay exceeds the maximum supported amount.",
+    });
+  }
+
+  return { deductions, net };
 }
 
 export async function findRun(ctx: OrganizationContext, id: string) {
@@ -46,7 +78,11 @@ export async function findRun(ctx: OrganizationContext, id: string) {
   return run;
 }
 
-export function assertStatus(run: { status: string }, expected: string, verb: string) {
+export function assertStatus(
+  run: { status: string },
+  expected: string,
+  verb: string,
+) {
   if (run.status !== expected) {
     throw new TRPCError({
       code: "CONFLICT",

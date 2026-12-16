@@ -48,6 +48,27 @@ export const hrLeaveMutationsProcedures = {
         });
       }
 
+      if (employee.status === "former") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Former employees can't request leave.",
+        });
+      }
+
+      if (employee.startDate && input.startDate < employee.startDate) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Leave can't start before your start date.",
+        });
+      }
+
+      if (employee.endDate && input.endDate > employee.endDate) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Leave can't extend past your end date.",
+        });
+      }
+
       const days = countWeekdays(input.startDate, input.endDate);
 
       if (days === 0) {
@@ -84,30 +105,41 @@ export const hrLeaveMutationsProcedures = {
           });
         }
 
-        // Annual leave can't go past the year's allowance, when one is set.
-        const year = Number(input.startDate.slice(0, 4));
-        const balance =
-          input.type === "annual"
-            ? await annualLeaveBalance(
-                tx,
-                employee,
-                year,
-                // Monthly accrual: what is earned by the month the leave starts.
-                Number(input.startDate.slice(5, 7)),
-              )
-            : null;
+        // Annual leave can't go past each calendar year's allowance, when one is set.
+        if (input.type === "annual") {
+          const startYear = Number(input.startDate.slice(0, 4));
+          const endYear = Number(input.endDate.slice(0, 4));
 
-        if (balance) {
-          const left = balance.remaining;
+          for (let year = startYear; year <= endYear; year += 1) {
+            const segStart =
+              year === startYear ? input.startDate : `${year}-01-01`;
+            const segEnd = year === endYear ? input.endDate : `${year}-12-31`;
+            const segDays = countWeekdays(segStart, segEnd);
 
-          if (days > left) {
-            throw new TRPCError({
-              code: "BAD_REQUEST",
-              message:
-                left > 0
-                  ? `You have ${left} ${left === 1 ? "day" : "days"} of annual leave left in ${year}.`
-                  : `You have no annual leave left in ${year}.`,
-            });
+            if (segDays === 0) continue;
+
+            // Monthly accrual: what is earned by the month the leave starts in that year.
+            const segMonth = Number(segStart.slice(5, 7));
+            const balance = await annualLeaveBalance(
+              tx,
+              employee,
+              year,
+              segMonth,
+            );
+
+            if (balance) {
+              const left = balance.remaining;
+
+              if (segDays > left) {
+                throw new TRPCError({
+                  code: "BAD_REQUEST",
+                  message:
+                    left > 0
+                      ? `You have ${left} ${left === 1 ? "day" : "days"} of annual leave left in ${year}.`
+                      : `You have no annual leave left in ${year}.`,
+                });
+              }
+            }
           }
         }
 

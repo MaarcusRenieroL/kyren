@@ -90,7 +90,11 @@ export async function portalReply(
       .where(eq(tickets.portalToken, token))
       .limit(1);
 
-    if (!ticket || !(await ticketsOpenToPublic(tx, ticket.organizationId))) {
+    if (
+      !ticket ||
+      ticket.status === "spam" ||
+      !(await ticketsOpenToPublic(tx, ticket.organizationId))
+    ) {
       return { ok: false };
     }
 
@@ -101,13 +105,11 @@ export async function portalReply(
       kind: "inbound",
       body,
     });
-    // A reply reopens the ticket for the team, unless it was marked spam.
-    if (ticket.status !== "spam") {
-      await tx
-        .update(tickets)
-        .set({ status: "open", resolvedAt: null, updatedAt: new Date() })
-        .where(eq(tickets.id, ticket.id));
-    }
+    // A reply reopens the ticket for the team.
+    await tx
+      .update(tickets)
+      .set({ status: "open", resolvedAt: null, updatedAt: new Date() })
+      .where(eq(tickets.id, ticket.id));
 
     return { ok: true };
   });

@@ -5,7 +5,11 @@ import { z } from "zod";
 
 import { holdsOwn } from "../../access";
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 
 const uuid = z.string().uuid();
 
@@ -87,7 +91,9 @@ export type BoardElement = z.infer<typeof boardElement>;
 /** Shapes on one board, not counting deleted markers. */
 const MAX_LIVE = 5000;
 /** Deleted markers are tiny, but they are capped too. */
-const MAX_ALL = 20_000;
+export const MAX_ALL = 20_000;
+/** Keep at most this many tombstones so lifetime deletions never lock a board. */
+export const MAX_TOMBSTONES = 5_000;
 const MAX_POINTS = 100_000;
 const MAX_TEXT = 1_000_000;
 
@@ -147,9 +153,34 @@ export function mergeBoard(stored: BoardElement[], incoming: BoardElement[]) {
     }
   }
 
-  return [...merged.values()].map((element) =>
-    element.deleted ? tombstone(element) : element,
+  const live: BoardElement[] = [];
+  const tombstones: BoardElement[] = [];
+
+  for (const element of merged.values()) {
+    if (element.deleted) {
+      tombstones.push(tombstone(element));
+    } else {
+      live.push(element);
+    }
+  }
+
+  const tombstoneCap = Math.min(
+    MAX_TOMBSTONES,
+    Math.max(0, MAX_ALL - live.length),
   );
+  const keptTombstones =
+    tombstones.length > tombstoneCap
+      ? tombstones
+          .slice()
+          .sort((a, b) => (a.v ?? 0) - (b.v ?? 0))
+          .slice(tombstones.length - tombstoneCap)
+      : tombstones;
+
+  return [...live, ...keptTombstones];
 }
 
-export const title = z.string().trim().min(1, "Give the board a title.").max(120);
+export const title = z
+  .string()
+  .trim()
+  .min(1, "Give the board a title.")
+  .max(120);

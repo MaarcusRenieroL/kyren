@@ -14,7 +14,6 @@ import { syncMentions } from "../../mentions";
 import { docById } from "../../resources";
 import { permissionProcedure } from "../../trpc";
 import { getCurrentMember } from "../task-helpers";
-import { getDocForActiveOrganization, shareOf } from "./helpers";
 
 export const docEditProcedures = {
   updateDocTitle: permissionProcedure("docs.update_own", docById("id"), {
@@ -24,7 +23,7 @@ export const docEditProcedures = {
     .input(updateDocTitleSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, user, activeOrganization } = ctx;
-      const { id, title } = input;
+      const { id, title, expectedUpdatedAt } = input;
 
       return db.transaction(async (tx) => {
         const [previous] = await tx
@@ -39,6 +38,13 @@ export const docEditProcedures = {
           )
           .limit(1);
 
+        if (!previous) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Doc not found.",
+          });
+        }
+
         const [updatedDoc] = await tx
           .update(docs)
           .set({
@@ -50,14 +56,20 @@ export const docEditProcedures = {
               eq(docs.id, id),
               eq(docs.organizationId, activeOrganization.id),
               isNull(docs.deletedAt),
+              ...(expectedUpdatedAt
+                ? [
+                    sql`date_trunc('milliseconds', ${docs.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamp`,
+                  ]
+                : []),
             ),
           )
           .returning();
 
         if (!updatedDoc) {
           throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Doc not found.",
+            code: "CONFLICT",
+            message:
+              "Someone else changed this doc. Reload to see their edits.",
           });
         }
 
@@ -77,7 +89,7 @@ export const docEditProcedures = {
             teamId: updatedDoc.teamId,
             metadata: { slug: updatedDoc.slug },
             changes: buildChanges(
-              { title: previous?.title },
+              { title: previous.title },
               { title: updatedDoc.title },
             ),
           });
@@ -97,33 +109,61 @@ export const docEditProcedures = {
   })
     .input(z.object({ id: z.string().uuid(), enabled: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
-      const doc = await getDocForActiveOrganization({ ctx, id: input.id });
-      const share = await shareOf(ctx, doc.id);
       const member = await getCurrentMember(ctx);
-      const token = input.enabled
-        ? (share.shareToken ?? newShareToken())
-        : null;
 
-      await ctx.db.transaction(async (tx) => {
+      return ctx.db.transaction(async (tx) => {
+        const [doc] = await tx
+          .select({
+            id: docs.id,
+            title: docs.title,
+            projectId: docs.projectId,
+            teamId: docs.teamId,
+            shareToken: docs.shareToken,
+            sharedAt: docs.sharedAt,
+            sharedByMemberId: docs.sharedByMemberId,
+          })
+          .from(docs)
+          .where(
+            and(
+              eq(docs.id, input.id),
+              eq(docs.organizationId, ctx.activeOrganization.id),
+              isNull(docs.deletedAt),
+            ),
+          )
+          .limit(1)
+          .for("update");
+
+        if (!doc) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Doc not found.",
+          });
+        }
+
+        const token = input.enabled
+          ? (doc.shareToken ?? newShareToken())
+          : null;
+
         await tx
           .update(docs)
           .set({
             shareToken: token,
-            sharedAt: token ? (share.sharedAt ?? new Date()) : null,
+            sharedAt: token ? (doc.sharedAt ?? new Date()) : null,
             sharedByMemberId: token
-              ? (share.sharedByMemberId ?? member.id)
+              ? (doc.sharedByMemberId ?? member.id)
               : null,
           })
-          .where(eq(docs.id, doc.id));
+          .where(and(eq(docs.id, doc.id), isNull(docs.deletedAt)));
+
         await ctx.audit.record(tx, {
           action: input.enabled ? "doc.shared" : "doc.unshared",
           target: { id: doc.id, label: doc.title },
           projectId: doc.projectId,
           teamId: doc.teamId,
         });
-      });
 
-      return { shared: Boolean(token), token };
+        return { shared: Boolean(token), token };
+      });
     }),
 
   updateDocContent: permissionProcedure("docs.update_own", docById("id"), {
@@ -133,7 +173,7 @@ export const docEditProcedures = {
     .input(updateDocContentSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, user, activeOrganization } = ctx;
-      const { id, content, expectedUpdatedAt } = input;
+      const { id, content, contentJson, expectedUpdatedAt } = input;
       const member = await getCurrentMember(ctx);
 
       return db.transaction(async (tx) => {
@@ -141,6 +181,7 @@ export const docEditProcedures = {
           .update(docs)
           .set({
             content,
+            ...(contentJson !== undefined ? { contentJson } : {}),
             updatedAt: new Date(),
           })
           .where(
@@ -149,20 +190,27 @@ export const docEditProcedures = {
               eq(docs.organizationId, activeOrganization.id),
               isNull(docs.deletedAt),
               // Only overwrite the version this edit started from.
-              ...(expectedUpdatedAt
-                ? [
-                    // Stored with microseconds; the client copy has milliseconds.
-                    sql`date_trunc('milliseconds', ${docs.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamp`,
-                  ]
-                : []),
+              sql`date_trunc('milliseconds', ${docs.updatedAt}) = ${expectedUpdatedAt.toISOString()}::timestamp`,
             ),
           )
           .returning();
 
         if (!updatedDoc) {
+          const [existing] = await tx
+            .select({ id: docs.id })
+            .from(docs)
+            .where(
+              and(
+                eq(docs.id, id),
+                eq(docs.organizationId, activeOrganization.id),
+                isNull(docs.deletedAt),
+              ),
+            )
+            .limit(1);
+
           throw new TRPCError({
-            code: expectedUpdatedAt ? "CONFLICT" : "NOT_FOUND",
-            message: expectedUpdatedAt
+            code: existing ? "CONFLICT" : "NOT_FOUND",
+            message: existing
               ? "Someone else changed this doc. Reload to see their edits."
               : "Doc not found.",
           });

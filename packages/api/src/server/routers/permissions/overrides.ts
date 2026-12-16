@@ -5,6 +5,7 @@ import { getPermission } from "@kyren/permissions";
 import { z } from "zod";
 
 import { assertHoldsAll } from "../../access";
+import { invalidatePermissionCache } from "../../permissions";
 import {
   assertAnyPermission,
   permissionProcedure,
@@ -168,6 +169,11 @@ export const overridesRouter = router({
         return row!;
       });
 
+      await invalidatePermissionCache(
+        ctx.activeOrganization.id,
+        override.userId,
+      );
+
       return override;
     }),
 
@@ -241,6 +247,11 @@ export const overridesRouter = router({
           },
         });
       });
+
+      await invalidatePermissionCache(
+        ctx.activeOrganization.id,
+        override.userId,
+      );
 
       return { id: override.id };
     }),

@@ -1,22 +1,48 @@
-import { and, eq, gte, inArray, lte, sql } from "@kyren/db/drizzle";
+import { and, eq, gte, inArray, lte } from "@kyren/db/drizzle";
 import { leaveRequests } from "@kyren/db/schema";
 import { decryptField } from "@kyren/utils/field-crypto";
 
 import { type OrganizationContext } from "../../trpc";
+import { countWeekdays } from "./types";
+
+function daysInYear(
+  rows: { startDate: string; endDate: string; days: number }[],
+  year: number,
+) {
+  const yearStart = `${year}-01-01`;
+  const yearEnd = `${year}-12-31`;
+  let used = 0;
+
+  for (const row of rows) {
+    if (row.endDate < yearStart || row.startDate > yearEnd) continue;
+    if (row.startDate >= yearStart && row.endDate <= yearEnd) {
+      used += row.days;
+    } else {
+      const from = row.startDate > yearStart ? row.startDate : yearStart;
+      const to = row.endDate < yearEnd ? row.endDate : yearEnd;
+
+      used += countWeekdays(from, to);
+    }
+  }
+
+  return used;
+}
 
 /**
  * Annual leave someone has used this calendar year, counting what is still
  * waiting for a decision so two requests can't both spend the same days.
- * A request counts in the year it starts.
+ * Cross-year requests are split across calendar years by weekday count.
  */
 export async function annualLeaveUsed(
   db: Pick<OrganizationContext["db"], "select">,
   employeeId: string,
   year: number,
 ) {
-  const [row] = await db
+  const rows = await db
     .select({
-      used: sql<number>`coalesce(sum(${leaveRequests.days}), 0)::float`,
+      startDate: leaveRequests.startDate,
+      endDate: leaveRequests.endDate,
+      days: leaveRequests.days,
     })
     .from(leaveRequests)
     .where(
@@ -24,12 +50,12 @@ export async function annualLeaveUsed(
         eq(leaveRequests.employeeId, employeeId),
         eq(leaveRequests.type, "annual"),
         inArray(leaveRequests.status, ["pending", "approved"]),
-        gte(leaveRequests.startDate, `${year}-01-01`),
         lte(leaveRequests.startDate, `${year}-12-31`),
+        gte(leaveRequests.endDate, `${year}-01-01`),
       ),
     );
 
-  return row?.used ?? 0;
+  return daysInYear(rows, year);
 }
 
 /**
@@ -82,17 +108,48 @@ export async function annualLeaveBalance(
   // Nothing to carry from a year they had not started yet.
   const workedLastYear =
     !employee.startDate || employee.startDate < `${year}-01-01`;
-  const carried =
-    cap > 0 && workedLastYear
-      ? Math.min(
-          cap,
-          Math.max(
-            0,
-            earnedBy(employee, allowance, year - 1, 12) -
-              (await annualLeaveUsed(db, employee.id, year - 1)),
-          ),
-        )
-      : 0;
+  let carried = 0;
+
+  if (cap > 0 && workedLastYear) {
+    const priorRows = await db
+      .select({
+        startDate: leaveRequests.startDate,
+        endDate: leaveRequests.endDate,
+        days: leaveRequests.days,
+      })
+      .from(leaveRequests)
+      .where(
+        and(
+          eq(leaveRequests.employeeId, employee.id),
+          eq(leaveRequests.type, "annual"),
+          inArray(leaveRequests.status, ["pending", "approved"]),
+          lte(leaveRequests.startDate, `${year - 1}-12-31`),
+        ),
+      );
+
+    let firstYear = employee.startDate
+      ? Number(employee.startDate.slice(0, 4))
+      : year - 2;
+
+    if (!employee.startDate) {
+      for (const row of priorRows) {
+        const y = Number(row.startDate.slice(0, 4));
+
+        if (y < firstYear) firstYear = y;
+      }
+    }
+
+    for (let y = firstYear; y <= year - 1; y += 1) {
+      const earnedY = earnedBy(employee, allowance, y, 12);
+      const usedY = daysInYear(priorRows, y);
+      const unusedOwn = Math.min(
+        earnedY,
+        Math.max(0, earnedY + carried - usedY),
+      );
+
+      carried = Math.min(cap, unusedOwn);
+    }
+  }
   const earned = earnedBy(employee, allowance, year, month);
   const used = await annualLeaveUsed(db, employee.id, year);
 

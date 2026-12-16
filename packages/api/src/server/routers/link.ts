@@ -18,7 +18,12 @@ import {
   resolveTarget,
   taskTarget,
 } from "./link/mutations-helper";
-import { uuid, type LinkedItem, type LinkRelation, type Ref } from "./link/types";
+import {
+  uuid,
+  type LinkedItem,
+  type LinkRelation,
+  type Ref,
+} from "./link/types";
 
 export { linksOf, resolveTarget, type LinkRelation, type LinkedItem };
 
@@ -178,7 +183,12 @@ export const linkRouter = router({
               teamId: tasks.teamId,
             })
             .from(tasks)
-            .where(eq(tasks.id, ref.id))
+            .where(
+              and(
+                eq(tasks.id, ref.id),
+                eq(tasks.organizationId, ctx.activeOrganization.id),
+              ),
+            )
             .limit(1);
           const resource = task
             ? await taskByKey()({ ctx, input: { key: task.key } })
@@ -200,7 +210,7 @@ export const linkRouter = router({
               break;
             }
           }
-        } else {
+        } else if (ref.type === "doc") {
           const doc = await loadDoc(ctx, ref.id);
           const resource = doc
             ? await docById()({ ctx, input: { id: ref.id } })

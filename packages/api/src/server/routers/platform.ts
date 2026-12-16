@@ -2,9 +2,12 @@ import { platformProcedure, router } from "../trpc";
 import {
   platformAnnouncementsRouter,
   platformAuditRouter,
+  platformEmailRouter,
+  platformFlagsRouter,
   platformHealthRouter,
   platformIpRouter,
   platformMaintenanceRouter,
+  platformSupportRouter,
 } from "./platform-ops";
 import { platformTenantsRouter } from "./platform-tenants";
 import { platformUsersRouter } from "./platform-users";
@@ -22,5 +25,8 @@ export const platformRouter = router({
   ipRules: platformIpRouter,
   announcements: platformAnnouncementsRouter,
   health: platformHealthRouter,
+  email: platformEmailRouter,
+  flags: platformFlagsRouter,
+  support: platformSupportRouter,
   audit: platformAuditRouter,
 });

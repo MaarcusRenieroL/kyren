@@ -7,12 +7,17 @@ import {
   invitations,
   members,
   organizations,
+  permissionOverrides,
   projects,
+  roleAssignments,
+  roles,
   tasks,
+  teamMembers,
   teams,
   users,
 } from "@kyren/db/schema";
 
+import { visibleActivityCondition } from "../activity";
 import { permissionProcedure, router } from "../trpc";
 
 const procedure = (permission: string) =>
@@ -44,13 +49,23 @@ export const adminRouter = router({
           ctx.db
             .select({ value: count() })
             .from(teams)
-            .where(eq(teams.organizationId, organizationId)),
+            .where(
+              and(
+                eq(teams.organizationId, organizationId),
+                isNull(teams.archivedAt),
+              ),
+            ),
         ),
         one(
           ctx.db
             .select({ value: count() })
             .from(projects)
-            .where(eq(projects.organizationId, organizationId)),
+            .where(
+              and(
+                eq(projects.organizationId, organizationId),
+                isNull(projects.deletedAt),
+              ),
+            ),
         ),
         one(
           ctx.db
@@ -77,11 +92,23 @@ export const adminRouter = router({
         and(eq(files.organizationId, organizationId), isNull(files.deletedAt)),
       );
 
+    const [canSeeAudit, visibleCondition] = await Promise.all([
+      ctx.permissions.can("audit_logs.view"),
+      visibleActivityCondition(ctx.permissions, await ctx.enabledModules()),
+    ]);
+
     const recent = await ctx.db
       .select({ event: activityEvents, name: users.name, email: users.email })
       .from(activityEvents)
       .leftJoin(users, eq(users.id, activityEvents.actorUserId))
-      .where(eq(activityEvents.organizationId, organizationId))
+      .where(
+        and(
+          eq(activityEvents.organizationId, organizationId),
+          canSeeAudit
+            ? undefined
+            : and(eq(activityEvents.auditOnly, false), visibleCondition),
+        ),
+      )
       .orderBy(desc(activityEvents.createdAt))
       .limit(8);
 
@@ -152,7 +179,7 @@ export const adminRouter = router({
       .where(
         and(eq(files.organizationId, organizationId), isNull(files.deletedAt)),
       )
-      .groupBy(users.name)
+      .groupBy(users.id, users.name)
       .orderBy(desc(sql`sum(${files.size})`))
       .limit(10);
 
@@ -165,7 +192,9 @@ export const adminRouter = router({
     const [docRow] = await ctx.db
       .select({ value: count() })
       .from(docs)
-      .where(eq(docs.organizationId, organizationId));
+      .where(
+        and(eq(docs.organizationId, organizationId), isNull(docs.deletedAt)),
+      );
 
     return {
       tasks: taskRow?.value ?? 0,
@@ -182,22 +211,94 @@ export const adminRouter = router({
   security: procedure("admin.view").query(async ({ ctx }) => {
     const organizationId = ctx.activeOrganization.id;
 
-    const privileged = await ctx.db
-      .select({
-        id: members.id,
-        name: users.name,
-        email: users.email,
-        role: members.role,
-        emailVerified: users.emailVerified,
-      })
-      .from(members)
-      .innerJoin(users, eq(users.id, members.userId))
-      .where(
-        and(
-          eq(members.organizationId, organizationId),
-          sql`${members.role} in ('owner', 'admin')`,
-        ),
+    const [allMembers, orgRoles, assignments, memberships, overrides] =
+      await Promise.all([
+        ctx.db
+          .select({
+            id: members.id,
+            userId: members.userId,
+            name: users.name,
+            email: users.email,
+            role: members.role,
+            emailVerified: users.emailVerified,
+          })
+          .from(members)
+          .innerJoin(users, eq(users.id, members.userId))
+          .where(eq(members.organizationId, organizationId)),
+        ctx.db
+          .select({
+            id: roles.id,
+            permissions: roles.permissions,
+          })
+          .from(roles)
+          .where(eq(roles.organizationId, organizationId)),
+        ctx.db
+          .select({
+            roleId: roleAssignments.roleId,
+            principalType: roleAssignments.principalType,
+            principalId: roleAssignments.principalId,
+          })
+          .from(roleAssignments)
+          .where(eq(roleAssignments.organizationId, organizationId)),
+        ctx.db
+          .select({
+            memberId: teamMembers.memberId,
+            teamId: teamMembers.teamId,
+          })
+          .from(teamMembers)
+          .innerJoin(teams, eq(teams.id, teamMembers.teamId))
+          .where(eq(teams.organizationId, organizationId)),
+        ctx.db
+          .select({
+            userId: permissionOverrides.userId,
+            permission: permissionOverrides.permission,
+            effect: permissionOverrides.effect,
+          })
+          .from(permissionOverrides)
+          .where(eq(permissionOverrides.organizationId, organizationId)),
+      ]);
+
+    const adminRoleIds = new Set(
+      orgRoles
+        .filter((r) => r.permissions.some((p) => p.startsWith("admin.")))
+        .map((r) => r.id),
+    );
+    const teamsByMember = new Map<string, Set<string>>();
+    for (const tm of memberships) {
+      let set = teamsByMember.get(tm.memberId);
+      if (!set) {
+        set = new Set();
+        teamsByMember.set(tm.memberId, set);
+      }
+      set.add(tm.teamId);
+    }
+
+    const privileged = allMembers.filter((m) => {
+      const baseRoles = m.role
+        .split(",")
+        .map((r) => r.trim())
+        .filter(Boolean);
+      if (baseRoles.includes("owner") || baseRoles.includes("admin")) {
+        return true;
+      }
+
+      const memberTeams = teamsByMember.get(m.id);
+      const hasAdminAssignment = assignments.some(
+        (a) =>
+          adminRoleIds.has(a.roleId) &&
+          ((a.principalType === "user" && a.principalId === m.userId) ||
+            (a.principalType === "team" &&
+              Boolean(memberTeams?.has(a.principalId)))),
       );
+      if (hasAdminAssignment) return true;
+
+      return overrides.some(
+        (o) =>
+          o.userId === m.userId &&
+          o.effect === "allow" &&
+          o.permission.startsWith("admin."),
+      );
+    });
 
     const stale = await ctx.db
       .select({

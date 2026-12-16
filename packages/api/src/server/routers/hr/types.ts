@@ -17,8 +17,11 @@ export const leaveTypes = [
   "other",
 ] as const;
 
-export const procedure = (permission: string, audit?: string[], also?: string[]) =>
-  permissionProcedure(permission, undefined, { module: "hr", audit, also });
+export const procedure = (
+  permission: string,
+  audit?: string[],
+  also?: string[],
+) => permissionProcedure(permission, undefined, { module: "hr", audit, also });
 
 /** Weekdays from `start` to `end`, both included. */
 export function countWeekdays(start: string, end: string) {
@@ -35,7 +38,7 @@ export function countWeekdays(start: string, end: string) {
   return days;
 }
 
-export const employeeInput = z.object({
+export const employeeBaseInput = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(120),
   email: z
     .string()
@@ -77,3 +80,12 @@ export const employeeInput = z.object({
     .nullable()
     .optional(),
 });
+
+export const employeeInput = employeeBaseInput.refine(
+  (value) =>
+    !value.startDate || !value.endDate || value.endDate >= value.startDate,
+  {
+    message: "The end date can't be before the start date.",
+    path: ["endDate"],
+  },
+);

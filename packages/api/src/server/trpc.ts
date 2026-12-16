@@ -1,4 +1,8 @@
-import { assertProtectedContext, assertPlatformContext, PLATFORM_ADMIN_ROLE } from "./trpc-procedure-guards";
+import {
+  assertProtectedContext,
+  assertPlatformContext,
+  PLATFORM_ADMIN_ROLE,
+} from "./trpc-procedure-guards";
 export { PLATFORM_ADMIN_ROLE };
 import { initTRPC, TRPCError } from "@trpc/server";
 import type { Decision, ResourceContext } from "@kyren/permissions";
@@ -30,6 +34,7 @@ const trpc = initTRPC
   });
 
 import { enforceBurstLimit } from "./burst-limit";
+import { clientIp } from "./client-ip";
 import { isUniqueViolation } from "./db-errors";
 import { maintenanceState } from "./platform-policy";
 
@@ -63,9 +68,9 @@ const auditGuard = trpc.middleware(async ({ ctx, type, meta, path, next }) => {
 });
 
 const burstLimit = trpc.middleware(({ ctx, type, next }) => {
-  if (ctx.user?.id) {
-    enforceBurstLimit(ctx.user.id, type);
-  }
+  const key = ctx.user?.id ?? `ip:${clientIp(ctx.headers) ?? "anon"}`;
+
+  enforceBurstLimit(key, type);
 
   return next();
 });

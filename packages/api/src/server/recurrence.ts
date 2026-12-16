@@ -93,10 +93,11 @@ export function occurrences(
     const start = at(index);
 
     if (start.getTime() >= to.getTime() || start.getTime() >= last) break;
-    if (
-      start.getTime() + length > from.getTime() &&
-      !skipped.has(dayOf(index))
-    ) {
+    const overlaps =
+      length === 0
+        ? start.getTime() >= from.getTime()
+        : start.getTime() + length > from.getTime();
+    if (overlaps && !skipped.has(dayOf(index))) {
       starts.push(start);
     }
   }

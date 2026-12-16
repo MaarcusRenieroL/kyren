@@ -4,6 +4,25 @@ import { activityEvents, employees, leaveRequests } from "@kyren/db/schema";
 
 type Database = Pick<typeof database, "select">;
 
+function todayInTimeZone(timeZone?: string): string {
+  const now = new Date();
+
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now);
+    } catch {
+      // Fall back to UTC if an invalid timezone is passed.
+    }
+  }
+
+  return now.toISOString().slice(0, 10);
+}
+
 /**
  * Members who are away today, with the date they are back (`null` when open
  * ended): switched on out of office, or on approved leave. Only the return date
@@ -12,6 +31,7 @@ type Database = Pick<typeof database, "select">;
 export async function awayUntilByMember(
   db: Database,
   organizationId: string,
+  timeZone?: string,
 ): Promise<Map<string, string | null>> {
   const events = await db
     .select({
@@ -45,7 +65,7 @@ export async function awayUntilByMember(
 
   const away = new Map<string, string | null>();
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInTimeZone(timeZone);
 
   latest.forEach((value, memberId) => {
     // A return date in the past means they are back.
@@ -72,7 +92,11 @@ export async function awayUntilByMember(
 
     if (!away.has(leave.memberId)) {
       away.set(leave.memberId, leave.endDate);
-    } else if (!existing || existing < leave.endDate) {
+    } else if (
+      existing !== null &&
+      existing !== undefined &&
+      existing < leave.endDate
+    ) {
       away.set(leave.memberId, leave.endDate);
     }
   }

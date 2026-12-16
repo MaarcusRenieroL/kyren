@@ -1,6 +1,12 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray, or } from "@kyren/db/drizzle";
-import { docs, projects, tasks, workLinks } from "@kyren/db/schema";
+import { and, eq, inArray, isNull, or } from "@kyren/db/drizzle";
+import {
+  docs,
+  projects,
+  roleAssignments,
+  tasks,
+  workLinks,
+} from "@kyren/db/schema";
 
 import {
   archiveProjectBySlugSchema,
@@ -33,6 +39,7 @@ export const projectLifecycleProcedures = {
           and(
             eq(projects.slug, slug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         )
         .limit(1);
@@ -108,6 +115,7 @@ export const projectLifecycleProcedures = {
           and(
             eq(projects.slug, slug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         );
 
@@ -174,6 +182,16 @@ export const projectLifecycleProcedures = {
         if (docIds.length) {
           await tx.delete(docs).where(inArray(docs.id, docIds));
         }
+
+        await tx
+          .delete(roleAssignments)
+          .where(
+            and(
+              eq(roleAssignments.organizationId, activeOrganization.id),
+              eq(roleAssignments.scopeType, "project"),
+              eq(roleAssignments.scopeId, existingProject.id),
+            ),
+          );
 
         const [row] = await tx
           .delete(projects)

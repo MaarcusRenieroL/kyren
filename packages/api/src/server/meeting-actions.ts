@@ -11,21 +11,21 @@ export function actionItemsOf(summary: string | null | undefined) {
   for (const raw of summary.split("\n")) {
     const line = raw.trim();
 
-    if (/^action items:?$/i.test(line)) {
+    if (/^(?:#{1,6}\s*)?\**\s*action items\s*:?\s*\**$/i.test(line)) {
       inList = true;
       continue;
     }
 
     if (!inList) continue;
 
-    const bullet = /^[-*•]\s+(.+)$/.exec(line);
+    const bullet = /^(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line);
 
     if (bullet) {
       items.push(bullet[1]!.trim().slice(0, 200));
-    } else if (line === "" ? items.length > 0 : /:$/.test(line)) {
+    } else if (items.length > 0 || line !== "") {
       break;
     }
   }
 
-  return items;
+  return items.slice(0, 20);
 }

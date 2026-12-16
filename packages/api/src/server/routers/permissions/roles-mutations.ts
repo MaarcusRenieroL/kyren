@@ -7,6 +7,7 @@ import { z } from "zod";
 import { buildChanges } from "@kyren/audit";
 
 import { assertHoldsAll } from "../../access";
+import { invalidatePermissionCache } from "../../permissions";
 import { permissionProcedure } from "../../trpc";
 import {
   assertOwnerForAdminRole,
@@ -67,6 +68,8 @@ export const roleMutationProcedures = {
 
         return created;
       });
+
+      await invalidatePermissionCache(ctx.activeOrganization.id);
 
       return role;
     }),
@@ -151,6 +154,8 @@ export const roleMutationProcedures = {
         return row!;
       });
 
+      await invalidatePermissionCache(ctx.activeOrganization.id);
+
       return updated;
     }),
 
@@ -182,6 +187,8 @@ export const roleMutationProcedures = {
           metadata: { before: summarizeRole(role) },
         });
       });
+
+      await invalidatePermissionCache(ctx.activeOrganization.id);
 
       return { id: role.id };
     }),
@@ -229,6 +236,8 @@ export const roleMutationProcedures = {
 
         return created;
       });
+
+      await invalidatePermissionCache(ctx.activeOrganization.id);
 
       return role;
     }),
@@ -285,6 +294,8 @@ export const roleMutationProcedures = {
 
         return row!;
       });
+
+      await invalidatePermissionCache(ctx.activeOrganization.id);
 
       return updated;
     }),

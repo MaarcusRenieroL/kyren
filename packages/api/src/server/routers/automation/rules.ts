@@ -14,7 +14,10 @@ import {
 } from "@kyren/db/drizzle";
 import { automations, projects, tasks } from "@kyren/db/schema";
 import { escalateDueTasks } from "../../automations/due-escalation";
-import { taskPrioritySchema, taskStatusSchema } from "../../../types/zod-schema";
+import {
+  taskPrioritySchema,
+  taskStatusSchema,
+} from "../../../types/zod-schema";
 import { channelAccess } from "../../chat";
 import { loadProjectById, projectFromInput } from "../../resources";
 import {
@@ -87,6 +90,34 @@ const smallConfig = z
   .optional()
   .default({});
 
+const COMPATIBLE_ACTIONS: Record<string, readonly string[]> = {
+  "task.status_changed": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.subtasks_all_done": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.blockers_resolved": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.created": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.due_date_approaching": ["set_priority"],
+  "chat.message_contains": ["post_to_channel", "create_task"],
+};
 
 export const automationRulesProcedures = {
   getAll: listProcedure("tasks.view", "tasks").query(async ({ ctx }) => {
@@ -160,7 +191,36 @@ export const automationRulesProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { db, activeOrganization } = ctx;
 
-      if (!input.projectId) await assertAnyPermission(ctx, [ORG_WIDE_RULES]);
+      if (!input.projectId) {
+        await assertAnyPermission(ctx, [ORG_WIDE_RULES]);
+      } else {
+        const [project] = await db
+          .select({ id: projects.id })
+          .from(projects)
+          .where(
+            and(
+              eq(projects.id, input.projectId),
+              eq(projects.organizationId, activeOrganization.id),
+              isNull(projects.deletedAt),
+            ),
+          )
+          .limit(1);
+
+        if (!project) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
+      }
+
+      const allowedActions = COMPATIBLE_ACTIONS[input.triggerEvent] ?? [];
+      if (!allowedActions.includes(input.actionType)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "That action cannot be used with this trigger.",
+        });
+      }
 
       // Rules that touch chat can only use conversations the creator can post
       // in, and a message trigger needs words to look for.
@@ -265,5 +325,4 @@ export const automationRulesProcedures = {
         return created;
       });
     }),
-
 };

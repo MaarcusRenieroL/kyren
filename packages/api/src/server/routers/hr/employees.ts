@@ -46,6 +46,34 @@ export async function assertLinks(
     }
 
     await findEmployee(ctx, input.managerId);
+
+    if (selfId) {
+      const seen = new Set<string>([selfId]);
+      let cursor: string | null = input.managerId;
+
+      while (cursor) {
+        if (seen.has(cursor)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "That reporting line creates a cycle.",
+          });
+        }
+        seen.add(cursor);
+
+        const [mgr] = await ctx.db
+          .select({ managerId: employees.managerId })
+          .from(employees)
+          .where(
+            and(
+              eq(employees.id, cursor),
+              eq(employees.organizationId, organizationId),
+            ),
+          )
+          .limit(1);
+
+        cursor = mgr?.managerId ?? null;
+      }
+    }
   }
 
   if (input.memberId) {
@@ -108,6 +136,18 @@ export const hrEmployeeProcedures = {
   create: procedure("hr.manage", ["employee.added"])
     .input(employeeInput)
     .mutation(async ({ ctx, input }) => {
+      if (input.memberId) {
+        const self = await currentMemberId(ctx);
+
+        if (input.memberId === self) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "Another HR manager has to link a record to your own account.",
+          });
+        }
+      }
+
       await assertLinks(ctx, input);
 
       return ctx.db.transaction(async (tx) => {

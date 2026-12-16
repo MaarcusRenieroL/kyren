@@ -111,15 +111,13 @@ export const taskOverviewProcedures = {
         .where(and(active, gte(tasks.updatedAt, weekAgo))),
       db
         .select({ count: count() })
-        .from(activityEvents)
-        .innerJoin(tasks, eq(sql`${tasks.id}::text`, activityEvents.targetId))
+        .from(tasks)
         .where(
           and(
             active,
-            eq(activityEvents.organizationId, organizationId),
-            eq(activityEvents.action, "task.status_changed"),
-            sql`${activityEvents.metadata}->'changes'->0->>'to' = 'done'`,
-            gte(activityEvents.createdAt, weekAgo),
+            eq(tasks.status, "done"),
+            isNotNull(tasks.completedAt),
+            gte(tasks.completedAt, weekAgo),
           ),
         ),
       db

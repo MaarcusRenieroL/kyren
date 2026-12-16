@@ -75,8 +75,6 @@ async function findOrganization(db: typeof Database, id: string) {
   return organization;
 }
 
-
-
 export const platformTenantsDirectoryProcedures = {
   list: platformProcedure
     .input(
@@ -120,10 +118,12 @@ export const platformTenantsDirectoryProcedures = {
             createdAt: organizations.createdAt,
             suspendedAt: organizations.suspendedAt,
             deletionScheduledFor: organizations.deletionScheduledFor,
-            members: sql<number>`(select count(*)::int from ${members} where ${members.organizationId} = "organization"."id")`,
+            members: count(members.id),
           })
           .from(organizations)
+          .leftJoin(members, eq(members.organizationId, organizations.id))
           .where(where)
+          .groupBy(organizations.id)
           .orderBy(desc(organizations.createdAt))
           .limit(pageSize)
           .offset((input.page - 1) * pageSize),
@@ -172,7 +172,10 @@ export const platformTenantsDirectoryProcedures = {
       .from(members)
       .innerJoin(users, eq(users.id, members.userId))
       .where(
-        and(eq(members.organizationId, input.id), eq(members.role, "owner")),
+        and(
+          eq(members.organizationId, input.id),
+          sql`'owner' = any(string_to_array(replace(${members.role}, ' ', ''), ','))`,
+        ),
       );
     const history = await ctx.db
       .select()
@@ -194,5 +197,4 @@ export const platformTenantsDirectoryProcedures = {
       },
     };
   }),
-
 };

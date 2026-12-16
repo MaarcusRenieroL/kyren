@@ -6,6 +6,7 @@ import { z } from "zod";
 import { currentMemberId } from "../chat";
 import { eraseMember, exportMemberData } from "../privacy";
 import {
+  assertRecentSignIn,
   permissionProcedure,
   protectedProcedure,
   router,
@@ -116,30 +117,31 @@ export const privacyRouter = router({
     .mutation(async ({ ctx, input }) => {
       await assertMayEraseMember(ctx, input.memberId);
 
-      const label = await memberLabel(ctx, input.memberId);
-      const result = await eraseMember(ctx.db, {
+      await memberLabel(ctx, input.memberId);
+      return eraseMember(ctx.db, {
         organizationId: ctx.activeOrganization.id,
         memberId: input.memberId,
         redactContent: input.redactContent,
-      });
-
-      await ctx.audit.record(ctx.db, {
-        action: "privacy.erased",
-        target: { id: input.memberId, label },
-        metadata: {
-          redactContent: input.redactContent,
-          accountErased: result.accountErased,
+        onAfterErase: async (tx, result) => {
+          await ctx.audit.record(tx, {
+            action: "privacy.erased",
+            target: { id: input.memberId, label: "Erased member" },
+            metadata: {
+              redactContent: input.redactContent,
+              accountErased: result.accountErased,
+            },
+          });
         },
       });
-
-      return result;
     }),
 
-  /** A person asks to be erased. They must type their own email to confirm. */
+  /** A person asks to be erased. They must type their own email to confirm and have a recent sign-in. */
   eraseMine: protectedProcedure
     .meta({ audit: ["privacy.erased"] })
     .input(z.object({ confirmEmail: z.string().trim().max(320) }))
     .mutation(async ({ ctx, input }) => {
+      assertRecentSignIn(ctx.session?.session.createdAt);
+
       if (input.confirmEmail.toLowerCase() !== ctx.user.email.toLowerCase()) {
         throw new TRPCError({
           code: "BAD_REQUEST",
@@ -148,18 +150,17 @@ export const privacyRouter = router({
       }
 
       const memberId = await currentMemberId(ctx as OrganizationContext);
-      const result = await eraseMember(ctx.db, {
+      return eraseMember(ctx.db, {
         organizationId: ctx.activeOrganization!.id,
         memberId,
         redactContent: false,
+        onAfterErase: async (tx, result) => {
+          await ctx.audit.record(tx, {
+            action: "privacy.erased",
+            target: { id: memberId, label: "themselves" },
+            metadata: { accountErased: result.accountErased },
+          });
+        },
       });
-
-      await ctx.audit.record(ctx.db, {
-        action: "privacy.erased",
-        target: { id: memberId, label: "themselves" },
-        metadata: { accountErased: result.accountErased },
-      });
-
-      return result;
     }),
 });

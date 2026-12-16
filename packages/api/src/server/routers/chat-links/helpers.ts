@@ -217,6 +217,7 @@ export async function discussionChannel(
         eq(chatChannels.linkType, item.type),
         eq(chatChannels.linkId, item.id),
         eq(chatChannels.kind, "channel"),
+        isNull(chatChannels.archivedAt),
         or(
           eq(chatChannels.visibility, "public"),
           eq(chatChannels.discussion, true),

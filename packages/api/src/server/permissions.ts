@@ -20,6 +20,28 @@ import {
   type ResourceContext,
 } from "@kyren/permissions";
 
+import { cacheDel, cacheDelPrefix, cacheGet, cacheSet } from "./redis";
+
+const SNAPSHOT_TTL_SECONDS = 30;
+
+function snapshotCacheKey(organizationId: string, userId: string): string {
+  return `perm:snap:${organizationId}:${userId}`;
+}
+
+/** Invalidates cached permission snapshots for one user or an entire organization. */
+export async function invalidatePermissionCache(
+  organizationId: string,
+  userId?: string,
+): Promise<void> {
+  if (userId) {
+    await cacheDel(snapshotCacheKey(organizationId, userId));
+
+    return;
+  }
+
+  await cacheDelPrefix(`perm:snap:${organizationId}:`);
+}
+
 type Database = typeof database;
 
 function toBaseRole(value: string | null | undefined): BaseRole | null {
@@ -41,7 +63,12 @@ export async function loadPermissionSnapshot(
   organizationId: string,
   userId: string,
 ): Promise<PermissionSnapshot> {
-  await ensureSystemRoles(db, organizationId);
+  const cacheKey = snapshotCacheKey(organizationId, userId);
+  const cached = await cacheGet<PermissionSnapshot>(cacheKey);
+
+  if (cached) {
+    return cached;
+  }
 
   const [member] = await db
     .select({ id: members.id, role: members.role })
@@ -54,35 +81,36 @@ export async function loadPermissionSnapshot(
     )
     .limit(1);
 
-  const teamRows = member
-    ? await db
-        .select({ teamId: teamMembers.teamId })
-        .from(teamMembers)
-        .where(eq(teamMembers.memberId, member.id))
-    : [];
+  if (member) {
+    await ensureSystemRoles(db, organizationId);
+  }
+
+  const [teamRows, roleRows, assignmentRows, overrideRows] = await Promise.all([
+    member
+      ? db
+          .select({ teamId: teamMembers.teamId })
+          .from(teamMembers)
+          .where(eq(teamMembers.memberId, member.id))
+      : Promise.resolve([]),
+    db.select().from(roles).where(eq(roles.organizationId, organizationId)),
+    db
+      .select()
+      .from(roleAssignments)
+      .where(eq(roleAssignments.organizationId, organizationId)),
+    db
+      .select()
+      .from(permissionOverrides)
+      .where(
+        and(
+          eq(permissionOverrides.organizationId, organizationId),
+          eq(permissionOverrides.userId, userId),
+        ),
+      ),
+  ]);
+
   const teamIds = teamRows.map((row) => row.teamId);
 
-  const roleRows = await db
-    .select()
-    .from(roles)
-    .where(eq(roles.organizationId, organizationId));
-
-  const assignmentRows = await db
-    .select()
-    .from(roleAssignments)
-    .where(eq(roleAssignments.organizationId, organizationId));
-
-  const overrideRows = await db
-    .select()
-    .from(permissionOverrides)
-    .where(
-      and(
-        eq(permissionOverrides.organizationId, organizationId),
-        eq(permissionOverrides.userId, userId),
-      ),
-    );
-
-  return {
+  const snapshot: PermissionSnapshot = {
     organizationId,
     userId,
     baseRole: toBaseRole(member?.role),
@@ -117,6 +145,10 @@ export async function loadPermissionSnapshot(
       reason: override.reason,
     })),
   };
+
+  await cacheSet(cacheKey, snapshot, SNAPSHOT_TTL_SECONDS);
+
+  return snapshot;
 }
 
 export type PermissionContext = {

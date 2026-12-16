@@ -4,7 +4,11 @@ import { members, users, whiteboards } from "@kyren/db/schema";
 import { z } from "zod";
 import { holdsOwn } from "../../access";
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 
 const uuid = z.string().uuid();
 
@@ -15,10 +19,11 @@ const procedure = (permission: string, audit?: string[], also?: string[]) =>
     also,
   });
 
+import { clearBoardPresence } from "./presence";
+import { publishOrgEvent } from "../../event-bus";
 import {
   boardElement,
   boardElements,
-  type BoardElement,
   mergeBoard,
   title,
   tooLarge,
@@ -67,18 +72,6 @@ async function manageable(
   return board;
 }
 
-/** Who has each board open: board id → member id → name and last seen. */
-const viewers = new Map<
-  string,
-  Map<
-    string,
-    { name: string; at: number; cursor: { x: number; y: number } | null }
-  >
->();
-/** Someone is "here" until 20 seconds after their last check-in. */
-const PRESENCE_MS = 20_000;
-
-
 export const whiteboardMutationsProcedures = {
   create: procedure("whiteboards.edit", ["whiteboard.created"])
     .input(z.object({ title }))
@@ -114,70 +107,79 @@ export const whiteboardMutationsProcedures = {
   save: procedure("whiteboards.edit")
     .input(z.object({ id: uuid, elements: boardElements }))
     .mutation(async ({ ctx, input }) => {
-      return ctx.db.transaction(async (tx) => {
-        const [board] = await tx
-          .select({ id: whiteboards.id, elements: whiteboards.elements })
-          .from(whiteboards)
-          .where(
-            and(
-              eq(whiteboards.id, input.id),
-              eq(whiteboards.organizationId, ctx.activeOrganization.id),
-              // A board in the trash takes no more drawing.
-              isNull(whiteboards.deletedAt),
-            ),
-          )
-          .limit(1)
-          .for("update");
+      return ctx.db
+        .transaction(async (tx) => {
+          const [board] = await tx
+            .select({ id: whiteboards.id, elements: whiteboards.elements })
+            .from(whiteboards)
+            .where(
+              and(
+                eq(whiteboards.id, input.id),
+                eq(whiteboards.organizationId, ctx.activeOrganization.id),
+                // A board in the trash takes no more drawing.
+                isNull(whiteboards.deletedAt),
+              ),
+            )
+            .limit(1)
+            .for("update");
 
-        if (!board) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Board not found.",
+          if (!board) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Board not found.",
+            });
+          }
+
+          const stored = z.array(boardElement).safeParse(board.elements);
+
+          // Never merge into data that can't be read: it would be overwritten.
+          if (!stored.success) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message:
+                "This board's data couldn't be read. It has not been changed.",
+            });
+          }
+
+          // A comment is signed by whoever first pinned it, as the server
+          // knows them, never by a name the editor sends.
+          const signer = ctx.user.name || ctx.user.email;
+          const authors = new Map(
+            stored.data
+              .filter((element) => element.type === "comment")
+              .map((element) => [element.id, element.author]),
+          );
+          const incoming = input.elements.map((element) =>
+            element.type === "comment" && !element.deleted
+              ? { ...element, author: authors.get(element.id) ?? signer }
+              : element,
+          );
+          const merged = boardElements.safeParse(
+            mergeBoard(stored.data, incoming),
+          );
+
+          if (!merged.success) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: tooLarge });
+          }
+
+          const elements = merged.data;
+          const savedAt = new Date();
+
+          await tx
+            .update(whiteboards)
+            .set({ elements, updatedAt: savedAt })
+            .where(eq(whiteboards.id, board.id));
+
+          return { elements, savedAt: savedAt.toISOString() };
+        })
+        .then((result) => {
+          void publishOrgEvent(ctx.activeOrganization.id, {
+            type: "whiteboard.updated",
+            boardId: input.id,
           });
-        }
 
-        const stored = z.array(boardElement).safeParse(board.elements);
-
-        // Never merge into data that can't be read: it would be overwritten.
-        if (!stored.success) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message:
-              "This board's data couldn't be read. It has not been changed.",
-          });
-        }
-
-        // A comment is signed by whoever first pinned it, as the server
-        // knows them, never by a name the editor sends.
-        const signer = ctx.user.name || ctx.user.email;
-        const authors = new Map(
-          stored.data
-            .filter((element) => element.type === "comment")
-            .map((element) => [element.id, element.author]),
-        );
-        const incoming = input.elements.map((element) =>
-          element.type === "comment" && !element.deleted
-            ? { ...element, author: authors.get(element.id) ?? signer }
-            : element,
-        );
-        const merged = boardElements.safeParse(
-          mergeBoard(stored.data, incoming),
-        );
-
-        if (!merged.success) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: tooLarge });
-        }
-
-        const elements = merged.data;
-        const savedAt = new Date();
-
-        await tx
-          .update(whiteboards)
-          .set({ elements, updatedAt: savedAt })
-          .where(eq(whiteboards.id, board.id));
-
-        return { elements, savedAt: savedAt.toISOString() };
-      });
+          return result;
+        });
     }),
 
   rename: procedure(
@@ -225,6 +227,8 @@ export const whiteboardMutationsProcedures = {
           target: { id: board.id, label: board.title },
         });
       });
+
+      clearBoardPresence(board.id);
 
       return { id: board.id };
     }),

@@ -96,10 +96,23 @@ export const calendarEventsProcedures = {
 
       assertUntil(data, event.timeZone);
 
+      const newStartDay = occurrenceDay(
+        { allDay: data.allDay, timeZone: event.timeZone },
+        data.startsAt,
+      );
+      const nextSkipped =
+        !data.repeat || data.repeat !== event.repeat
+          ? []
+          : event.skipped.filter(
+              (d) =>
+                d >= newStartDay &&
+                (!data.repeatUntil || d <= data.repeatUntil),
+            );
+
       await ctx.db.transaction(async (tx) => {
         await tx
           .update(calendarEvents)
-          .set({ ...data, updatedAt: new Date() })
+          .set({ ...data, skipped: nextSkipped, updatedAt: new Date() })
           .where(eq(calendarEvents.id, event.id));
         await ctx.audit.record(tx, {
           action: "calendar.event_updated",

@@ -25,7 +25,11 @@ import {
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 
 export const uuid = z.string().uuid();
 export const folders = ["inbox", "starred", "sent", "drafts", "trash"] as const;
@@ -244,14 +248,19 @@ export async function writeMessage(
       });
     }
 
+    const toIds = [...new Set(input.to)];
+    const ccIds = [...new Set(input.cc)].filter(
+      (value) => !toIds.includes(value),
+    );
     const rows = [
-      ...input.to.map((memberIdValue) => ({
+      ...toIds.map((memberIdValue) => ({
         memberId: memberIdValue,
         kind: "to",
       })),
-      ...input.cc
-        .filter((value) => !input.to.includes(value))
-        .map((memberIdValue) => ({ memberId: memberIdValue, kind: "cc" })),
+      ...ccIds.map((memberIdValue) => ({
+        memberId: memberIdValue,
+        kind: "cc",
+      })),
     ];
 
     if (rows.length) {

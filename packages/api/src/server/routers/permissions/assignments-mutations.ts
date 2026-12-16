@@ -4,6 +4,7 @@ import { roleAssignments, teams } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { assertHoldsAll } from "../../access";
+import { invalidatePermissionCache } from "../../permissions";
 import { assertAnyPermission, protectedProcedure } from "../../trpc";
 import {
   assertMayModifyUser,
@@ -12,13 +13,7 @@ import {
   loadRole,
   resolveScope,
 } from "./helpers";
-import {
-  assignKeys,
-  conflict,
-  notFound,
-  scopeSchema,
-  uuid,
-} from "./types";
+import { assignKeys, conflict, notFound, scopeSchema, uuid } from "./types";
 
 export const assignmentMutationProcedures = {
   assign: protectedProcedure
@@ -151,6 +146,8 @@ export const assignmentMutationProcedures = {
         return created;
       });
 
+      await invalidatePermissionCache(ctx.activeOrganization.id);
+
       return assignment;
     }),
 
@@ -242,6 +239,8 @@ export const assignmentMutationProcedures = {
           });
         }
       });
+
+      await invalidatePermissionCache(ctx.activeOrganization.id);
 
       return { id: assignment.id };
     }),

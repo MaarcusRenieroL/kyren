@@ -10,6 +10,7 @@ import {
 import { memberProfiles, readableChannelIds } from "../../chat";
 import { visibleDocsCondition } from "../../access";
 import { type OrganizationContext } from "../../trpc";
+import { canReadFile } from "../files/access";
 import { type ChatEntityRef, type Row } from "./types";
 
 const internalRef =
@@ -244,31 +245,22 @@ export async function resolveEntities(
   }
 
   if (fileIds.length) {
-    const all = await ctx.db
-      .select({
-        id: files.id,
-        name: files.name,
-        mimeType: files.mimeType,
-        size: files.size,
-      })
-      .from(files)
-      .where(
-        and(
-          eq(files.organizationId, orgId),
-          inArray(files.id, fileIds),
-          isNull(files.deletedAt),
-        ),
-      );
+    for (const fileId of fileIds) {
+      const file = await canReadFile(ctx, fileId);
 
-    for (const file of all) {
-      found.set(`files:${file.id}`, {
-        type: "file",
-        id: file.id,
-        title: file.name,
-        subtitle: `${Math.max(1, Math.round(file.size / 1024))} KB`,
-        mimeType: file.mimeType,
-        href: `/api/files/${file.id}`,
-      });
+      found.set(
+        `files:${fileId}`,
+        file
+          ? {
+              type: "file",
+              id: file.id,
+              title: file.name,
+              subtitle: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+              mimeType: file.mimeType,
+              href: `/api/files/${file.id}`,
+            }
+          : { type: "missing", href: `/api/files/${fileId}` },
+      );
     }
   }
 

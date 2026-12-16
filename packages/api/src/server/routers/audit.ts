@@ -145,74 +145,116 @@ export const auditRouter = router({
       };
     }),
 
-  // CSV of the current filter, up to 50,000 rows. Recorded as an event.
+  // CSV of the current filter, up to 50,000 rows, paged in batches to avoid
+  // loading all 50,000 rows into memory at once. Recorded as an event.
   export: permissionProcedure("audit_logs.export", undefined, {
     audit: ["audit.exported"],
   })
     .input(filterSchema)
     .mutation(async ({ ctx, input }) => {
-      const rows = await ctx.db
-        .select(columns)
-        .from(activityEvents)
-        .leftJoin(users, eq(users.id, activityEvents.actorUserId))
-        .where(and(...filterConditions(ctx.activeOrganization.id, input)))
-        .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
-        .limit(maxExportRows + 1);
+      const batchSize = 2_000;
+      const lines: string[] = [
+        buildCsv(
+          [
+            "time",
+            "actor",
+            "action",
+            "event",
+            "description",
+            "target_type",
+            "target_id",
+            "target",
+            "project_id",
+            "team_id",
+            "audit_only",
+            "ip",
+            "user_agent",
+            "request_id",
+          ],
+          [],
+        ),
+      ];
+      let cursor: string | undefined;
+      let rowCount = 0;
+      let truncated = false;
+      const baseConditions = filterConditions(ctx.activeOrganization.id, input);
 
-      const truncated = rows.length > maxExportRows;
-      const exported = truncated ? rows.slice(0, maxExportRows) : rows;
+      while (rowCount < maxExportRows) {
+        const remaining = maxExportRows - rowCount;
+        const take = Math.min(batchSize, remaining) + 1;
+        const rows = await ctx.db
+          .select(columns)
+          .from(activityEvents)
+          .leftJoin(users, eq(users.id, activityEvents.actorUserId))
+          .where(and(...baseConditions, cursorCondition(cursor)))
+          .orderBy(desc(activityEvents.createdAt), desc(activityEvents.id))
+          .limit(take);
 
-      // Metadata is left out of the file on purpose: it can hold full
-      // before and after values. The sentence and the changes are enough.
-      const csv = buildCsv(
-        [
-          "time",
-          "actor",
-          "action",
-          "event",
-          "description",
-          "target_type",
-          "target_id",
-          "target",
-          "project_id",
-          "team_id",
-          "audit_only",
-          "ip",
-          "user_agent",
-          "request_id",
-        ],
-        exported.map((row) => [
-          row.createdAt,
-          row.actorName ||
-            row.actorEmail ||
-            (row.actorUserId ? "Deleted user" : "System"),
-          row.action,
-          getAuditEvent(row.action)?.label ?? row.action,
-          describeEvent(
-            {
-              action: row.action,
-              targetType: row.targetType,
-              targetLabel: row.targetLabel,
-              metadata: row.metadata,
-            },
-            actorName(
-              row.actorName || row.actorEmail
-                ? { name: row.actorName, email: row.actorEmail }
-                : null,
-              row.actorUserId,
-            ),
-          ),
-          row.targetType,
-          row.targetId,
-          row.targetLabel,
-          row.projectId,
-          row.teamId,
-          row.auditOnly,
-          row.ip,
-          row.userAgent,
-          row.requestId,
-        ]),
-      );
+        if (!rows.length) break;
+
+        const hasMoreInBatch = rows.length > Math.min(batchSize, remaining);
+        const batch = hasMoreInBatch
+          ? rows.slice(0, Math.min(batchSize, remaining))
+          : rows;
+
+        if (batch.length) {
+          lines.push(
+            batch
+              .map((row) =>
+                buildCsv(
+                  [],
+                  [
+                    [
+                      row.createdAt,
+                      row.actorName ||
+                        row.actorEmail ||
+                        (row.actorUserId ? "Deleted user" : "System"),
+                      row.action,
+                      getAuditEvent(row.action)?.label ?? row.action,
+                      describeEvent(
+                        {
+                          action: row.action,
+                          targetType: row.targetType,
+                          targetLabel: row.targetLabel,
+                          metadata: row.metadata,
+                        },
+                        actorName(
+                          row.actorName || row.actorEmail
+                            ? { name: row.actorName, email: row.actorEmail }
+                            : null,
+                          row.actorUserId,
+                        ),
+                      ),
+                      row.targetType,
+                      row.targetId,
+                      row.targetLabel,
+                      row.projectId,
+                      row.teamId,
+                      row.auditOnly,
+                      row.ip,
+                      row.userAgent,
+                      row.requestId,
+                    ],
+                  ],
+                )
+                  .split("\r\n")
+                  .slice(1)
+                  .join("\r\n"),
+              )
+              .join("\r\n"),
+          );
+          rowCount += batch.length;
+          cursor = encodeCursor(batch[batch.length - 1]!);
+        }
+
+        if (rowCount >= maxExportRows && hasMoreInBatch) {
+          truncated = true;
+          break;
+        }
+        if (!hasMoreInBatch) break;
+      }
+
+      const csv = lines.join("\r\n");
 
       await ctx.db.transaction(async (tx) => {
         await ctx.audit.record(tx, {
@@ -220,7 +262,7 @@ export const auditRouter = router({
           target: { id: ctx.activeOrganization.id, label: "Audit log" },
           metadata: {
             filter: input,
-            rowCount: exported.length,
+            rowCount,
             truncated,
           },
         });
@@ -228,7 +270,7 @@ export const auditRouter = router({
 
       return {
         csv,
-        rowCount: exported.length,
+        rowCount,
         truncated,
         filename: `audit-log-${new Date().toISOString().slice(0, 10)}.csv`,
       };

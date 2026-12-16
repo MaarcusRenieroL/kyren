@@ -1,6 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq, inArray, isNull } from "@kyren/db/drizzle";
-import { members, projects, tasks, teams, users, workLinks } from "@kyren/db/schema";
+import {
+  members,
+  projects,
+  tasks,
+  teams,
+  users,
+  workLinks,
+} from "@kyren/db/schema";
 
 import { getProjectBySlugSchema } from "../../../types/zod-schema";
 import { loadProjectBySlug, projectBySlug } from "../../resources";
@@ -38,6 +45,7 @@ export const projectDependenciesProcedures = {
           and(
             eq(projects.slug, slug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         );
 
@@ -69,6 +77,7 @@ export const projectDependenciesProcedures = {
             eq(tasks.projectId, project.id),
             eq(tasks.organizationId, activeOrganization.id),
             isNull(tasks.deletedAt),
+            isNull(tasks.archivedAt),
           ),
         )
         .orderBy(asc(tasks.taskNumber));
@@ -126,44 +135,69 @@ export const projectDependenciesProcedures = {
       }
 
       const stages = new Map<string, number>();
+      const inDegree = new Map<string, number>();
       for (const t of projectTasks) {
         stages.set(t.id, 0);
+        inDegree.set(t.id, (incoming.get(t.id) ?? []).length);
       }
 
-      for (let iter = 0; iter < projectTasks.length; iter++) {
-        let changed = false;
-        for (const link of links) {
-          const uStage = stages.get(link.sourceId) ?? 0;
-          const vStage = stages.get(link.targetId) ?? 0;
-          if (vStage <= uStage) {
-            stages.set(link.targetId, uStage + 1);
-            changed = true;
+      const queue: string[] = [];
+      for (const t of projectTasks) {
+        if ((inDegree.get(t.id) ?? 0) === 0) {
+          queue.push(t.id);
+        }
+      }
+
+      let head = 0;
+      while (head < queue.length) {
+        const u = queue[head++]!;
+        const uStage = stages.get(u) ?? 0;
+        for (const v of outgoing.get(u) ?? []) {
+          if ((stages.get(v) ?? 0) <= uStage) {
+            stages.set(v, uStage + 1);
+          }
+          const nextDeg = (inDegree.get(v) ?? 0) - 1;
+          inDegree.set(v, nextDeg);
+          if (nextDeg === 0) {
+            queue.push(v);
           }
         }
-        if (!changed) break;
       }
 
       const memoPath = new Map<string, string[]>();
       // Tasks on the path being walked; a link back to one is a loop, and
       // following it would never end.
       const walking = new Set<string>();
-      function getLongestChain(id: string): string[] {
-        if (memoPath.has(id)) return memoPath.get(id)!;
+      function getLongestChain(id: string): {
+        path: string[];
+        cyclic: boolean;
+      } {
+        if (memoPath.has(id)) return { path: memoPath.get(id)!, cyclic: false };
         walking.add(id);
-        const children = (outgoing.get(id) ?? []).filter(
-          (cid) => taskMap.get(cid)?.status !== "done" && !walking.has(cid),
-        );
+        let hitCycle = false;
+        const children: string[] = [];
+        for (const cid of outgoing.get(id) ?? []) {
+          if (taskMap.get(cid)?.status === "done") continue;
+          if (walking.has(cid)) {
+            hitCycle = true;
+            continue;
+          }
+          children.push(cid);
+        }
         let bestChildPath: string[] = [];
         for (const cid of children) {
-          const childPath = getLongestChain(cid);
-          if (childPath.length > bestChildPath.length) {
-            bestChildPath = childPath;
+          const child = getLongestChain(cid);
+          if (child.cyclic) hitCycle = true;
+          if (child.path.length > bestChildPath.length) {
+            bestChildPath = child.path;
           }
         }
         const result = [id, ...bestChildPath];
         walking.delete(id);
-        memoPath.set(id, result);
-        return result;
+        if (!hitCycle) {
+          memoPath.set(id, result);
+        }
+        return { path: result, cyclic: hitCycle };
       }
 
       let longestCriticalChain: string[] = [];
@@ -173,7 +207,7 @@ export const projectDependenciesProcedures = {
             (bid) => taskMap.get(bid)?.status !== "done",
           );
           if (openBlockers.length === 0) {
-            const chain = getLongestChain(t.id);
+            const chain = getLongestChain(t.id).path;
             if (chain.length > longestCriticalChain.length) {
               longestCriticalChain = chain;
             }

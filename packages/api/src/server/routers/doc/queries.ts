@@ -12,11 +12,7 @@ import {
 import { visibleDocsCondition } from "../../access";
 import { docById, docBySlug } from "../../resources";
 import { listProcedure, permissionProcedure } from "../../trpc";
-import {
-  getDocForActiveOrganization,
-  plainContent,
-  shareOf,
-} from "./helpers";
+import { getDocForActiveOrganization, plainContent, shareOf } from "./helpers";
 
 export const docQueriesProcedures = {
   getAll: listProcedure("docs.view", "docs")
@@ -114,6 +110,8 @@ export const docQueriesProcedures = {
         );
       }
 
+      const normalizedQuery = sql`regexp_replace(regexp_replace(${query}, '[[][ xX][]]|[#>\`*_|]+|-{2,}', ' ', 'g'), '[[:space:]]+', ' ', 'g')`;
+
       return db
         .select({
           id: docs.id,
@@ -127,8 +125,8 @@ export const docQueriesProcedures = {
           createdBy: users.name,
           createdByUserId: members.userId,
           projectKey: projects.taskKeyPrefix,
-          // About 160 characters of plain text around the first match.
-          snippet: sql<string>`substr(${plainContent}, greatest(strpos(lower(${plainContent}), lower(${query})) - 50, 1), 160)`,
+          // About 160 characters of plain text around the first match, or empty if the match was only in title/metadata.
+          snippet: sql<string>`case when ${query} <> '' and strpos(lower(${plainContent}), lower(${normalizedQuery})) > 0 then substr(${plainContent}, greatest(strpos(lower(${plainContent}), lower(${normalizedQuery})) - 50, 1), 160) else '' end`,
           deletedAt: docs.deletedAt,
           createdAt: docs.createdAt,
           updatedAt: docs.updatedAt,

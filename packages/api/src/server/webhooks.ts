@@ -127,14 +127,15 @@ export async function deliverDueWebhooks(
   let failed = 0;
 
   for (const { id } of due) {
+    const attemptNow = options.now ?? new Date();
     const [claimed] = await db
       .update(webhookDeliveries)
-      .set({ nextAttemptAt: new Date(now.getTime() + 5 * 60_000) })
+      .set({ nextAttemptAt: new Date(attemptNow.getTime() + 5 * 60_000) })
       .where(
         and(
           eq(webhookDeliveries.id, id),
           eq(webhookDeliveries.status, "pending"),
-          lte(webhookDeliveries.nextAttemptAt, now),
+          lte(webhookDeliveries.nextAttemptAt, attemptNow),
         ),
       )
       .returning();
@@ -156,7 +157,7 @@ export async function deliverDueWebhooks(
     }
 
     const body = JSON.stringify(claimed.payload);
-    const timestamp = Math.floor(now.getTime() / 1000);
+    const timestamp = Math.floor(attemptNow.getTime() / 1000);
     const attempts = claimed.attempts + 1;
     let status: number | null = null;
     let error: string | null = null;
@@ -165,9 +166,9 @@ export async function deliverDueWebhooks(
       status = await send(endpoint.url, body, {
         "content-type": "application/json",
         "user-agent": "Kyren-Webhooks/1.0",
-        "x-zentro-event": claimed.event,
-        "x-zentro-delivery": claimed.id,
-        "x-zentro-signature": `t=${timestamp},${signWebhook(endpoint.secret, timestamp, body)}`,
+        "x-kyren-event": claimed.event,
+        "x-kyren-delivery": claimed.id,
+        "x-kyren-signature": `t=${timestamp},${signWebhook(endpoint.secret, timestamp, body)}`,
       });
     } catch (caught) {
       error = caught instanceof Error ? caught.message.slice(0, 300) : "Failed";
@@ -198,7 +199,7 @@ export async function deliverDueWebhooks(
         responseStatus: status,
         lastError: error ?? `The receiver answered ${status}.`,
         nextAttemptAt: new Date(
-          now.getTime() + (backoffMinutes[attempts - 1] ?? 360) * 60_000,
+          attemptNow.getTime() + (backoffMinutes[attempts - 1] ?? 360) * 60_000,
         ),
       })
       .where(eq(webhookDeliveries.id, id));

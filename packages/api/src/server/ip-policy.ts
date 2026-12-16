@@ -93,16 +93,36 @@ export function isValidCidr(cidr: string) {
   );
 }
 
-const ttlMs = 30_000;
+const ttlMs = 5_000;
+const maxCacheSize = 2_000;
 const cache = new Map<
   string,
   { enabled: boolean; ranges: string[]; until: number }
 >();
 
+function setBounded<K, V extends { until: number }>(
+  map: Map<K, V>,
+  key: K,
+  value: V,
+  now: number,
+) {
+  if (map.size >= maxCacheSize) {
+    for (const [k, entry] of map) {
+      if (entry.until <= now) map.delete(k);
+    }
+    if (map.size >= maxCacheSize) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
+    }
+  }
+  map.set(key, value);
+}
+
 async function policy(db: typeof Database, organizationId: string) {
+  const now = Date.now();
   const hit = cache.get(organizationId);
 
-  if (hit && hit.until > Date.now()) return hit;
+  if (hit && hit.until > now) return hit;
 
   const [org] = await db
     .select({ enabled: organizations.ipAllowlistEnabled })
@@ -120,10 +140,10 @@ async function policy(db: typeof Database, organizationId: string) {
   const entry = {
     enabled: org?.enabled ?? false,
     ranges,
-    until: Date.now() + ttlMs,
+    until: now + ttlMs,
   };
 
-  cache.set(organizationId, entry);
+  setBounded(cache, organizationId, entry, now);
 
   return entry;
 }

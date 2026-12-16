@@ -3,11 +3,7 @@ import { and, eq } from "@kyren/db/drizzle";
 import { chatMembers } from "@kyren/db/schema";
 import { z } from "zod";
 
-import {
-  channelAccess,
-  currentMemberId,
-  readableChannel,
-} from "../../chat";
+import { channelAccess, currentMemberId, readableChannel } from "../../chat";
 import { addMembersHelper, chatProcedure, uuid } from "./helpers";
 
 export const chatMemberProcedures = {
@@ -28,6 +24,13 @@ export const chatMemberProcedures = {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only channel admins can add people here.",
+        });
+      }
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
         });
       }
 
@@ -63,6 +66,13 @@ export const chatMemberProcedures = {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only channel admins can remove people.",
+        });
+      }
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
         });
       }
 
@@ -122,6 +132,13 @@ export const chatMemberProcedures = {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Only channel admins can change roles.",
+        });
+      }
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
         });
       }
 
@@ -233,7 +250,7 @@ export const chatMemberProcedures = {
   markRead: chatProcedure("chat.view")
     .input(z.object({ channelId: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const memberId = await currentMemberId(ctx);
+      const access = await readableChannel(ctx, input.channelId);
 
       await ctx.db
         .update(chatMembers)
@@ -241,7 +258,7 @@ export const chatMemberProcedures = {
         .where(
           and(
             eq(chatMembers.channelId, input.channelId),
-            eq(chatMembers.memberId, memberId),
+            eq(chatMembers.memberId, access.memberId),
           ),
         );
 

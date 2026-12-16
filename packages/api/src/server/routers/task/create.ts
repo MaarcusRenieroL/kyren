@@ -1,11 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, sql } from "@kyren/db/drizzle";
-import {
-  members,
-  projects,
-  tasks,
-  workLinks,
-} from "@kyren/db/schema";
+import { members, projects, tasks, workLinks } from "@kyren/db/schema";
 import { sanitizeRichText } from "@kyren/utils";
 
 import { createTaskSchema } from "../../../types/zod-schema";
@@ -17,6 +12,7 @@ import { resolveTarget } from "../link";
 import { loadProjectById, projectFromInput } from "../../resources";
 import { runTaskAutomations } from "../../automations/engine";
 import { isUniqueViolation } from "../../db-errors";
+import { publishOrgEvent } from "../../event-bus";
 import { assertParentTask } from "./helpers";
 
 export const taskCreateProcedures = {
@@ -246,6 +242,12 @@ export const taskCreateProcedures = {
           priority: created.priority,
         },
         actorMemberId: created.createdByMemberId,
+      });
+
+      void publishOrgEvent(activeOrganization.id, {
+        type: "task.updated",
+        projectId: created.projectId,
+        taskKey: created.key,
       });
 
       return created;

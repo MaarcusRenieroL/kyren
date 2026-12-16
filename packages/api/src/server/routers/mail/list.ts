@@ -56,7 +56,7 @@ export const mailListProcedures = {
       const [cursorAt, cursorId] = input.cursor?.split("|") ?? [];
       const olderThan = (at: SQL) =>
         cursorAt
-          ? sql`(date_trunc('milliseconds', ${at}) < ${cursorAt}::timestamp or (date_trunc('milliseconds', ${at}) = ${cursorAt}::timestamp and ${mailMessages.id} < ${cursorId}::uuid))`
+          ? sql`(date_trunc('milliseconds', ${at}) < ${cursorAt}::timestamptz or (date_trunc('milliseconds', ${at}) = ${cursorAt}::timestamptz and ${mailMessages.id} < ${cursorId}::uuid))`
           : undefined;
       const sentAt = sql`${mailMessages.sentAt}`;
       const shownAt = sql`coalesce(${mailMessages.sentAt}, ${mailMessages.updatedAt})`;
@@ -79,6 +79,7 @@ export const mailListProcedures = {
         at: Date;
         unread: boolean;
         starred: boolean;
+        draft: boolean;
       };
       const items = new Map<string, Item>();
       const wantsReceived = ["inbox", "starred", "trash"].includes(
@@ -129,6 +130,7 @@ export const mailListProcedures = {
             at: message.sentAt!,
             unread: !rec.readAt,
             starred: rec.starred,
+            draft: false,
           });
         }
       }
@@ -144,11 +146,10 @@ export const mailListProcedures = {
               eq(mailMessages.senderMemberId, memberId),
               isNull(mailMessages.senderPurgedAt),
               input.folder === "drafts"
-                ? and(
-                    isNull(mailMessages.sentAt),
-                    isNull(mailMessages.senderTrashedAt),
-                  )
-                : isNotNull(mailMessages.sentAt),
+                ? isNull(mailMessages.sentAt)
+                : input.folder === "trash"
+                  ? undefined
+                  : isNotNull(mailMessages.sentAt),
               input.folder === "trash"
                 ? isNotNull(mailMessages.senderTrashedAt)
                 : isNull(mailMessages.senderTrashedAt),
@@ -176,6 +177,7 @@ export const mailListProcedures = {
             at: message.sentAt ?? message.updatedAt,
             unread: false,
             starred: message.senderStarred,
+            draft: !message.sentAt,
           });
         }
       }
@@ -232,7 +234,7 @@ export const mailListProcedures = {
           at: item.at.toISOString(),
           unread: item.unread,
           starred: item.starred,
-          draft: input.folder === "drafts",
+          draft: item.draft,
         })),
         nextCursor,
       };

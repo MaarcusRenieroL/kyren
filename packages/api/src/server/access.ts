@@ -162,6 +162,12 @@ export async function recordDocVersion(
 ) {
   const now = new Date();
 
+  if ("execute" in tx && typeof tx.execute === "function") {
+    await (tx as typeof database).execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`doc-version:${input.docId}`}))`,
+    );
+  }
+
   if (!input.fresh) {
     const [latest] = await tx
       .select({
@@ -170,7 +176,12 @@ export async function recordDocVersion(
         createdAt: docVersions.createdAt,
       })
       .from(docVersions)
-      .where(eq(docVersions.docId, input.docId))
+      .where(
+        and(
+          eq(docVersions.organizationId, input.organizationId),
+          eq(docVersions.docId, input.docId),
+        ),
+      )
       .orderBy(desc(docVersions.updatedAt))
       .limit(1);
 
@@ -182,7 +193,12 @@ export async function recordDocVersion(
       await tx
         .update(docVersions)
         .set({ content: input.content, updatedAt: now })
-        .where(eq(docVersions.id, latest.id));
+        .where(
+          and(
+            eq(docVersions.id, latest.id),
+            eq(docVersions.organizationId, input.organizationId),
+          ),
+        );
 
       return;
     }

@@ -123,6 +123,13 @@ export const chatChannelMutationProcedures = {
         });
       }
 
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
+        });
+      }
+
       const values: Partial<typeof chatChannels.$inferInsert> = {
         updatedAt: new Date(),
       };

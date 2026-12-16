@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { db as Database } from "@kyren/db";
 import { and, eq, isNull } from "@kyren/db/drizzle";
 import { docs, organizations } from "@kyren/db/schema";
-import { sanitizeDocHtml } from "@kyren/utils";
+import { markdownToHtml, sanitizeDocHtml } from "@kyren/utils";
 
 import { loadEnabledModules } from "./modules";
 import { organizationStatus } from "./platform-policy";
@@ -48,9 +48,14 @@ export async function sharedDoc(db: typeof Database, token: string) {
     return null;
   }
 
+  const htmlSource =
+    /^\s*<(?:h[1-6]|p|ul|ol|blockquote|pre|table|div|hr)\b/i.test(row.content)
+      ? row.content
+      : markdownToHtml(row.content);
+
   return {
     title: row.title,
-    html: sanitizeDocHtml(row.content),
+    html: sanitizeDocHtml(htmlSource),
     updatedAt: row.updatedAt,
     organization: row.organization,
   };

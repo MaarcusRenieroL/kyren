@@ -16,7 +16,6 @@ import {
 } from "../../chat";
 import { uuid, chatProcedure, manageableChannel } from "../chat-extras-shared";
 
-
 export const chatFeedProcedures = {
   feedGet: chatProcedure("chat.view")
     .input(z.object({ channelId: uuid }))
@@ -112,6 +111,7 @@ export const chatFeedProcedures = {
         .where(
           and(
             eq(chatMessages.channelId, row.channelId),
+            isNull(chatMessages.parentId),
             isNull(chatMessages.deletedAt),
             gt(chatMessages.createdAt, row.lastReadAt),
             sql`${chatMessages.authorMemberId} is distinct from ${memberId}`,
@@ -171,5 +171,4 @@ export const chatFeedProcedures = {
 
     return result;
   }),
-
 };

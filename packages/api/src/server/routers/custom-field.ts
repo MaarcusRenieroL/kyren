@@ -89,6 +89,10 @@ export const customFieldRouter = router({
         input.type === "select" ? [...new Set(input.options)] : [];
 
       return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`custom_fields:${ctx.activeOrganization.id}`}, 0))`,
+        );
+
         const [last] = await tx
           .select({
             max: sql<number>`coalesce(max(${customFields.position}), 0)`,
@@ -276,7 +280,7 @@ export const customFieldRouter = router({
         if ((before?.value ?? null) !== input.value) {
           await recordTaskChanges(ctx, tx, task, [
             {
-              field: field.name,
+              field: `custom:${field.name}`,
               fromValue: before?.value ?? null,
               toValue: input.value,
             },

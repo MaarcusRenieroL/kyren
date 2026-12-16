@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "@kyren/db/drizzle";
+import { and, desc, eq, isNull, sql } from "@kyren/db/drizzle";
 import { members, projects, tasks } from "@kyren/db/schema";
 import { sanitizeRichText } from "@kyren/utils";
 
@@ -14,6 +14,9 @@ import {
 } from "../../trpc";
 import { enforceRateLimit } from "../../rate-limit";
 import { postTaskEvent } from "../../chat-events";
+import { runTaskAutomations } from "../../automations/engine";
+import { isUniqueViolation } from "../../db-errors";
+import { syncMentions } from "../../mentions";
 import { loadProjectById, projectFromInput } from "../../resources";
 import {
   getCurrentMember,
@@ -36,7 +39,7 @@ export const taskSubtaskProcedures = {
 
       const memberId = (await getCurrentMember(ctx)).id;
 
-      const created = await db.transaction(async (tx) => {
+      const importedTasks = await db.transaction(async (tx) => {
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${input.projectId}, 0))`,
         );
@@ -46,12 +49,14 @@ export const taskSubtaskProcedures = {
             id: projects.id,
             teamId: projects.teamId,
             taskKeyPrefix: projects.taskKeyPrefix,
+            status: projects.status,
           })
           .from(projects)
           .where(
             and(
               eq(projects.id, input.projectId),
               eq(projects.organizationId, activeOrganization.id),
+              isNull(projects.deletedAt),
             ),
           )
           .limit(1);
@@ -63,6 +68,13 @@ export const taskSubtaskProcedures = {
           });
         }
 
+        if (project.status === "archived") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This project is archived. Restore it to make changes.",
+          });
+        }
+
         const [latest] = await tx
           .select({ taskNumber: tasks.taskNumber })
           .from(tasks)
@@ -70,43 +82,87 @@ export const taskSubtaskProcedures = {
           .orderBy(desc(tasks.taskNumber))
           .limit(1);
         let taskNumber = latest?.taskNumber ?? 0;
+        const now = new Date();
 
-        for (const row of input.rows) {
+        const valuesToInsert = input.rows.map((row) => {
           taskNumber += 1;
-
-          const [task] = await tx
-            .insert(tasks)
-            .values({
-              name: row.name,
-              description: row.description
-                ? sanitizeRichText(row.description)
-                : null,
-              status: row.status,
-              completedAt: row.status === "done" ? new Date() : null,
-              priority: row.priority,
-              dueAt: row.dueAt,
-              projectId: project.id,
-              teamId: project.teamId,
-              createdByMemberId: memberId,
-              organizationId: activeOrganization.id,
-              key: `${project.taskKeyPrefix}-${taskNumber}`,
-              taskNumber,
-            })
-            .returning({ id: tasks.id, key: tasks.key, name: tasks.name });
-
-          await ctx.audit.record(tx, {
-            action: "task.created",
-            target: { id: task!.id, label: task!.key },
+          return {
+            name: row.name,
+            description: row.description
+              ? sanitizeRichText(row.description)
+              : null,
+            status: row.status,
+            completedAt: row.status === "done" ? now : null,
+            priority: row.priority,
+            dueAt: row.dueAt,
             projectId: project.id,
             teamId: project.teamId,
-            metadata: { name: task!.name, imported: true },
+            createdByMemberId: memberId,
+            organizationId: activeOrganization.id,
+            key: `${project.taskKeyPrefix}-${taskNumber}`,
+            taskNumber,
+          };
+        });
+
+        const inserted = await tx
+          .insert(tasks)
+          .values(valuesToInsert)
+          .returning({
+            id: tasks.id,
+            key: tasks.key,
+            name: tasks.name,
+            description: tasks.description,
+            status: tasks.status,
+            projectId: tasks.projectId,
+            parentTaskId: tasks.parentTaskId,
+            assignedToMemberId: tasks.assignedToMemberId,
+            priority: tasks.priority,
+            createdByMemberId: tasks.createdByMemberId,
           });
+
+        for (const task of inserted) {
+          await ctx.audit.record(tx, {
+            action: "task.created",
+            target: { id: task.id, label: task.key },
+            projectId: project.id,
+            teamId: project.teamId,
+            metadata: { name: task.name, imported: true },
+          });
+
+          if (task.description) {
+            await syncMentions(tx, {
+              organizationId: activeOrganization.id,
+              memberId,
+              source: { type: "task", id: task.id },
+              text: task.description,
+              via: "description",
+              mode: "replace",
+            });
+          }
         }
 
-        return input.rows.length;
+        return inserted;
       });
 
-      return { created };
+      for (const task of importedTasks) {
+        await runTaskAutomations({
+          db,
+          organizationId: activeOrganization.id,
+          event: "task.created",
+          task: {
+            id: task.id,
+            key: task.key,
+            status: task.status,
+            projectId: task.projectId,
+            parentTaskId: task.parentTaskId,
+            assignedToMemberId: task.assignedToMemberId,
+            priority: task.priority,
+          },
+          actorMemberId: task.createdByMemberId,
+        });
+      }
+
+      return { created: importedTasks.length };
     }),
 
   createSubtask: moduleProcedure("tasks")
@@ -196,59 +252,81 @@ export const taskSubtaskProcedures = {
         });
       }
 
-      const createdSubtask = await db.transaction(async (tx) => {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${parentTask.projectId}, 0))`,
-        );
+      const create = () =>
+        db.transaction(async (tx) => {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtextextended(${parentTask.projectId}, 0))`,
+          );
 
-        const [latestTask] = await tx
-          .select({ taskNumber: tasks.taskNumber })
-          .from(tasks)
-          .where(eq(tasks.projectId, parentTask.projectId))
-          .orderBy(desc(tasks.taskNumber))
-          .limit(1);
+          const [latestTask] = await tx
+            .select({ taskNumber: tasks.taskNumber })
+            .from(tasks)
+            .where(eq(tasks.projectId, parentTask.projectId))
+            .orderBy(desc(tasks.taskNumber))
+            .limit(1);
 
-        const taskNumber = (latestTask?.taskNumber ?? 0) + 1;
-        const key = `${project.taskKeyPrefix}-${taskNumber}`;
+          const taskNumber = (latestTask?.taskNumber ?? 0) + 1;
+          const key = `${project.taskKeyPrefix}-${taskNumber}`;
 
-        const [subtask] = await tx
-          .insert(tasks)
-          .values({
-            organizationId: activeOrganization.id,
-            projectId: parentTask.projectId,
-            parentTaskId: parentTask.id,
-            teamId: parentTask.teamId,
-            key,
-            taskNumber,
-            name: input.name,
-            status: "todo",
-            priority: "medium",
-            createdByMemberId: member.id,
-            assignedToMemberId: input.assignedToMemberId ?? null,
-          })
-          .returning();
+          const [subtask] = await tx
+            .insert(tasks)
+            .values({
+              organizationId: activeOrganization.id,
+              projectId: parentTask.projectId,
+              parentTaskId: parentTask.id,
+              teamId: parentTask.teamId,
+              key,
+              taskNumber,
+              name: input.name,
+              status: "todo",
+              priority: "medium",
+              createdByMemberId: member.id,
+              assignedToMemberId: input.assignedToMemberId ?? null,
+            })
+            .returning();
 
-        if (!subtask) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "Failed to create subtask.",
+          if (!subtask) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Failed to create subtask.",
+            });
+          }
+
+          await ctx.audit.record(tx, {
+            action: "task.created",
+            target: { id: subtask.id, label: subtask.key },
+            projectId: subtask.projectId,
+            teamId: subtask.teamId,
+            metadata: {
+              name: subtask.name,
+              parentTaskId: parentTask.id,
+              parentTaskKey: parentTask.key,
+            },
           });
-        }
 
-        await ctx.audit.record(tx, {
-          action: "task.created",
-          target: { id: subtask.id, label: subtask.key },
-          projectId: subtask.projectId,
-          teamId: subtask.teamId,
-          metadata: {
-            name: subtask.name,
-            parentTaskId: parentTask.id,
-            parentTaskKey: parentTask.key,
-          },
+          await syncMentions(tx, {
+            organizationId: activeOrganization.id,
+            memberId: member.id,
+            source: { type: "task", id: subtask.id },
+            text: subtask.name,
+            via: "description",
+            mode: "replace",
+          });
+
+          return subtask;
         });
 
-        return subtask;
-      });
+      let createdSubtask: Awaited<ReturnType<typeof create>>;
+
+      try {
+        createdSubtask = await create();
+      } catch (error) {
+        if (!isUniqueViolation(error)) {
+          throw error;
+        }
+
+        createdSubtask = await create();
+      }
 
       await postTaskEvent(db, {
         organizationId: activeOrganization.id,
@@ -260,6 +338,22 @@ export const taskSubtaskProcedures = {
           name: createdSubtask.name,
           projectId: createdSubtask.projectId,
         },
+      });
+
+      await runTaskAutomations({
+        db,
+        organizationId: activeOrganization.id,
+        event: "task.created",
+        task: {
+          id: createdSubtask.id,
+          key: createdSubtask.key,
+          status: createdSubtask.status,
+          projectId: createdSubtask.projectId,
+          parentTaskId: createdSubtask.parentTaskId,
+          assignedToMemberId: createdSubtask.assignedToMemberId,
+          priority: createdSubtask.priority,
+        },
+        actorMemberId: createdSubtask.createdByMemberId,
       });
 
       return createdSubtask;

@@ -58,6 +58,7 @@ export const projectQueriesProcedures = {
           and(
             eq(projects.organizationId, activeOrganization.id),
             inArray(projects.id, visibleProjectIds),
+            isNull(projects.deletedAt),
           ),
         )
         .orderBy(asc(projects.name));
@@ -117,10 +118,12 @@ export const projectQueriesProcedures = {
                 eq(tasks.organizationId, activeOrganization.id),
                 inArray(tasks.projectId, countable),
                 isNull(tasks.deletedAt),
+                isNull(tasks.archivedAt),
               ),
             )
             .groupBy(tasks.projectId, users.id, users.name)
             .orderBy(desc(sql`max(${tasks.updatedAt})`))
+            .limit(200)
         : [];
       const contributors = new Map<string, string[]>();
 
@@ -186,6 +189,7 @@ export const projectQueriesProcedures = {
           and(
             eq(projects.slug, slug),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         )
         .limit(1);

@@ -66,7 +66,10 @@ export async function fetchChatAndLinks({
             eq(chatMessages.organizationId, activeOrganization.id),
             isNull(chatMessages.deletedAt),
             isNull(chatMessages.parentId),
-            ne(chatMessages.authorMemberId, me.id),
+            or(
+              isNull(chatMessages.authorMemberId),
+              ne(chatMessages.authorMemberId, me.id),
+            ),
             gte(chatMessages.createdAt, since),
             or(
               eq(chatChannels.kind, "dm"),
@@ -98,7 +101,10 @@ export async function fetchChatAndLinks({
             eq(workLinks.organizationId, activeOrganization.id),
             eq(workLinks.kind, "mentions"),
             inArray(workLinks.via, ["content", "description"]),
-            ne(workLinks.createdByMemberId, me.id),
+            or(
+              isNull(workLinks.createdByMemberId),
+              ne(workLinks.createdByMemberId, me.id),
+            ),
             gte(workLinks.createdAt, since),
             isNull(tasks.deletedAt),
             inArray(tasks.projectId, taskProjects),
@@ -111,7 +117,6 @@ export async function fetchChatAndLinks({
         .orderBy(desc(workLinks.createdAt))
         .limit(LIMIT)
     : [];
-
 
   return { chatRows, mentionLinks };
 }

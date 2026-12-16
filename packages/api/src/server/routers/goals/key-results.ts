@@ -52,7 +52,6 @@ export function metricProgress(start: number, target: number, current: number) {
   return Math.min(1, Math.max(0, (current - start) / (target - start)));
 }
 
-
 export const goalsKeyResultsProcedures = {
   saveKeyResult: manage(["goal.saved"])
     .input(keyResultInput)
@@ -70,6 +69,25 @@ export const goalsKeyResultsProcedures = {
         .limit(1);
 
       if (!objective) throw new TRPCError({ code: "NOT_FOUND" });
+
+      if (input.ownerMemberId) {
+        const [owner] = await ctx.db
+          .select({ id: members.id })
+          .from(members)
+          .where(
+            and(
+              eq(members.id, input.ownerMemberId),
+              eq(members.organizationId, organizationId),
+            ),
+          )
+          .limit(1);
+        if (!owner) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Owner must belong to this organization.",
+          });
+        }
+      }
 
       const values = {
         title: input.title,
@@ -169,6 +187,7 @@ export const goalsKeyResultsProcedures = {
                 eq(tasks.organizationId, organizationId),
                 inArray(tasks.key, input.keys),
                 inArray(tasks.projectId, viewable),
+                isNull(tasks.deletedAt),
               ),
             )
         : [];

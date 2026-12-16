@@ -15,6 +15,7 @@ import {
   triggerDownstreamUnblocks,
 } from "../task-helpers";
 import { assertParentTask, notifyAndAutomateTaskUpdate } from "./helpers";
+import { publishOrgEvent } from "../../event-bus";
 
 export const taskUpdateProcedures = {
   updateTaskByKey: permissionProcedure("tasks.update_own", taskByKey("key"), {
@@ -81,7 +82,8 @@ export const taskUpdateProcedures = {
           : null;
       }
       if (values.status !== undefined) updateValues.status = values.status;
-      if (values.priority !== undefined) updateValues.priority = values.priority;
+      if (values.priority !== undefined)
+        updateValues.priority = values.priority;
       if (values.parentTaskId !== undefined) {
         if (values.parentTaskId) {
           await assertParentTask(
@@ -162,9 +164,9 @@ export const taskUpdateProcedures = {
         if (values.description !== undefined) {
           await syncMentions(tx, {
             organizationId: activeOrganization.id,
-            memberId: (await getCurrentMember(ctx)).id,
+            memberId: (await getCurrentMember(ctx, tx)).id,
             source: { type: "task", id: row.id },
-            text: values.description,
+            text: updateValues.description ?? "",
             via: "description",
             mode: "replace",
           });
@@ -205,12 +207,12 @@ export const taskUpdateProcedures = {
         .limit(1);
 
       if (task) {
-        await notifyAndAutomateTaskUpdate(
-          ctx,
-          task,
-          previousTask,
-          values,
-        );
+        await notifyAndAutomateTaskUpdate(ctx, task, previousTask, values);
+        void publishOrgEvent(activeOrganization.id, {
+          type: "task.updated",
+          projectId: task.projectId,
+          taskKey: task.key,
+        });
       }
 
       return task;

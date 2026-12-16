@@ -61,6 +61,16 @@ export function slaState(
 
   // A ticket closed without a reply is judged by when it was closed.
   const answeredAt = ticket.firstRespondedAt ?? ticket.resolvedAt;
+  // Waiting on the requester pauses the resolution clock.
+  const resolution =
+    status === "pending" && !ticket.resolvedAt
+      ? { state: "none" as const, dueAt: null }
+      : clock(
+          ticket.createdAt,
+          policy.resolutionMinutes,
+          ticket.resolvedAt,
+          now,
+        );
 
   return {
     response: clock(
@@ -69,12 +79,7 @@ export function slaState(
       answeredAt,
       now,
     ),
-    resolution: clock(
-      ticket.createdAt,
-      policy.resolutionMinutes,
-      ticket.resolvedAt,
-      now,
-    ),
+    resolution,
   };
 }
 

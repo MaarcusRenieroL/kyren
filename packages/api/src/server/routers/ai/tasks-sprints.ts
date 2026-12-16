@@ -60,7 +60,7 @@ async function canViewTickets(ctx: OrganizationContext) {
  * Assistant helpers. These are keyword heuristics and database summaries, not
  * calls to a model. Every result is limited to what the caller may see.
  */
-  /** Keyword search across the tasks, docs and tickets the caller can see. */
+/** Keyword search across the tasks, docs and tickets the caller can see. */
 
 export const aiTasksSprintsProcedures = {
   suggestStoryPoints: permissionProcedure("tasks.create", undefined, {
@@ -175,8 +175,31 @@ export const aiTasksSprintsProcedures = {
 
       const total = sprintTasks.length;
       const done = sprintTasks.filter((t) => t.status === "done").length;
+      const openTaskIds = sprintTasks
+        .filter((t) => t.status !== "done")
+        .map((t) => t.id);
+      const blockedRows = openTaskIds.length
+        ? await ctx.db
+            .selectDistinct({ targetId: workLinks.targetId })
+            .from(workLinks)
+            .innerJoin(tasks, eq(tasks.id, workLinks.sourceId))
+            .where(
+              and(
+                eq(workLinks.organizationId, orgId),
+                eq(workLinks.kind, "blocks"),
+                eq(workLinks.sourceType, "task"),
+                eq(workLinks.targetType, "task"),
+                inArray(workLinks.targetId, openTaskIds),
+                isNull(tasks.deletedAt),
+                ne(tasks.status, "done"),
+              ),
+            )
+        : [];
+      const blockedSet = new Set(blockedRows.map((r) => r.targetId));
       const blocked = sprintTasks.filter(
-        (t) => t.priority === "urgent" && t.status !== "done",
+        (t) =>
+          t.status !== "done" &&
+          (t.priority === "high" || blockedSet.has(t.id)),
       ).length;
       const progressPercent = total > 0 ? Math.round((done / total) * 100) : 0;
 

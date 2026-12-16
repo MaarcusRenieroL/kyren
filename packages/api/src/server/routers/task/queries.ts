@@ -19,10 +19,7 @@ import {
   workLinks,
 } from "@kyren/db/schema";
 
-import {
-  getTaskByKeySchema,
-  getTasksSchema,
-} from "../../../types/zod-schema";
+import { getTaskByKeySchema, getTasksSchema } from "../../../types/zod-schema";
 import { denialFor, listProcedure, moduleProcedure } from "../../trpc";
 import { createDueRecurringTasksLazily } from "../../recurring-tasks";
 import { taskByKey } from "../../resources";
@@ -35,6 +32,7 @@ export const taskQueryProcedures = {
 
       await createDueRecurringTasksLazily(
         db as unknown as Parameters<typeof createDueRecurringTasksLazily>[0],
+        activeOrganization.id,
       );
 
       const viewableProjectIds =
@@ -87,7 +85,9 @@ export const taskQueryProcedures = {
         .leftJoin(members, eq(members.id, tasks.assignedToMemberId))
         .leftJoin(users, eq(users.id, members.userId))
         .where(and(...conditions))
-        .orderBy(desc(tasks.createdAt));
+        .orderBy(desc(tasks.createdAt))
+        .limit(input.limit ?? 500)
+        .offset(input.offset ?? 0);
 
       const ids = allTasks.map((task) => task.id);
       const [blockers, subtaskCounts] = await Promise.all([
@@ -128,19 +128,31 @@ export const taskQueryProcedures = {
           : [],
       ]);
 
-      return allTasks.map((task) => {
-        const sc = subtaskCounts.find((row) => row.parentTaskId === task.id);
+      const subtaskCountByParent = new Map<
+        string,
+        { total: number; done: number }
+      >();
+      for (const row of subtaskCounts) {
+        if (row.parentTaskId) {
+          subtaskCountByParent.set(row.parentTaskId, {
+            total: Number(row.total),
+            done: Number(row.done),
+          });
+        }
+      }
 
-        return {
-          ...task,
-          subtaskCount: sc
-            ? { total: Number(sc.total), done: Number(sc.done) }
-            : null,
-          blockedBy: blockers
-            .filter((row) => row.targetId === task.id)
-            .map((row) => row.key),
-        };
-      });
+      const blockersByTarget = new Map<string, string[]>();
+      for (const row of blockers) {
+        const list = blockersByTarget.get(row.targetId) ?? [];
+        list.push(row.key);
+        blockersByTarget.set(row.targetId, list);
+      }
+
+      return allTasks.map((task) => ({
+        ...task,
+        subtaskCount: subtaskCountByParent.get(task.id) ?? null,
+        blockedBy: blockersByTarget.get(task.id) ?? [],
+      }));
     }),
 
   getTaskByKey: moduleProcedure("tasks")

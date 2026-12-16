@@ -8,7 +8,7 @@ import {
   ne,
   sql,
 } from "@kyren/db/drizzle";
-import { activityEvents, automations, tasks } from "@kyren/db/schema";
+import { activityEvents, automations, projects, tasks } from "@kyren/db/schema";
 
 import { taskPrioritySchema } from "../../types/zod-schema";
 import type { DbHandle } from "../access";
@@ -71,6 +71,7 @@ export async function escalateDueTasks(
         teamId: tasks.teamId,
       })
       .from(tasks)
+      .innerJoin(projects, eq(projects.id, tasks.projectId))
       .where(
         and(
           eq(tasks.organizationId, options.organizationId),
@@ -80,6 +81,8 @@ export async function escalateDueTasks(
             : undefined,
           isNull(tasks.deletedAt),
           isNull(tasks.archivedAt),
+          isNull(projects.deletedAt),
+          ne(projects.status, "archived"),
           ne(tasks.status, "done"),
           isNotNull(tasks.dueAt),
           lte(tasks.dueAt, horizon),

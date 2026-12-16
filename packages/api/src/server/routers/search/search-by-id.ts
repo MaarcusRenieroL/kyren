@@ -3,7 +3,8 @@ import { chatChannels, docs, projects, tasks } from "@kyren/db/schema";
 import { z } from "zod";
 import { searchScope, searchProcedure } from "./scope";
 
-export const searchByIdProcedure =   /** Quick lookup by ID, task key (e.g. ZEN-12), or slug. */
+export const searchByIdProcedure =
+  /** Quick lookup by ID, task key (e.g. KYR-12), or slug. */
   searchProcedure
     .input(z.object({ query: z.string().trim().min(1).max(100) }))
     .query(async ({ ctx, input }) => {

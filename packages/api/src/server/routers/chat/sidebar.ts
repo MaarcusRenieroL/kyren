@@ -1,4 +1,5 @@
 import {
+  alias,
   and,
   asc,
   eq,
@@ -32,6 +33,7 @@ export const chatSidebarProcedures = {
     await runChatJobsLazily(ctx.db, ctx.activeOrganization.id);
 
     const memberId = await currentMemberId(ctx);
+    const parentMsg = alias(chatMessages, "parent_msg");
     const [reminders, drafts, scheduled, followed] = await Promise.all([
       ctx.db
         .select({ count: sql<number>`count(*)`.mapWith(Number) })
@@ -64,10 +66,22 @@ export const chatSidebarProcedures = {
           chatMessages,
           eq(chatMessages.parentId, chatThreadFollows.parentId),
         )
+        .innerJoin(parentMsg, eq(parentMsg.id, chatThreadFollows.parentId))
+        .innerJoin(chatChannels, eq(chatChannels.id, chatMessages.channelId))
+        .innerJoin(
+          chatMembers,
+          and(
+            eq(chatMembers.channelId, chatMessages.channelId),
+            eq(chatMembers.memberId, memberId),
+          ),
+        )
         .where(
           and(
             eq(chatThreadFollows.memberId, memberId),
             eq(chatThreadFollows.following, true),
+            eq(chatChannels.organizationId, ctx.activeOrganization.id),
+            isNull(chatChannels.archivedAt),
+            isNull(parentMsg.deletedAt),
             isNull(chatMessages.deletedAt),
             sql`${chatMessages.createdAt} > ${chatThreadFollows.lastReadAt}`,
             sql`${chatMessages.authorMemberId} is distinct from ${memberId}`,
@@ -95,7 +109,7 @@ export const chatSidebarProcedures = {
       )
       .orderBy(asc(chatChannels.name));
 
-    if (!mine.length) return { channels: [], totalUnread: 0, extras };
+    if (!mine.length) return { channels: [], totalUnread: 0, extras, dnd };
 
     const channelIds = mine.map((row) => row.channel.id);
     const counts = await ctx.db
@@ -187,7 +201,7 @@ export const chatSidebarProcedures = {
         notify: membership.notify as "all" | "mentions" | "mute",
         muted,
         unread,
-        mentions: channel.kind === "dm" && !muted ? unread : mentions,
+        mentions: channel.kind === "dm" ? 0 : mentions,
         lastMessageAt: channel.lastMessageAt,
         people: others,
       };
