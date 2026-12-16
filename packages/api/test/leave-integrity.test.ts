@@ -38,7 +38,7 @@ describe("leave requests", () => {
     admin = await world.caller(a.user, org);
     member = await world.caller(m.user, org);
 
-    await owner.hr.create(person(o.member.id, "Leave Owner"));
+    await admin.hr.create(person(o.member.id, "Leave Owner"));
     await owner.hr.create(person(m.member.id, "Leave Member"));
   });
 

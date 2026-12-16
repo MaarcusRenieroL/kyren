@@ -39,8 +39,15 @@ describe("docs", () => {
       createdByMemberId: ownerMemberId,
     });
 
-    await as.docs.updateDocTitle({ id: doc.id, title: "Handbook v2" });
-    await as.docs.updateDocContent({ id: doc.id, content: "# Updated" });
+    const titled = await as.docs.updateDocTitle({
+      id: doc.id,
+      title: "Handbook v2",
+    });
+    await as.docs.updateDocContent({
+      id: doc.id,
+      content: "# Updated",
+      expectedUpdatedAt: new Date(titled.updatedAt),
+    });
 
     const bySlug = await as.docs.getBySlug({ slug: "handbook-1" });
 

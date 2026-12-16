@@ -24,6 +24,8 @@ const mutations = procedures.filter(
 const recordsNothing: Record<string, string> = {
   "files.register":
     "Records an upload; sharing it is a message in a conversation.",
+  "user.reportPlatformIssue":
+    "Submits a support ticket into the platform support queue, not the tenant activity log.",
   "files.mailRegister":
     "Records a mail attachment upload; the message that carries it is the record.",
   "files.libraryRegister":

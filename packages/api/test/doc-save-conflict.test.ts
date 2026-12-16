@@ -23,14 +23,17 @@ describe("saving a doc someone else changed", () => {
   });
 
   it("refuses a save made from an out-of-date copy", async () => {
+    const initial = await owner.docs.getById({ id: docId });
     const mine = await owner.docs.updateDocContent({
       id: docId,
       content: "first edit",
+      expectedUpdatedAt: new Date(initial.updatedAt),
     });
 
     await admin.docs.updateDocContent({
       id: docId,
       content: "their edit",
+      expectedUpdatedAt: new Date(mine.updatedAt),
     });
 
     await expect(
@@ -42,10 +45,12 @@ describe("saving a doc someone else changed", () => {
     ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
-  it("accepts a save made from the latest copy, and saves without a guard as before", async () => {
+  it("accepts a save made from the latest copy, and rejects saves without expectedUpdatedAt", async () => {
+    const current = await admin.docs.getById({ id: docId });
     const latest = await admin.docs.updateDocContent({
       id: docId,
       content: "newest",
+      expectedUpdatedAt: new Date(current.updatedAt),
     });
 
     await expect(
@@ -57,8 +62,11 @@ describe("saving a doc someone else changed", () => {
     ).resolves.toMatchObject({ content: "built on newest" });
 
     await expect(
-      owner.docs.updateDocContent({ id: docId, content: "unguarded" }),
-    ).resolves.toMatchObject({ content: "unguarded" });
+      owner.docs.updateDocContent({
+        id: docId,
+        content: "unguarded",
+      } as Parameters<typeof owner.docs.updateDocContent>[0]),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
 
@@ -74,9 +82,14 @@ describe("restoring an old version", () => {
     const seen = await owner.docs.updateDocContent({
       id: doc.id,
       content: "v2",
+      expectedUpdatedAt: new Date(doc.updatedAt),
     });
 
-    await admin.docs.updateDocContent({ id: doc.id, content: "their v3" });
+    const theirs = await admin.docs.updateDocContent({
+      id: doc.id,
+      content: "their v3",
+      expectedUpdatedAt: new Date(seen.updatedAt),
+    });
 
     const history = await owner.docs.getVersionHistory({ id: doc.id });
     const v2 = history.find((version) => version.snippet === "v2")!;
@@ -92,6 +105,7 @@ describe("restoring an old version", () => {
     const current = await admin.docs.updateDocContent({
       id: doc.id,
       content: "v4",
+      expectedUpdatedAt: new Date(theirs.updatedAt),
     });
     const restored = await owner.docs.restoreVersion({
       id: doc.id,

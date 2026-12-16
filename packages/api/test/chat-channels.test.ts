@@ -101,7 +101,7 @@ describe("chat channels and threads", () => {
   it("counts unread messages and mentions until read", async () => {
     await arjun.chat.send({
       channelId: platform.id,
-      body: `<@${ownerId}> can you look at ZEN-1?`,
+      body: `<@${ownerId}> can you look at KYR-1?`,
     });
 
     const before = (await owner.chat.sidebar()).channels.find(

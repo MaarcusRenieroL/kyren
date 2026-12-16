@@ -41,9 +41,20 @@ describe("activity recording: doc events and debounce", () => {
       projectId,
     });
 
-    await owner.docs.updateDocTitle({ id: doc.id, title: "Plan v2" });
-    await owner.docs.updateDocContent({ id: doc.id, content: "hello" });
-    await owner.docs.updateDocContent({ id: doc.id, content: "hello again" });
+    const titled = await owner.docs.updateDocTitle({
+      id: doc.id,
+      title: "Plan v2",
+    });
+    const firstEdit = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "hello",
+      expectedUpdatedAt: new Date(titled.updatedAt),
+    });
+    const secondEdit = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "hello again",
+      expectedUpdatedAt: new Date(firstEdit.updatedAt),
+    });
 
     const edits = await events(org, "doc.updated");
 
@@ -54,7 +65,11 @@ describe("activity recording: doc events and debounce", () => {
 
     const memberCaller = await world.caller(memberUser, org);
 
-    await memberCaller.docs.updateDocContent({ id: doc.id, content: "mine" });
+    await memberCaller.docs.updateDocContent({
+      id: doc.id,
+      content: "mine",
+      expectedUpdatedAt: new Date(secondEdit.updatedAt),
+    });
     expect(await events(org, "doc.updated")).toHaveLength(2);
 
     await owner.docs.createComment({ docId: doc.id, body: "note" });
@@ -79,7 +94,11 @@ describe("activity recording: doc events and debounce", () => {
       slug: "window-doc",
     });
 
-    await owner.docs.updateDocContent({ id: doc.id, content: "a" });
+    const first = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "a",
+      expectedUpdatedAt: new Date(doc.updatedAt),
+    });
     await db
       .update(activityEvents)
       .set({ createdAt: new Date(Date.now() - 11 * 60 * 1000) })
@@ -89,7 +108,11 @@ describe("activity recording: doc events and debounce", () => {
           eq(activityEvents.action, "doc.updated"),
         ),
       );
-    await owner.docs.updateDocContent({ id: doc.id, content: "b" });
+    await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "b",
+      expectedUpdatedAt: new Date(first.updatedAt),
+    });
 
     expect(
       (await events(org, "doc.updated")).filter(

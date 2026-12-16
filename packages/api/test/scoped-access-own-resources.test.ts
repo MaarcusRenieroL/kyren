@@ -187,13 +187,21 @@ describe("own-resource permissions", () => {
       own.docs.updateDocTitle({ id: theirDoc.id, title: "Hijack" }),
     ).rejects.toMatchObject(forbidden);
     await expect(
-      own.docs.updateDocContent({ id: theirDoc.id, content: "x" }),
+      own.docs.updateDocContent({
+        id: theirDoc.id,
+        content: "x",
+        expectedUpdatedAt: new Date(theirDoc.updatedAt),
+      }),
     ).rejects.toMatchObject(forbidden);
     await expect(own.docs.delete({ id: theirDoc.id })).rejects.toMatchObject(
       forbidden,
     );
     await expect(
-      any.docs.updateDocContent({ id: theirDoc.id, content: "by any" }),
+      any.docs.updateDocContent({
+        id: theirDoc.id,
+        content: "by any",
+        expectedUpdatedAt: new Date(theirDoc.updatedAt),
+      }),
     ).resolves.toMatchObject({ content: "by any" });
     await expect(any.docs.delete({ id: myDoc.id })).resolves.toMatchObject({
       id: myDoc.id,

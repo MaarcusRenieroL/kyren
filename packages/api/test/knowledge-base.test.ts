@@ -88,12 +88,13 @@ describe("knowledge base", () => {
       audience: "internal",
     });
 
-    const articles = await publicArticles(db, orgSlug);
+    const result = await publicArticles(db, orgSlug);
 
-    expect(articles!.map((a) => a.title)).toEqual([
+    expect(result!.organization).toBe("Help");
+    expect(result!.articles.map((a) => a.title)).toEqual([
       "How to reset your password",
     ]);
-    expect(Object.keys(articles![0]!).sort()).toEqual(
+    expect(Object.keys(result!.articles[0]!).sort()).toEqual(
       ["slug", "title", "updatedAt"].sort(),
     );
 

@@ -179,6 +179,13 @@ describe("privacy: export and erase", () => {
   });
 
   it("erases a person: account anonymised, sign-ins gone, work kept without their name", async () => {
+    const staleAda = await world.caller(adaUser, org, {
+      sessionAgeMs: 2 * 60 * 60 * 1000,
+    });
+    await expect(
+      staleAda.privacy.eraseMine({ confirmEmail: adaUser.email }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
     await expect(
       ada.privacy.eraseMine({ confirmEmail: "wrong@example.test" }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });

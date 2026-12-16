@@ -30,6 +30,8 @@ const unmanaged: Record<string, string> = {
     "Authenticated only; lists the signed-in user's own invitations.",
   "user.exportMyData":
     "Signed-in members export what they wrote or created; each source is limited to the projects, docs and channels they can already see.",
+  "user.reportPlatformIssue":
+    "Signed-in members submit a Kyren product issue into the platform support queue; rate-limited to 10/hour per user.",
   "privacy.exportMine":
     "Signed-in members export their own data in the active organization; nothing about anyone else.",
   "privacy.eraseMine":

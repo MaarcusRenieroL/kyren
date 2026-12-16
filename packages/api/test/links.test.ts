@@ -102,9 +102,11 @@ describe("tasks and docs link to each other", () => {
   });
 
   it("links task keys named in a doc, and unlinks them when removed", async () => {
-    await owner.docs.updateDocContent({
+    const current = await owner.docs.getById({ id: doc.id });
+    const updated = await owner.docs.updateDocContent({
       id: doc.id,
       content: `Root cause is in ${b.key}.`,
+      expectedUpdatedAt: new Date(current.updatedAt),
     });
 
     expect(
@@ -113,7 +115,11 @@ describe("tasks and docs link to each other", () => {
       ),
     ).toMatchObject([{ type: "doc", title: "Session spec", auto: true }]);
 
-    await owner.docs.updateDocContent({ id: doc.id, content: "No keys." });
+    await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "No keys.",
+      expectedUpdatedAt: new Date(updated.updatedAt),
+    });
 
     expect(
       (await owner.link.forTask({ taskKey: b.key })).filter(
@@ -156,9 +162,11 @@ describe("tasks and docs link to each other", () => {
       key: b.key,
       assignedToMemberId: memberId,
     });
+    const current = await owner.docs.getById({ id: doc.id });
     await owner.docs.updateDocContent({
       id: doc.id,
       content: `Now tracked in ${b.key}.`,
+      expectedUpdatedAt: new Date(current.updatedAt),
     });
 
     const items = await member.notification.list();

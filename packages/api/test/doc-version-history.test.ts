@@ -14,10 +14,26 @@ describe("doc version history", () => {
   it("folds one person's burst of saves into a version holding the last text", async () => {
     const { doc, owner, admin } = await setupDocTest(world, "Versions burst");
 
-    await owner.docs.updateDocContent({ id: doc.id, content: "draft 1" });
-    await owner.docs.updateDocContent({ id: doc.id, content: "draft 2" });
-    await owner.docs.updateDocContent({ id: doc.id, content: "draft 3" });
-    await admin.docs.updateDocContent({ id: doc.id, content: "their take" });
+    const d1 = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "draft 1",
+      expectedUpdatedAt: new Date(doc.updatedAt),
+    });
+    const d2 = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "draft 2",
+      expectedUpdatedAt: new Date(d1.updatedAt),
+    });
+    const d3 = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "draft 3",
+      expectedUpdatedAt: new Date(d2.updatedAt),
+    });
+    await admin.docs.updateDocContent({
+      id: doc.id,
+      content: "their take",
+      expectedUpdatedAt: new Date(d3.updatedAt),
+    });
 
     const history = await owner.docs.getVersionHistory({ id: doc.id });
 
@@ -31,12 +47,20 @@ describe("doc version history", () => {
   it("starts a new version once the last one is older than the window", async () => {
     const { doc, owner } = await setupDocTest(world, "Versions window");
 
-    await owner.docs.updateDocContent({ id: doc.id, content: "morning" });
+    const morning = await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "morning",
+      expectedUpdatedAt: new Date(doc.updatedAt),
+    });
     await db
       .update(docVersions)
       .set({ createdAt: sql`now() - interval '11 minutes'` })
       .where(eq(docVersions.docId, doc.id));
-    await owner.docs.updateDocContent({ id: doc.id, content: "afternoon" });
+    await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "afternoon",
+      expectedUpdatedAt: new Date(morning.updatedAt),
+    });
 
     const history = await owner.docs.getVersionHistory({ id: doc.id });
 
@@ -49,7 +73,11 @@ describe("doc version history", () => {
   it("lists only versions, not comments or other activity", async () => {
     const { doc, owner } = await setupDocTest(world, "Versions only");
 
-    await owner.docs.updateDocContent({ id: doc.id, content: "body" });
+    await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "body",
+      expectedUpdatedAt: new Date(doc.updatedAt),
+    });
     await owner.docs.createComment({ docId: doc.id, body: "Looks good" });
 
     const history = await owner.docs.getVersionHistory({ id: doc.id });
@@ -62,10 +90,15 @@ describe("doc version history", () => {
     const { org, doc, owner } = await setupDocTest(world, "Versions restore");
     const other = await world.doc(org, { content: "elsewhere" });
 
-    await owner.docs.updateDocContent({ id: other.id, content: "other text" });
+    await owner.docs.updateDocContent({
+      id: other.id,
+      content: "other text",
+      expectedUpdatedAt: new Date(other.updatedAt),
+    });
     const first = await owner.docs.updateDocContent({
       id: doc.id,
       content: "keep me",
+      expectedUpdatedAt: new Date(doc.updatedAt),
     });
     const [kept] = await owner.docs.getVersionHistory({ id: doc.id });
     const [foreign] = await owner.docs.getVersionHistory({ id: other.id });
@@ -86,6 +119,7 @@ describe("doc version history", () => {
     const later = await owner.docs.updateDocContent({
       id: doc.id,
       content: "keep me, then a mistake",
+      expectedUpdatedAt: new Date(first.updatedAt),
     });
     const restored = await owner.docs.restoreVersion({
       id: doc.id,
@@ -107,6 +141,7 @@ describe("doc version history", () => {
     const saved = await owner.docs.updateDocContent({
       id: doc.id,
       content: "agreed text",
+      expectedUpdatedAt: new Date(doc.updatedAt),
     });
     const [version] = await owner.docs.getVersionHistory({ id: doc.id });
 
@@ -132,6 +167,7 @@ describe("doc version history", () => {
     const saved = await owner.docs.updateDocContent({
       id: doc.id,
       content: "before trash",
+      expectedUpdatedAt: new Date(doc.updatedAt),
     });
     const [version] = await owner.docs.getVersionHistory({ id: doc.id });
 
@@ -152,7 +188,11 @@ describe("doc version history", () => {
       "Versions denied",
     );
 
-    await owner.docs.updateDocContent({ id: doc.id, content: "secret" });
+    await owner.docs.updateDocContent({
+      id: doc.id,
+      content: "secret",
+      expectedUpdatedAt: new Date(doc.updatedAt),
+    });
     await world.override(org, users.member, "docs.view", "deny");
 
     const member = await world.caller(users.member, org);
