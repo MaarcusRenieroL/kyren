@@ -1,7 +1,7 @@
 "use client";
 
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { createTRPCClient, httpBatchStreamLink } from "@trpc/client";
 import { FC, ReactNode, useState } from "react";
 import superjson from "superjson";
 
@@ -19,7 +19,7 @@ export const AppTRPCProvider: FC<Props> = ({ children }) => {
   const [trpcClient] = useState(() =>
     createTRPCClient<AppRouter>({
       links: [
-        httpBatchLink({
+        httpBatchStreamLink({
           url: apiPath("/api/trpc"),
           transformer: superjson,
         }),

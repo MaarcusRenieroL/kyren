@@ -38,4 +38,4 @@ export const serif = localFont({
   display: "swap",
 });
 
-export const fontVariables = `${sans.variable} ${mono.variable} ${display.variable} ${serif.variable}`;
+export const fontVariables = `${sans.variable} ${mono.variable} ${display.variable}`;

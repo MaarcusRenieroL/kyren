@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -20,13 +21,28 @@ import { paths } from "~/src/lib/paths";
 
 import type { ShellModule } from "./app-sidebar";
 import { useCrumbs } from "./breadcrumb-context";
-import { CommandPalette } from "./command-palette";
 import { isRecentPath, useRecent } from "./use-recent";
 import { OPEN_PALETTE_EVENT } from "~/src/components/system/open-palette-button";
 import { useShell } from "./shell-context";
 import { UserMenu } from "./user-menu";
-import { TourStepper } from "~/src/components/walkthrough/tour-stepper";
-import { TopBarCreateMenu, TopBarModals } from "./top-bar-create-actions";
+import { RunningTimerPill } from "./running-timer-pill";
+import { TopBarCreateMenu } from "./top-bar-create-actions";
+
+const CommandPalette = dynamic(
+  () => import("./command-palette").then((mod) => mod.CommandPalette),
+  { loading: () => null },
+);
+const TourStepper = dynamic(
+  () =>
+    import("~/src/components/walkthrough/tour-stepper").then(
+      (mod) => mod.TourStepper,
+    ),
+  { loading: () => null },
+);
+const TopBarModals = dynamic(
+  () => import("./top-bar-create-actions").then((mod) => mod.TopBarModals),
+  { loading: () => null },
+);
 
 type Props = {
   orgName?: string;
@@ -98,7 +114,7 @@ export function TopBar({
   return (
     <header
       data-slot="top-bar"
-      className="sticky top-0 z-(--z-sticky) flex h-[52px] items-center gap-1.5 border-b border-hairline bg-canvas/85 px-2.5 backdrop-blur-md md:h-12 md:gap-2.5 md:px-4"
+      className="sticky top-0 z-(--z-sticky) flex h-[52px] items-center gap-1.5 border-b border-hairline bg-canvas/88 px-2.5 backdrop-blur-md md:h-12 md:gap-2.5 md:px-4"
     >
       <SidebarTrigger className="hidden size-8 md:inline-flex" />
       <Button
@@ -126,7 +142,7 @@ export function TopBar({
         >
           <SearchIcon className="size-3.5 text-ink-3" aria-hidden="true" />
           <span className="flex-1 truncate">Search or jump to...</span>
-          <Kbd className="text-[10px] bg-muted/60">⌘K</Kbd>
+          <Kbd className="font-mono text-[10px] bg-sunken">⌘K</Kbd>
         </Button>
         <Button
           variant="ghost"
@@ -137,6 +153,8 @@ export function TopBar({
         >
           <SearchIcon className="size-[18px]" />
         </Button>
+
+        {enabledModules.includes("tasks") ? <RunningTimerPill /> : null}
 
         <TopBarCreateMenu
           canTask={canTask}
@@ -159,11 +177,13 @@ export function TopBar({
         <UserMenu user={user} links={links} />
       </div>
 
-      <TourStepper
-        tourId={activeTour}
-        open={tourOpen}
-        onOpenChange={setTourOpen}
-      />
+      {tourOpen ? (
+        <TourStepper
+          tourId={activeTour}
+          open={tourOpen}
+          onOpenChange={setTourOpen}
+        />
+      ) : null}
 
       <CommandPalette
         open={paletteOpen}
@@ -203,12 +223,14 @@ export function TopBar({
         ]}
       />
 
-      <TopBarModals
-        creating={creating}
-        setCreating={setCreating}
-        refreshPage={refreshPage}
-        pathname={pathname}
-      />
+      {creating !== null ? (
+        <TopBarModals
+          creating={creating}
+          setCreating={setCreating}
+          refreshPage={refreshPage}
+          pathname={pathname}
+        />
+      ) : null}
     </header>
   );
 }

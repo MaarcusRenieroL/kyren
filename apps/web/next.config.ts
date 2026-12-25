@@ -32,6 +32,8 @@ const nextConfig: NextConfig = {
     ];
   },
   transpilePackages: [
+    "@kyren/api",
+    "@kyren/audit",
     "@kyren/ui",
     "@kyren/db",
     "@kyren/auth",
@@ -39,6 +41,17 @@ const nextConfig: NextConfig = {
     "@kyren/permissions",
     "@kyren/utils",
   ],
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "motion",
+      "@kyren/ui",
+      "@tanstack/react-table",
+      "@tiptap/react",
+      "@tiptap/starter-kit",
+      "react-aria-components",
+    ],
+  },
 };
 
 export default nextConfig;

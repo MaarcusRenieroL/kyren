@@ -5,15 +5,12 @@ import { redirect } from "next/navigation";
 import { auth } from "@kyren/auth";
 import {
   loadEnabledModules,
+  loadOrgProjects,
   loadPermissionSnapshot,
+  requiresTwoFactor,
   workspaceAccessBlock,
 } from "@kyren/api/server";
 import { db } from "@kyren/db";
-import { and, eq, isNull } from "@kyren/db/drizzle";
-import {
-  organizations as organizationsTable,
-  projects,
-} from "@kyren/db/schema";
 import type { ModuleId } from "@kyren/modules";
 import {
   can as engineCan,
@@ -113,50 +110,37 @@ export const getDashboardContext = cache(async () => {
     organization = fallbackOrganization;
   }
 
+  // Run independent policy, access, permission, module, and project queries in parallel.
+  const [
+    twoFactorRequired,
+    accessBlocked,
+    snapshot,
+    loadedModules,
+    projectList,
+  ] = await Promise.all([
+    !sessionWithUser.user.twoFactorEnabled
+      ? requiresTwoFactor(db, organization.id)
+      : Promise.resolve(false),
+    workspaceAccessBlock(db, organization.id, requestHeaders),
+    loadPermissionSnapshot(db, organization.id, sessionWithUser.user.id),
+    loadEnabledModules(db, organization.id),
+    loadOrgProjects(db, organization.id),
+  ]);
+
   // An organization can insist on two-factor; until the person has it, the
   // only page they can use is the one that turns it on.
-  if (!sessionWithUser.user.twoFactorEnabled) {
-    const [policy] = await db
-      .select({ required: organizationsTable.requireTwoFactor })
-      .from(organizationsTable)
-      .where(eq(organizationsTable.id, organization.id))
-      .limit(1);
-
-    if (policy?.required) {
-      redirect(paths.auth.twoFactorRequired());
-    }
+  if (twoFactorRequired) {
+    redirect(paths.auth.twoFactorRequired());
   }
 
   // Suspension and the organization's network allow-list apply to pages too,
   // not only to API calls, since pages read the database directly.
-  if (await workspaceAccessBlock(db, organization.id, requestHeaders)) {
+  if (accessBlocked) {
     redirect(paths.auth.accessBlocked());
   }
 
-  const snapshot = await loadPermissionSnapshot(
-    db,
-    organization.id,
-    sessionWithUser.user.id,
-  );
   const role = snapshot.baseRole ?? defaultRole;
-
-  const enabledModules = [
-    ...(await loadEnabledModules(db, organization.id)),
-  ] as ModuleId[];
-
-  const projectList = await db
-    .select({
-      id: projects.id,
-      teamId: projects.teamId,
-      visibility: projects.visibility,
-    })
-    .from(projects)
-    .where(
-      and(
-        eq(projects.organizationId, organization.id),
-        isNull(projects.deletedAt),
-      ),
-    );
+  const enabledModules = [...loadedModules] as ModuleId[];
   // Which permissions the user holds anywhere, for navigation and route guards.
   const reachable = reachablePermissions(
     snapshot,
@@ -168,6 +152,7 @@ export const getDashboardContext = cache(async () => {
     organization,
     organizations,
     enabledModules,
+    projectList,
     roles: {
       user: sessionWithUser.user.role ?? defaultRole,
       organization: role,

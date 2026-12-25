@@ -1,9 +1,10 @@
 import { JSX } from "react";
 import { cookies } from "next/headers";
 
+import { cacheGet, cacheSet } from "@kyren/api/server";
 import { db } from "@kyren/db";
 import { and, count, eq, isNull, ne } from "@kyren/db/drizzle";
-import { members, tasks } from "@kyren/db/schema";
+import { members, projects, tasks } from "@kyren/db/schema";
 
 import { effectivePermissions, getCatalogKeys } from "@kyren/permissions";
 
@@ -32,30 +33,60 @@ export default async function WorkspaceLayout({
     overview: snapshot.baseRole === "owner" || snapshot.baseRole === "admin",
   });
   // The role and headcount under the organization name, and the open tasks
-  // that are the user's own.
-  const [[peopleRow], [taskRow]] = await Promise.all([
-    db
-      .select({ value: count() })
-      .from(members)
-      .where(eq(members.organizationId, organization.id)),
-    enabledModules.includes("tasks")
-      ? db
+  // that are the user's own (cached in Redis for 30s to avoid repeating
+  // count queries on every workspace navigation).
+  const peopleCacheKey = `shell:people:${organization.id}`;
+  const tasksCacheKey = `shell:tasks:${organization.id}:${session.user.id}`;
+  const tasksEnabled = enabledModules.includes("tasks");
+
+  const [cachedPeople, cachedTasks] = await Promise.all([
+    cacheGet<number>(peopleCacheKey),
+    tasksEnabled ? cacheGet<number>(tasksCacheKey) : Promise.resolve(0),
+  ]);
+
+  const [people, openTaskCount] = await Promise.all([
+    cachedPeople !== null
+      ? Promise.resolve(cachedPeople)
+      : db
           .select({ value: count() })
-          .from(tasks)
-          .innerJoin(members, eq(members.id, tasks.assignedToMemberId))
-          .where(
-            and(
-              eq(tasks.organizationId, organization.id),
-              eq(members.userId, session.user.id),
-              ne(tasks.status, "done"),
-              isNull(tasks.deletedAt),
-            ),
-          )
-      : [{ value: 0 }],
+          .from(members)
+          .where(eq(members.organizationId, organization.id))
+          .then(async ([row]) => {
+            const value = row?.value ?? 0;
+
+            await cacheSet(peopleCacheKey, value, 30);
+
+            return value;
+          }),
+    !tasksEnabled
+      ? Promise.resolve(0)
+      : cachedTasks !== null
+        ? Promise.resolve(cachedTasks)
+        : db
+            .select({ value: count() })
+            .from(tasks)
+            .innerJoin(members, eq(members.id, tasks.assignedToMemberId))
+            .innerJoin(projects, eq(projects.id, tasks.projectId))
+            .where(
+              and(
+                eq(tasks.organizationId, organization.id),
+                eq(members.userId, session.user.id),
+                ne(tasks.status, "done"),
+                isNull(tasks.deletedAt),
+                isNull(projects.deletedAt),
+                ne(projects.status, "archived"),
+              ),
+            )
+            .then(async ([row]) => {
+              const value = row?.value ?? 0;
+
+              await cacheSet(tasksCacheKey, value, 30);
+
+              return value;
+            }),
   ]);
   const baseRole = snapshot.baseRole ?? "member";
   const roleLabel = baseRole.charAt(0).toUpperCase() + baseRole.slice(1);
-  const people = peopleRow?.value ?? 0;
   const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false";
   const settings = modules.find((item) => item.id === "settings");
 
@@ -66,6 +97,7 @@ export default async function WorkspaceLayout({
         userId: snapshot.userId,
         permissions,
         reachable,
+        enabledModules,
       }}
     >
       <AppShell
@@ -86,7 +118,7 @@ export default async function WorkspaceLayout({
         }}
         sidebarOpen={sidebarOpen}
         orgSubtitle={`${roleLabel} · ${people} ${people === 1 ? "person" : "people"}`}
-        taskCount={taskRow?.value ?? 0}
+        taskCount={openTaskCount}
       >
         <AnnouncementBanner />
         {children}
