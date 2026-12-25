@@ -1,6 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kyren/ui/shadcn/alert-dialog";
 import { Button } from "@kyren/ui/shadcn/button";
 
 import { useAsyncData } from "~/src/lib/use-async-data";
@@ -84,6 +95,10 @@ export function Trash({
 }) {
   const trpc = useTrpcClient();
   const trashed = useAsyncData(() => trpc.kb.trash.query({}), [trpc]);
+  const [pendingPurge, setPendingPurge] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   if (!trashed.data?.length) return null;
 
@@ -113,26 +128,50 @@ export function Trash({
               variant="ghost"
               disabled={busy}
               aria-label={`Delete ${article.title} for good`}
-              onClick={() => {
-                if (
-                  !window.confirm(
-                    `Delete "${article.title}" and its earlier versions for good? This cannot be undone.`,
-                  )
-                ) {
-                  return;
-                }
-
-                void run(
-                  () => trpc.kb.purge.mutate({ id: article.id }),
-                  "Article deleted for good",
-                );
-              }}
+              onClick={() =>
+                setPendingPurge({ id: article.id, title: article.title })
+              }
             >
               Delete forever
             </Button>
           </li>
         ))}
       </ul>
+      <AlertDialog
+        open={Boolean(pendingPurge)}
+        onOpenChange={(next) => {
+          if (!next) setPendingPurge(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete article forever?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingPurge
+                ? `Delete "${pendingPurge.title}" and its earlier versions for good? This cannot be undone.`
+                : "This cannot be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-danger text-ink-inverse hover:bg-danger/90"
+              disabled={busy}
+              onClick={() => {
+                const target = pendingPurge;
+                if (!target) return;
+                setPendingPurge(null);
+                void run(
+                  () => trpc.kb.purge.mutate({ id: target.id }),
+                  "Article deleted for good",
+                );
+              }}
+            >
+              Delete forever
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

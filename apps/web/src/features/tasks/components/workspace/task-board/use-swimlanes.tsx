@@ -15,28 +15,37 @@ export function useSwimlanes(
     if (!isSwimlaneMode) return [];
 
     if (group === "assignee") {
-      const map = new Map<string, WorkspaceTask[]>();
+      const map = new Map<string, { title: string; tasks: WorkspaceTask[] }>();
       const unassignedTasks: WorkspaceTask[] = [];
 
       for (const t of tasks) {
-        if (!t.assignee || t.assignee.toLowerCase() === "unassigned") {
+        if (
+          !t.assigneeUserId &&
+          (!t.assignee || t.assignee.toLowerCase() === "unassigned")
+        ) {
           unassignedTasks.push(t);
         } else {
-          const list = map.get(t.assignee) ?? [];
-          list.push(t);
-          map.set(t.assignee, list);
+          const key = t.assigneeUserId ?? `name:${t.assignee}`;
+          const existing = map.get(key);
+          if (existing) {
+            existing.tasks.push(t);
+          } else {
+            map.set(key, { title: t.assignee, tasks: [t] });
+          }
         }
       }
 
       const lanes: Swimlane[] = [];
-      const sortedAssignees = Array.from(map.keys()).sort((a, b) =>
-        a.localeCompare(b),
+      const sortedAssignees = Array.from(map.entries()).sort((a, b) =>
+        a[1].title.localeCompare(b[1].title),
       );
 
-      for (const assignee of sortedAssignees) {
-        const laneTasks = map.get(assignee) ?? [];
+      for (const [
+        key,
+        { title: assignee, tasks: laneTasks },
+      ] of sortedAssignees) {
         lanes.push({
-          id: `assignee-${assignee}`,
+          id: `assignee-${key}`,
           title: assignee,
           icon: <ActorAvatar name={assignee} size={20} />,
           tasks: laneTasks,
@@ -72,7 +81,7 @@ export function useSwimlanes(
         id: "high" | "medium" | "low";
         label: string;
       }> = [
-        { id: "high", label: "Urgent / High" },
+        { id: "high", label: "High Priority" },
         { id: "medium", label: "Medium Priority" },
         { id: "low", label: "Low Priority" },
       ];
@@ -93,23 +102,29 @@ export function useSwimlanes(
     }
 
     if (group === "project") {
-      const map = new Map<string, WorkspaceTask[]>();
+      const map = new Map<string, { title: string; tasks: WorkspaceTask[] }>();
       for (const t of tasks) {
+        const projId = t.projectId || "general";
         const projName = t.projectName || "General";
-        const list = map.get(projName) ?? [];
-        list.push(t);
-        map.set(projName, list);
+        const existing = map.get(projId);
+        if (existing) {
+          existing.tasks.push(t);
+        } else {
+          map.set(projId, { title: projName, tasks: [t] });
+        }
       }
 
       const lanes: Swimlane[] = [];
-      const sortedProjects = Array.from(map.keys()).sort((a, b) =>
-        a.localeCompare(b),
+      const sortedProjects = Array.from(map.entries()).sort((a, b) =>
+        a[1].title.localeCompare(b[1].title),
       );
 
-      for (const proj of sortedProjects) {
-        const laneTasks = map.get(proj) ?? [];
+      for (const [
+        projId,
+        { title: proj, tasks: laneTasks },
+      ] of sortedProjects) {
         lanes.push({
-          id: `project-${proj}`,
+          id: `project-${projId}`,
           title: proj,
           icon: (
             <span className="flex size-5 items-center justify-center rounded bg-tint-projects font-mono text-[9px] font-semibold text-ink">

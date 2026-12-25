@@ -10,6 +10,9 @@ import {
 import type { DbHandle } from "./access";
 import { runTaskAutomations } from "./automations/engine";
 import { postTaskEvent } from "./chat-events";
+import { loadEnabledModules } from "./modules";
+import { createPermissionContext } from "./permissions";
+import { organizationStatus } from "./platform-policy";
 
 type Db = DbHandle & {
   transaction: <T>(run: (tx: DbHandle) => Promise<T>) => Promise<T>;
@@ -83,25 +86,23 @@ export async function createDueRecurringTasks(
     .orderBy(asc(taskRecurrences.nextRunAt))
     .limit(100);
   let created = 0;
+  const orgAllowed = new Map<string, boolean>();
 
   for (const rule of due) {
+    let allowed = orgAllowed.get(rule.organizationId);
+    if (allowed === undefined) {
+      const status = await organizationStatus(db as never, rule.organizationId);
+      const enabled = status.suspended
+        ? new Set<string>()
+        : await loadEnabledModules(db as never, rule.organizationId);
+      allowed = !status.suspended && enabled.has("tasks");
+      orgAllowed.set(rule.organizationId, allowed);
+    }
+    if (!allowed) continue;
+
     const next = nextOccurrence(rule.nextRunAt, rule.cadence as Cadence, now);
 
     const spawned = await db.transaction(async (tx) => {
-      // Claim it first so two runs never create it twice.
-      const claimed = await tx
-        .update(taskRecurrences)
-        .set({ nextRunAt: next, lastRunAt: now })
-        .where(
-          and(
-            eq(taskRecurrences.id, rule.id),
-            eq(taskRecurrences.nextRunAt, rule.nextRunAt),
-          ),
-        )
-        .returning({ id: taskRecurrences.id });
-
-      if (!claimed.length) return null;
-
       await (tx as unknown as Pick<Db, "execute">).execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${rule.projectId}, 0))`,
       );
@@ -110,6 +111,7 @@ export async function createDueRecurringTasks(
         .select({
           id: projects.id,
           teamId: projects.teamId,
+          visibility: projects.visibility,
           taskKeyPrefix: projects.taskKeyPrefix,
         })
         .from(projects)
@@ -124,6 +126,20 @@ export async function createDueRecurringTasks(
 
       if (!project) return null;
 
+      // Claim it only after confirming the project is active and not deleted.
+      const claimed = await tx
+        .update(taskRecurrences)
+        .set({ nextRunAt: next, lastRunAt: now })
+        .where(
+          and(
+            eq(taskRecurrences.id, rule.id),
+            eq(taskRecurrences.nextRunAt, rule.nextRunAt),
+          ),
+        )
+        .returning({ id: taskRecurrences.id });
+
+      if (!claimed.length) return null;
+
       const [latest] = await tx
         .select({ taskNumber: tasks.taskNumber })
         .from(tasks)
@@ -132,14 +148,28 @@ export async function createDueRecurringTasks(
         .limit(1);
       const taskNumber = (latest?.taskNumber ?? 0) + 1;
 
-      // Someone who left the organisation since leaves the task unassigned.
-      const [assignee] = rule.assignedToMemberId
+      // Someone who left the organisation or lost access leaves the task unassigned.
+      const [assigneeRow] = rule.assignedToMemberId
         ? await tx
-            .select({ id: members.id })
+            .select({ id: members.id, userId: members.userId })
             .from(members)
-            .where(eq(members.id, rule.assignedToMemberId))
+            .where(
+              and(
+                eq(members.id, rule.assignedToMemberId),
+                eq(members.organizationId, rule.organizationId),
+              ),
+            )
             .limit(1)
         : [];
+      const assigneeAllowed =
+        assigneeRow &&
+        (project.visibility === "organization" ||
+          (await createPermissionContext(
+            tx as never,
+            rule.organizationId,
+            assigneeRow.userId,
+          ).can("tasks.view", { project })));
+      const assignee = assigneeAllowed ? assigneeRow : undefined;
 
       const [task] = await tx
         .insert(tasks)

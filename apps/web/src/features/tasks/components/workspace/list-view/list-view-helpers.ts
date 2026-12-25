@@ -46,7 +46,10 @@ export type Section = {
   rows: WorkspaceTask[];
 };
 
-export function buildSections(tasks: WorkspaceTask[], group: TaskGroup): Section[] {
+export function buildSections(
+  tasks: WorkspaceTask[],
+  group: TaskGroup,
+): Section[] {
   if (group === "none") {
     return [{ id: "all", label: "All tasks", collapsed: false, rows: tasks }];
   }
@@ -67,12 +70,16 @@ export function buildSections(tasks: WorkspaceTask[], group: TaskGroup): Section
     group === "priority"
       ? task.priority
       : group === "project"
-        ? task.projectName
-        : task.assignee;
-  const labelOf = (value: string) =>
+        ? task.projectId || task.projectName
+        : (task.assigneeUserId ?? "__unassigned__");
+  const labelOf = (key: string, rows: WorkspaceTask[]) =>
     group === "priority"
-      ? value.charAt(0).toUpperCase() + value.slice(1)
-      : value;
+      ? key.charAt(0).toUpperCase() + key.slice(1)
+      : group === "project"
+        ? (rows[0]?.projectName ?? key)
+        : key === "__unassigned__"
+          ? "Unassigned"
+          : (rows[0]?.assignee ?? key);
   const buckets = new Map<string, WorkspaceTask[]>();
 
   for (const task of tasks) {
@@ -83,13 +90,20 @@ export function buildSections(tasks: WorkspaceTask[], group: TaskGroup): Section
 
   return Array.from(buckets, ([key, rows]) => ({
     id: key,
-    label: labelOf(key),
+    label: labelOf(key, rows),
     collapsed: false,
     rows,
-  })).sort((a, b) =>
-    group === "priority"
-      ? priorityRank[a.id as keyof typeof priorityRank] -
+  })).sort((a, b) => {
+    if (group === "priority") {
+      return (
+        priorityRank[a.id as keyof typeof priorityRank] -
         priorityRank[b.id as keyof typeof priorityRank]
-      : a.label.localeCompare(b.label),
-  );
+      );
+    }
+    if (group === "assignee") {
+      if (a.id === "__unassigned__") return 1;
+      if (b.id === "__unassigned__") return -1;
+    }
+    return a.label.localeCompare(b.label);
+  });
 }

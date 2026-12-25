@@ -9,6 +9,7 @@ import { cn } from "@kyren/ui/lib/utils";
 
 import { ActorAvatar } from "~/src/components/actor-avatar";
 import { DueDate } from "~/src/components/due-date";
+import { formatMinutes } from "~/src/features/tasks/lib/format";
 import { WorkspaceTask } from "~/src/features/tasks/lib/types";
 import { paths } from "~/src/lib/paths";
 import { BlockedChip } from "./blocked-chip";
@@ -80,9 +81,7 @@ export const TaskCard: FC<Props> = ({ task }) => {
             className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-3"
           >
             <ClockIcon className="size-3 text-ink-3" />
-            {task.timeSpentMinutes >= 60
-              ? `${Math.floor(task.timeSpentMinutes / 60)}h`
-              : `${task.timeSpentMinutes}m`}
+            {formatMinutes(task.timeSpentMinutes)}
           </span>
         ) : null}
 

@@ -6,7 +6,7 @@ import { Button } from "@kyren/ui/shadcn/button";
 
 type Props = {
   isLogging: boolean;
-  onLog: (minutes: number, note?: string) => void;
+  onLog: (minutes: number, note?: string) => Promise<boolean>;
 };
 
 export function ManualTimeForm({ isLogging, onLog }: Props) {
@@ -15,13 +15,15 @@ export function ManualTimeForm({ isLogging, onLog }: Props) {
 
   return (
     <form
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
         const mins = parseInt(manualMinutes, 10);
         if (!isNaN(mins) && mins > 0) {
-          onLog(mins, manualNote);
-          setManualMinutes("");
-          setManualNote("");
+          const ok = await onLog(mins, manualNote);
+          if (ok) {
+            setManualMinutes("");
+            setManualNote("");
+          }
         }
       }}
       className="mb-4 flex flex-col gap-2 rounded-lg border border-hairline bg-sunken p-3"

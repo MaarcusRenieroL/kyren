@@ -8,6 +8,7 @@ export type SubtaskItem = {
   status: string;
   priority: string;
   assignee: string | null;
+  createdByUserId?: string | null;
   due: Date | null;
   createdAt: Date;
 };
@@ -72,6 +73,7 @@ export type TaskComment = {
   id: string;
   body: string;
   authorMemberId: string | null;
+  authorUserId?: string | null;
   authorName: string | null;
   authorEmail: string | null;
   authorImage: string | null;

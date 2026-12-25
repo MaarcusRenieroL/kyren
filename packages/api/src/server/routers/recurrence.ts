@@ -7,6 +7,13 @@ import { z } from "zod";
 import { currentMemberId } from "../chat";
 import { loadProjectById, projectFromInput } from "../resources";
 import { assertAnyPermission, permissionProcedure, router } from "../trpc";
+import { isoDate } from "../zod-common";
+import {
+  createDueRecurringTasks,
+  nextOccurrence,
+  type Cadence,
+} from "../recurring-tasks";
+import { assertProjectAssignee } from "./task/helpers";
 
 const procedure = (audit?: string[]) =>
   permissionProcedure("tasks.create", projectFromInput, {
@@ -22,15 +29,18 @@ const scope = (organizationId: string, projectId: string) =>
 
 export const recurrenceRouter = router({
   /** The repeating tasks of one project. */
-  list: procedure()
+  list: permissionProcedure("tasks.view", projectFromInput, { module: "tasks" })
     .input(z.object({ projectId: z.string().uuid() }))
-    .query(({ ctx, input }) =>
-      ctx.db
+    .query(async ({ ctx, input }) => {
+      if (!(await loadProjectById(ctx, input.projectId))) {
+        return [];
+      }
+      return ctx.db
         .select()
         .from(taskRecurrences)
         .where(scope(ctx.activeOrganization.id, input.projectId))
-        .orderBy(asc(taskRecurrences.createdAt)),
-    ),
+        .orderBy(asc(taskRecurrences.createdAt));
+    }),
 
   create: procedure(["recurrence.created"])
     .input(
@@ -42,7 +52,7 @@ export const recurrenceRouter = router({
         assignedToMemberId: z.string().uuid().nullable().optional(),
         dueInDays: z.number().int().min(0).max(365).nullable().optional(),
         cadence: z.enum(["daily", "weekly", "monthly"]),
-        startsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        startsOn: isoDate,
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -65,25 +75,18 @@ export const recurrenceRouter = router({
 
       if (input.assignedToMemberId) {
         await assertAnyPermission(ctx, ["tasks.assign"], { project });
-
-        const [assignee] = await ctx.db
-          .select({ id: members.id })
-          .from(members)
-          .where(
-            and(
-              eq(members.id, input.assignedToMemberId),
-              eq(members.organizationId, organizationId),
-            ),
-          )
-          .limit(1);
-
-        if (!assignee) throw new TRPCError({ code: "NOT_FOUND" });
+        await assertProjectAssignee(
+          ctx.db,
+          organizationId,
+          project,
+          input.assignedToMemberId,
+        );
       }
 
       const memberId = await currentMemberId(ctx);
 
-      return ctx.db.transaction(async (tx) => {
-        const [row] = await tx
+      const row = await ctx.db.transaction(async (tx) => {
+        const [inserted] = await tx
           .insert(taskRecurrences)
           .values({
             organizationId,
@@ -103,12 +106,20 @@ export const recurrenceRouter = router({
 
         await ctx.audit.record(tx, {
           action: "recurrence.created",
-          target: { id: row!.id, label: row!.name },
+          target: { id: inserted!.id, label: inserted!.name },
           projectId: input.projectId,
         });
 
-        return row!;
+        return inserted!;
       });
+
+      if (startsOn.getTime() <= Date.now()) {
+        await createDueRecurringTasks(ctx.db, new Date(), organizationId).catch(
+          () => {},
+        );
+      }
+
+      return row;
     }),
 
   setEnabled: procedure(["recurrence.paused"])
@@ -119,17 +130,45 @@ export const recurrenceRouter = router({
         enabled: z.boolean(),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      ctx.db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(taskRecurrences)
-          .set({ enabled: input.enabled })
+    .mutation(async ({ ctx, input }) => {
+      if (!(await loadProjectById(ctx, input.projectId))) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Project not found.",
+        });
+      }
+      return ctx.db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({
+            id: taskRecurrences.id,
+            nextRunAt: taskRecurrences.nextRunAt,
+            cadence: taskRecurrences.cadence,
+          })
+          .from(taskRecurrences)
           .where(
             and(
               scope(ctx.activeOrganization.id, input.projectId),
               eq(taskRecurrences.id, input.id),
             ),
           )
+          .limit(1);
+
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND" });
+
+        const now = new Date();
+        const nextRunAt =
+          input.enabled && existing.nextRunAt < now
+            ? nextOccurrence(
+                existing.nextRunAt,
+                existing.cadence as Cadence,
+                now,
+              )
+            : existing.nextRunAt;
+
+        const [row] = await tx
+          .update(taskRecurrences)
+          .set({ enabled: input.enabled, nextRunAt })
+          .where(eq(taskRecurrences.id, existing.id))
           .returning();
 
         if (!row) throw new TRPCError({ code: "NOT_FOUND" });
@@ -142,13 +181,19 @@ export const recurrenceRouter = router({
         });
 
         return row;
-      }),
-    ),
+      });
+    }),
 
   remove: procedure(["recurrence.removed"])
     .input(z.object({ projectId: z.string().uuid(), id: z.string().uuid() }))
-    .mutation(({ ctx, input }) =>
-      ctx.db.transaction(async (tx) => {
+    .mutation(async ({ ctx, input }) => {
+      if (!(await loadProjectById(ctx, input.projectId))) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Project not found.",
+        });
+      }
+      return ctx.db.transaction(async (tx) => {
         const [row] = await tx
           .delete(taskRecurrences)
           .where(
@@ -168,6 +213,6 @@ export const recurrenceRouter = router({
         });
 
         return { ok: true };
-      }),
-    ),
+      });
+    }),
 });

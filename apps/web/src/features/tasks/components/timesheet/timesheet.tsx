@@ -1,28 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import {
+  getCoreRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type SortingState,
+} from "@tanstack/react-table";
 
 import { useTrpcClient } from "@kyren/api/react";
 import type { AppRouter } from "@kyren/api/server";
 import type { inferRouterOutputs } from "@trpc/server";
+import { ErrorState } from "@kyren/ui/components/error-state";
 import { toastError } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
+import {
+  DataTable,
+  DataTableColumnHeader,
+} from "~/src/components/data-table/data-table";
 import { ModuleTabs } from "~/src/components/shell/module-section-nav";
-import { getDateInputValue } from "../task-detail/task-detail-utils";
+import { formatMinutes } from "~/src/features/tasks/lib/format";
 
 type Outputs = inferRouterOutputs<AppRouter>["timesheet"];
+type PersonRow = Outputs["report"]["people"][number];
+type TaskRow = Outputs["report"]["tasks"][number];
 
 const DAY = 86_400_000;
-
-const hours = (minutes: number) => {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-
-  if (!h) return `${m}m`;
-
-  return m ? `${h}h ${m}m` : `${h}h`;
-};
 
 /** Monday of the week that holds `date`, as a UTC day. */
 function weekStart(date: Date) {
@@ -45,32 +52,182 @@ const dayLabel = new Intl.DateTimeFormat(undefined, {
 });
 const shown = (day: string) => dayLabel.format(new Date(`${day}T00:00:00Z`));
 
+function TeamReportTables({
+  report,
+  rangeLabel,
+}: {
+  report: Outputs["report"];
+  rangeLabel: string;
+}) {
+  const [peopleSorting, setPeopleSorting] = useState<SortingState>([
+    { id: "minutes", desc: true },
+  ]);
+  const [taskSorting, setTaskSorting] = useState<SortingState>([
+    { id: "minutes", desc: true },
+  ]);
+
+  const peopleColumns = useMemo<ColumnDef<PersonRow>[]>(
+    () => [
+      {
+        accessorKey: "name",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Member" />
+        ),
+        cell: ({ row }) => (
+          <span className="text-sm font-medium text-ink">
+            {row.original.name}
+          </span>
+        ),
+      },
+      {
+        accessorKey: "minutes",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Logged" />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-ink-2">
+            {formatMinutes(row.original.minutes)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const taskColumns = useMemo<ColumnDef<TaskRow>[]>(
+    () => [
+      {
+        accessorKey: "key",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Task" />
+        ),
+        cell: ({ row }) => (
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href={`/tasks/${row.original.key}`}
+              className="shrink-0 font-mono text-xs font-medium text-ink hover:text-signal hover:underline"
+            >
+              {row.original.key}
+            </Link>
+            <span className="truncate text-sm text-ink-2">
+              {row.original.name}
+            </span>
+          </div>
+        ),
+      },
+      {
+        accessorKey: "minutes",
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Logged" />
+        ),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs text-ink-2">
+            {formatMinutes(row.original.minutes)}
+          </span>
+        ),
+      },
+    ],
+    [],
+  );
+
+  const peopleTable = useReactTable({
+    data: report.people,
+    columns: peopleColumns,
+    state: { sorting: peopleSorting },
+    onSortingChange: setPeopleSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 10 } },
+  });
+
+  const tasksTable = useReactTable({
+    data: report.tasks,
+    columns: taskColumns,
+    state: { sorting: taskSorting },
+    onSortingChange: setTaskSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 10 } },
+  });
+
+  return (
+    <section aria-label="Team report" className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">
+          Everyone, {rangeLabel}
+        </h2>
+        <span className="font-mono text-xs text-ink-2">
+          {formatMinutes(report.totalMinutes)} total
+        </span>
+      </div>
+      <div className="grid gap-6 xl:grid-cols-2">
+        <DataTable
+          table={peopleTable}
+          ariaLabel="Team member hours"
+          minWidthClass="min-w-0"
+          emptyMessage="No team hours logged in this period."
+        />
+        <DataTable
+          table={tasksTable}
+          ariaLabel="Task hours"
+          minWidthClass="min-w-0"
+          emptyMessage="No task hours logged in this period."
+        />
+      </div>
+    </section>
+  );
+}
+
 /** Your logged time for a week, and for people who may, everyone's. */
 export function Timesheet({ canSeeReport }: { canSeeReport: boolean }) {
   const trpc = useTrpcClient();
-  const [start, setStart] = useState(() =>
-    // The viewer's own today, then the week math in UTC like the stored days.
-    weekStart(new Date(getDateInputValue(new Date()))),
-  );
+  const [start, setStart] = useState(() => weekStart(new Date()));
   const [mine, setMine] = useState<Outputs["mine"] | null>(null);
   const [report, setReport] = useState<Outputs["report"] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [reportFailed, setReportFailed] = useState(false);
+  const requestIdRef = useRef(0);
 
   const from = iso(start);
   const to = iso(new Date(start.getTime() + 6 * DAY));
+  const rangeLabel = `${shown(from)} – ${shown(to)}`;
+  const isCurrentWeek = from === iso(weekStart(new Date()));
 
   const load = useCallback(async () => {
-    try {
-      // Days start at the viewer's own midnight, not UTC's.
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const id = ++requestIdRef.current;
+    setLoading(true);
+    setFailed(false);
+    setReportFailed(false);
 
-      setMine(await trpc.timesheet.mine.query({ from, to, timeZone }));
+    // Days start at the viewer's own midnight, not UTC's.
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const [mineResult, reportResult] = await Promise.allSettled([
+      trpc.timesheet.mine.query({ from, to, timeZone }),
+      canSeeReport
+        ? trpc.timesheet.report.query({ from, to, timeZone })
+        : Promise.resolve(null),
+    ]);
 
-      if (canSeeReport) {
-        setReport(await trpc.timesheet.report.query({ from, to, timeZone }));
-      }
-    } catch (error) {
-      toastError(error, "Could not load the timesheet.");
+    if (requestIdRef.current !== id) return;
+
+    if (mineResult.status === "fulfilled") {
+      setMine(mineResult.value);
+    } else {
+      setFailed(true);
+      toastError(mineResult.reason, "Could not load your timesheet.");
     }
+
+    if (reportResult.status === "fulfilled") {
+      setReport(reportResult.value);
+    } else {
+      setReport(null);
+      setReportFailed(true);
+    }
+
+    setLoading(false);
   }, [trpc, from, to, canSeeReport]);
 
   useEffect(() => {
@@ -108,7 +265,9 @@ export function Timesheet({ canSeeReport }: { canSeeReport: boolean }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setStart(new Date(start.getTime() - 7 * DAY))}
+              onClick={() =>
+                setStart((prev) => new Date(prev.getTime() - 7 * DAY))
+              }
             >
               Previous week
             </Button>
@@ -122,7 +281,9 @@ export function Timesheet({ canSeeReport }: { canSeeReport: boolean }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setStart(new Date(start.getTime() + 7 * DAY))}
+              onClick={() =>
+                setStart((prev) => new Date(prev.getTime() + 7 * DAY))
+              }
             >
               Next week
             </Button>
@@ -131,76 +292,71 @@ export function Timesheet({ canSeeReport }: { canSeeReport: boolean }) {
         <ModuleTabs className="mt-4" />
       </div>
 
-      <section aria-label="Your week" className="tile px-5 py-4">
-        <p className="mb-3 text-sm font-medium text-ink">
-          Total this week: {hours(mine?.totalMinutes ?? 0)}
-        </p>
-        <ul className="flex flex-col divide-y divide-hairline">
-          {days.map(({ day, entries, minutes }) => (
-            <li key={day} className="py-2">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-ink">{shown(day)}</span>
-                <span className="font-mono text-ink-2">{hours(minutes)}</span>
-              </div>
-              {entries.length ? (
-                <ul className="mt-1 flex flex-col gap-0.5">
-                  {entries.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="flex justify-between gap-3 text-xs text-ink-2"
-                    >
-                      <span className="min-w-0 truncate">
-                        <Link
-                          href={`/tasks/${entry.taskKey}`}
-                          className="font-medium text-ink hover:underline"
-                        >
-                          {entry.taskKey}
-                        </Link>{" "}
-                        {entry.taskName}
-                        {entry.note ? ` — ${entry.note}` : ""}
-                      </span>
-                      <span className="shrink-0 font-mono">
-                        {hours(entry.minutes)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {canSeeReport && report ? (
-        <section aria-label="Team report" className="tile px-5 py-4">
-          <h2 className="mb-2 text-sm font-semibold text-ink">
-            Everyone, this week: {hours(report.totalMinutes)}
-          </h2>
-          <div className="grid gap-6 sm:grid-cols-2">
-            <ul className="flex flex-col gap-1 text-sm">
-              {report.people.map((person) => (
-                <li key={person.name} className="flex justify-between">
-                  <span>{person.name}</span>
+      {failed ? (
+        <ErrorState
+          title="Could not load timesheet"
+          message="Your logged time is safe. Try again in a moment."
+          onRetry={() => void load()}
+        />
+      ) : loading && !mine ? (
+        <Skeleton className="h-64 w-full rounded-xl" />
+      ) : (
+        <section
+          aria-label="Your week"
+          className="tile px-5 py-4"
+          aria-busy={loading}
+        >
+          <p className="mb-3 text-sm font-medium text-ink">
+            {isCurrentWeek ? "Total this week:" : `Total for ${rangeLabel}:`}{" "}
+            {formatMinutes(mine?.totalMinutes ?? 0)}
+          </p>
+          <ul className="flex flex-col divide-y divide-hairline">
+            {days.map(({ day, entries, minutes }) => (
+              <li key={day} className="py-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-ink">{shown(day)}</span>
                   <span className="font-mono text-ink-2">
-                    {hours(person.minutes)}
+                    {formatMinutes(minutes)}
                   </span>
-                </li>
-              ))}
-            </ul>
-            <ul className="flex flex-col gap-1 text-sm">
-              {report.tasks.map((task) => (
-                <li key={task.key} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate">
-                    {task.key} {task.name}
-                  </span>
-                  <span className="shrink-0 font-mono text-ink-2">
-                    {hours(task.minutes)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
+                </div>
+                {entries.length ? (
+                  <ul className="mt-1 flex flex-col gap-0.5">
+                    {entries.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex justify-between gap-3 text-xs text-ink-2"
+                      >
+                        <span className="min-w-0 truncate">
+                          <Link
+                            href={`/tasks/${entry.taskKey}`}
+                            className="font-medium text-ink hover:underline"
+                          >
+                            {entry.taskKey}
+                          </Link>{" "}
+                          {entry.taskName}
+                          {entry.note ? ` — ${entry.note}` : ""}
+                        </span>
+                        <span className="shrink-0 font-mono">
+                          {formatMinutes(entry.minutes)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </section>
+      )}
+
+      {canSeeReport && reportFailed ? (
+        <ErrorState
+          title="Could not load team report"
+          message="Your personal timesheet loaded, but the team report failed."
+          onRetry={() => void load()}
+        />
+      ) : canSeeReport && report ? (
+        <TeamReportTables report={report} rangeLabel={rangeLabel} />
       ) : null}
     </div>
   );

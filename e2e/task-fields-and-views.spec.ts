@@ -23,7 +23,8 @@ test("an admin adds a task field, fills it in, and saves and reuses a view @task
   await page.goto("/admin/task-fields");
   await expect(page.getByText("No task fields yet.")).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill("Budget");
-  await page.getByLabel("Type").selectOption("number");
+  await page.getByRole("combobox", { name: "Type" }).click();
+  await page.getByRole("option", { name: "Number" }).click();
   await page.getByRole("button", { name: "Add field" }).click();
   await expect(page.getByText("Budget").first()).toBeVisible();
 
@@ -47,6 +48,9 @@ test("an admin adds a task field, fills it in, and saves and reuses a view @task
   await expect(page.getByLabel("Saved views")).toContainText("Everything");
 
   await page.reload();
-  await page.getByLabel("Saved views").selectOption({ label: "Everything" });
+  await page.getByRole("button", { name: "Saved views" }).click();
+  const savedOption = page.getByRole("option", { name: /Everything/ }).first();
+  await expect(savedOption).toBeVisible();
+  await savedOption.click();
   await expect(page.getByText(taskName).first()).toBeVisible();
 });

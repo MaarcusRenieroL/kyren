@@ -1,12 +1,16 @@
 "use client";
 
 import { Button } from "@kyren/ui/shadcn/button";
-import { useMemo, useState, type FC, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 
 import { ShortcutsDialog } from "~/src/components/shortcuts-dialog";
+import {
+  usePermission,
+  useReachable,
+} from "~/src/components/permissions/permission-provider";
 import type { BulkChange, WorkspaceTask } from "~/src/features/tasks/lib/types";
 
 import { CreateTaskModal } from "../create-task-modal";
@@ -22,6 +26,7 @@ type Props = {
   tasks: WorkspaceTask[];
   group?: TaskGroup;
   sort?: TaskSort;
+  defaultProjectId?: string;
   onTasksChange?: (tasks: WorkspaceTask[], change: BulkChange) => void;
   onTasksDelete?: (tasks: WorkspaceTask[]) => void;
   onTaskCreated?: () => void | Promise<void>;
@@ -33,6 +38,7 @@ export const ListView: FC<Props> = ({
   tasks,
   group = "state",
   sort = "due",
+  defaultProjectId,
   onTasksChange,
   onTasksDelete,
   onTaskCreated,
@@ -42,6 +48,31 @@ export const ListView: FC<Props> = ({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const scopedCreate = usePermission(
+    "tasks.create",
+    defaultProjectId ? { projectId: defaultProjectId } : undefined,
+  );
+  const reachableCreate = useReachable("tasks.create");
+  const canCreate = defaultProjectId ? scopedCreate : reachableCreate;
+
+  useEffect(() => {
+    const visibleIds = new Set(tasks.map((task) => task.id));
+    setSelected((prev) => {
+      let changed = false;
+      for (const id of prev) {
+        if (!visibleIds.has(id)) {
+          changed = true;
+          break;
+        }
+      }
+      if (!changed) return prev;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (visibleIds.has(id)) next.add(id);
+      }
+      return next;
+    });
+  }, [tasks]);
 
   const sections = useMemo(
     () => buildSections(sortTasks(tasks, sort), group),
@@ -72,11 +103,21 @@ export const ListView: FC<Props> = ({
     setSelected,
     toggle,
     onTasksChange,
+    canCreate,
     setCreateModalOpen,
     setShortcutsOpen,
   });
 
-  if (!tasks.length) return empty ?? <EmptyTasks />;
+  if (!tasks.length) {
+    return (
+      empty ?? (
+        <EmptyTasks
+          onTaskCreated={onTaskCreated}
+          defaultProjectId={defaultProjectId}
+        />
+      )
+    );
+  }
 
   return (
     <div className="flex flex-col gap-1.5" data-testid="task-list">
@@ -120,6 +161,7 @@ export const ListView: FC<Props> = ({
               {section.status && onTaskCreated ? (
                 <CreateTaskModal
                   defaultStatus={section.status}
+                  defaultProjectId={defaultProjectId}
                   onTaskCreated={onTaskCreated}
                   trigger={
                     <Button
@@ -183,6 +225,7 @@ export const ListView: FC<Props> = ({
       <CreateTaskModal
         open={createModalOpen}
         onOpenChange={setCreateModalOpen}
+        defaultProjectId={defaultProjectId}
         onTaskCreated={onTaskCreated}
         hideTrigger
       />

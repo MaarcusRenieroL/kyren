@@ -8,7 +8,16 @@ import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
 import { SlaBadge } from "./sla-badge";
 import { EmptyState } from "@kyren/ui/components/empty-state";
-import { PageHeader } from "@kyren/ui/components/page-header";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kyren/ui/shadcn/alert-dialog";
 import { Button } from "@kyren/ui/shadcn/button";
 import { toast, toastError } from "@kyren/ui/index";
 
@@ -17,6 +26,11 @@ import { useAsyncData } from "~/src/lib/use-async-data";
 import { isMissing, messageOf } from "./labels";
 import { apiPath } from "~/src/lib/paths";
 
+import {
+  InitialsAvatar,
+  PriorityBadge,
+  StatusBadge,
+} from "./ticket-visuals";
 import { dateFormat, type People, type Ticket } from "./detail/types";
 import { TicketAiSummary } from "./detail/ticket-ai-summary";
 import { TicketMessages } from "./detail/ticket-messages";
@@ -27,6 +41,7 @@ export function TicketDetail({ id }: { id: string }) {
   const trpc = useTrpcClient();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const { data, status, error, reload } = useAsyncData(async () => {
     const [ticket, people] = await Promise.all([
@@ -89,9 +104,18 @@ export function TicketDetail({ id }: { id: string }) {
 
   if (!ticket) {
     return (
-      <p role="status" className="p-6 text-sm text-ink-2">
-        Loading ticket…
-      </p>
+      <div
+        role="status"
+        aria-label="Loading ticket"
+        className="flex flex-col gap-6"
+      >
+        <span className="sr-only">Loading ticket…</span>
+        <div className="h-32 animate-pulse rounded-xl border border-hairline bg-surface" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="h-80 animate-pulse rounded-xl border border-hairline bg-surface" />
+          <div className="h-80 animate-pulse rounded-xl border border-hairline bg-surface" />
+        </div>
+      </div>
     );
   }
 
@@ -99,6 +123,7 @@ export function TicketDetail({ id }: { id: string }) {
     changes: Partial<{
       status: "open" | "pending" | "resolved" | "spam";
       priority: "low" | "normal" | "high" | "urgent";
+      category: string | null;
       assigneeMemberId: string | null;
     }>,
   ) =>
@@ -108,73 +133,85 @@ export function TicketDetail({ id }: { id: string }) {
     );
 
   const portalLink =
-    typeof window === "undefined"
-      ? ""
-      : `${window.location.origin}${apiPath(`/support/${ticket.portalToken}`)}`;
+    ticket.portalToken && typeof window !== "undefined"
+      ? `${window.location.origin}${apiPath(`/support/${ticket.portalToken}`)}`
+      : null;
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-6">
-      <PageHeader
-        breadcrumbs={
-          <Link
-            href="/tickets"
-            className="inline-flex items-center gap-1 text-sm text-ink-2 hover:underline"
-          >
-            <ArrowLeftIcon className="size-3.5" aria-hidden />
-            Tickets
-          </Link>
-        }
-        title={ticket.subject}
-        meta={
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-sm text-ink-3">{ticket.ref}</span>
+    <div className="flex min-w-0 flex-1 flex-col gap-5">
+      <div>
+        <Link
+          href="/tickets"
+          className="inline-flex items-center gap-1.5 text-sm text-ink-2 transition-colors hover:text-ink hover:underline"
+        >
+          <ArrowLeftIcon className="size-3.5" aria-hidden />
+          Tickets
+        </Link>
+      </div>
+
+      {/* Hero Ticket Header Card */}
+      <header className="flex flex-col gap-4 rounded-xl border border-hairline bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md border border-hairline bg-sunken px-2 py-0.5 font-mono text-xs font-medium text-ink-2">
+              {ticket.ref}
+            </span>
+            <StatusBadge status={ticket.status} />
+            <PriorityBadge priority={ticket.priority} />
             <SlaBadge label="Answer" clock={ticket.sla.response} alwaysShow />
             <SlaBadge
               label="Resolve"
               clock={ticket.sla.resolution}
               alwaysShow
             />
-          </span>
-        }
-        description={`${ticket.requesterName}${ticket.requesterEmail ? ` · ${ticket.requesterEmail}` : ""} · opened ${dateFormat.format(new Date(ticket.createdAt))}`}
-        actions={
-          ticket.canDelete ? (
+          </div>
+          {ticket.canDelete ? (
             <Button
               variant="ghost"
-              onClick={async () => {
-                if (
-                  !window.confirm(
-                    `Delete ${ticket.ref}? This cannot be undone.`,
-                  )
-                )
-                  return;
-                try {
-                  await trpc.tickets.remove.mutate({ id: ticket.id });
-                  toast.success("Ticket deleted");
-                  router.push("/tickets");
-                } catch (err) {
-                  toastError("Could not delete the ticket", messageOf(err));
-                }
-              }}
+              size="sm"
+              disabled={busy}
+              className="text-ink-2 hover:text-danger-text"
+              onClick={() => setConfirmDelete(true)}
             >
-              <Trash2Icon aria-hidden />
+              <Trash2Icon className="size-3.5" aria-hidden />
               Delete
             </Button>
-          ) : null
-        }
-      />
+          ) : null}
+        </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_16rem]">
+        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">
+          {ticket.subject}
+        </h1>
+
+        <div className="flex flex-wrap items-center gap-2 border-t border-hairline/70 pt-3 text-xs text-ink-2">
+          <InitialsAvatar
+            name={ticket.requesterName}
+            size="sm"
+            tone="accent"
+          />
+          <span className="font-medium text-ink">{ticket.requesterName}</span>
+          {ticket.requesterEmail ? (
+            <span className="text-ink-3">· {ticket.requesterEmail}</span>
+          ) : null}
+          <span className="text-ink-3">
+            · opened {dateFormat.format(new Date(ticket.createdAt))}
+          </span>
+        </div>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="flex min-w-0 flex-col gap-4">
           <TicketAiSummary
+            key={ticket.id}
             ticketId={ticket.id}
             aiAvailable={ticket.aiAvailable}
           />
 
-          <TicketMessages ticket={ticket} portalLink={portalLink} />
+          <TicketMessages ticket={ticket} />
 
           {ticket.canReply ? (
             <TicketReplyForm
+              key={ticket.id}
               ticket={ticket}
               busy={busy}
               onSendReply={(kind, body) =>
@@ -193,6 +230,7 @@ export function TicketDetail({ id }: { id: string }) {
         <TicketSidebar
           ticket={ticket}
           people={people}
+          portalLink={portalLink}
           busy={busy}
           onUpdate={update}
           onLinkTask={(taskKey) =>
@@ -207,6 +245,39 @@ export function TicketDetail({ id }: { id: string }) {
           }
         />
       </div>
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete ticket?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Delete {ticket.ref}? This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-danger text-ink-inverse hover:bg-danger/90"
+              disabled={busy}
+              onClick={async () => {
+                if (busy) return;
+                setBusy(true);
+                try {
+                  await trpc.tickets.remove.mutate({ id: ticket.id });
+                  toast.success("Ticket deleted");
+                  router.push("/tickets");
+                } catch (err) {
+                  toastError("Could not delete the ticket", messageOf(err));
+                  setBusy(false);
+                  setConfirmDelete(false);
+                }
+              }}
+            >
+              Delete ticket
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

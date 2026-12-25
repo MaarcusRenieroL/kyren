@@ -50,7 +50,9 @@ test("a project plans a sprint, runs it, and completes it @tasks", async ({
   await page.getByRole("radio", { name: "Sprint", exact: true }).click();
   await expect(page.getByText(taskName).first()).toBeVisible();
 
-  await page.getByLabel("Unfinished work goes to").selectOption("backlog");
+  await page.getByRole("combobox", { name: "Unfinished work goes to" }).click();
+  await page.getByRole("option", { name: "the backlog" }).click();
   await page.getByRole("button", { name: "Complete sprint" }).click();
+  await page.getByRole("button", { name: "Complete", exact: true }).click();
   await expect(page.getByText("No sprint running")).toBeVisible();
 });

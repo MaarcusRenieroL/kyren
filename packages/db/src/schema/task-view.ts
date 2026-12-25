@@ -22,6 +22,7 @@ export type TaskViewConfig = {
   group: string;
   sort: string;
   view: string;
+  sprintScope?: string;
 };
 
 export const taskViews = pgTable(
@@ -53,5 +54,6 @@ export const taskViews = pgTable(
       sql`lower(${table.name})`,
     ),
     index("task_view_org_idx").on(table.organizationId),
+    index("task_view_org_shared_idx").on(table.organizationId, table.shared),
   ],
 );

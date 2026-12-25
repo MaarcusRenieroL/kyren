@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@kyren/ui/shadcn/button";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Input } from "@kyren/ui/shadcn/input";
 
@@ -14,12 +14,22 @@ type Props = {
 export function InlineTitleEditor({ value, disabled, onSave }: Props) {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(value);
+  const cancellingRef = useRef(false);
 
   useEffect(() => {
-    setDraft(value);
-  }, [value]);
+    if (!isEditing) {
+      setDraft(value);
+    }
+  }, [value, isEditing]);
 
   function save() {
+    if (cancellingRef.current) {
+      cancellingRef.current = false;
+      setDraft(value);
+      setIsEditing(false);
+      return;
+    }
+
     const nextValue = draft.trim();
 
     if (!nextValue || nextValue === value) {
@@ -55,6 +65,7 @@ export function InlineTitleEditor({ value, disabled, onSave }: Props) {
       <Input
         aria-label="Task title"
         value={draft}
+        maxLength={120}
         disabled={disabled}
         autoFocus
         onChange={(event) => setDraft(event.target.value)}
@@ -65,6 +76,7 @@ export function InlineTitleEditor({ value, disabled, onSave }: Props) {
           }
 
           if (event.key === "Escape") {
+            cancellingRef.current = true;
             setDraft(value);
             setIsEditing(false);
             event.currentTarget.blur();

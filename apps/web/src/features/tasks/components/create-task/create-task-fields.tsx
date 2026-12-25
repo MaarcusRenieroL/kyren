@@ -58,7 +58,10 @@ export function CreateTaskFields({
   members,
   oooMembers,
   isLoadingProjects,
+  projectsError = false,
+  onRetryProjects,
   isLoadingMembers,
+  canAssign = true,
   selected,
   assigneeOoo,
   userId,
@@ -68,7 +71,10 @@ export function CreateTaskFields({
   members: MemberOption[];
   oooMembers: Record<string, { untilDate?: string | null }>;
   isLoadingProjects: boolean;
+  projectsError?: boolean;
+  onRetryProjects?: () => void;
   isLoadingMembers: boolean;
+  canAssign?: boolean;
   selected?: ProjectOption;
   assigneeOoo?: { untilDate?: string | null } | null;
   userId?: string | null;
@@ -126,7 +132,7 @@ export function CreateTaskFields({
                 ))}
               </SelectContent>
             </Select>
-            {!isLoadingProjects && !projects.length ? (
+            {!isLoadingProjects && !projectsError && !projects.length ? (
               <p className="text-[13px] text-ink-3">
                 No active projects are available.
               </p>
@@ -145,6 +151,7 @@ export function CreateTaskFields({
             <Input
               id="task-name"
               placeholder="What needs to happen?"
+              maxLength={120}
               aria-invalid={Boolean(fieldState.error)}
               className={fieldBox(
                 Boolean(fieldState.error),
@@ -154,7 +161,9 @@ export function CreateTaskFields({
             />
             <FieldError>
               {fieldState.error
-                ? (messages.name ?? fieldState.error.message)
+                ? fieldState.error.type === "too_small"
+                  ? messages.name
+                  : (fieldState.error.message || messages.name)
                 : null}
             </FieldError>
           </div>
@@ -185,11 +194,24 @@ export function CreateTaskFields({
         members={members}
         oooMembers={oooMembers}
         isLoadingMembers={isLoadingMembers}
+        canAssign={canAssign}
         assigneeOoo={assigneeOoo}
         userId={userId}
         FieldError={FieldError}
         Label={Label}
       />
+      {projectsError && onRetryProjects ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-danger/30 bg-danger-subtle/40 px-3 py-2 text-xs text-danger-text">
+          <span>Could not load projects.</span>
+          <button
+            type="button"
+            onClick={onRetryProjects}
+            className="font-medium underline"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

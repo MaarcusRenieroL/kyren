@@ -10,13 +10,21 @@ import {
   or,
   sql,
 } from "@kyren/db/drizzle";
-import { activityEvents, members, projects, tasks } from "@kyren/db/schema";
+import {
+  activityEvents,
+  members,
+  projects,
+  runningTimers,
+  tasks,
+  workLinks,
+} from "@kyren/db/schema";
 
 import {
   deleteTaskByKeySchema,
   logTaskTimeSchema,
 } from "../../../types/zod-schema";
-import { permissionProcedure } from "../../trpc";
+import { listProcedure, permissionProcedure } from "../../trpc";
+import { publishOrgEvent } from "../../event-bus";
 import { taskByKey } from "../../resources";
 import {
   addTimeLog,
@@ -82,20 +90,145 @@ export const taskLifecycleProcedures = {
           },
         });
 
+        await tx
+          .delete(runningTimers)
+          .where(
+            and(
+              eq(runningTimers.organizationId, activeOrganization.id),
+              eq(runningTimers.taskId, task.id),
+            ),
+          );
+
         await triggerDownstreamUnblocks(ctx, tx, task);
 
         return row;
       });
 
+      publishOrgEvent(activeOrganization.id, {
+        type: "task.updated",
+        projectId: task.projectId,
+        taskKey: task.key,
+      });
+
       return deletedTask;
     }),
 
-  trash: permissionProcedure("tasks.view", undefined, {
-    module: "tasks",
-  }).query(async ({ ctx }) => {
+  /** Permanently deletes a soft-deleted task from Trash. */
+  purgeByKey: permissionProcedure(
+    "tasks.delete_own",
+    taskByKey("key", { deleted: true }),
+    {
+      module: "tasks",
+      audit: ["task.deleted"],
+    },
+  )
+    .input(deleteTaskByKeySchema)
+    .mutation(async ({ ctx, input }) => {
+      const { db, activeOrganization } = ctx;
+      const [task] = await db
+        .select({
+          id: tasks.id,
+          key: tasks.key,
+          name: tasks.name,
+          projectId: tasks.projectId,
+          teamId: tasks.teamId,
+          projectStatus: projects.status,
+        })
+        .from(tasks)
+        .innerJoin(
+          projects,
+          and(
+            eq(projects.id, tasks.projectId),
+            eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
+          ),
+        )
+        .where(
+          and(
+            eq(tasks.key, input.key),
+            eq(tasks.organizationId, activeOrganization.id),
+            isNotNull(tasks.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!task) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Trashed task not found.",
+        });
+      }
+
+      if (task.projectStatus === "archived") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Archived projects are read-only.",
+        });
+      }
+
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(runningTimers)
+          .where(
+            and(
+              eq(runningTimers.organizationId, activeOrganization.id),
+              eq(runningTimers.taskId, task.id),
+            ),
+          );
+        await tx
+          .delete(workLinks)
+          .where(
+            and(
+              eq(workLinks.organizationId, activeOrganization.id),
+              or(
+                and(
+                  eq(workLinks.sourceType, "task"),
+                  eq(workLinks.sourceId, task.id),
+                ),
+                and(
+                  eq(workLinks.targetType, "task"),
+                  eq(workLinks.targetId, task.id),
+                ),
+              ),
+            ),
+          );
+        await tx
+          .delete(tasks)
+          .where(
+            and(
+              eq(tasks.id, task.id),
+              eq(tasks.organizationId, activeOrganization.id),
+              isNotNull(tasks.deletedAt),
+            ),
+          );
+        await ctx.audit.record(tx, {
+          action: "task.deleted",
+          target: { id: task.id, label: task.key },
+          projectId: task.projectId,
+          teamId: task.teamId,
+          metadata: { name: task.name, permanent: true },
+        });
+      });
+
+      publishOrgEvent(activeOrganization.id, {
+        type: "task.updated",
+        projectId: task.projectId,
+        taskKey: task.key,
+      });
+
+      return { id: task.id, key: task.key };
+    }),
+
+  trash: listProcedure("tasks.view", "tasks").query(async ({ ctx }) => {
+    const seen = await ctx.permissions.viewableProjectIds("tasks.view");
+    if (!seen.length && !(await ctx.permissions.can("tasks.view"))) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You do not have permission to view tasks.",
+      });
+    }
     const anyProjects =
       await ctx.permissions.viewableProjectIds("tasks.delete_any");
-    const seen = await ctx.permissions.viewableProjectIds("tasks.view");
     const member = await getCurrentMember(ctx);
     const reachable = or(
       anyProjects.length ? inArray(tasks.projectId, anyProjects) : undefined,
@@ -132,7 +265,7 @@ export const taskLifecycleProcedures = {
         ),
       )
       .orderBy(desc(tasks.deletedAt))
-      .limit(100);
+      .limit(250);
 
     const anyProjectSet = new Set(anyProjects);
     const permissionCache = new Map<string, Promise<boolean>>();
@@ -161,6 +294,7 @@ export const taskLifecycleProcedures = {
 
     return rows
       .filter((_, index) => allowed[index])
+      .slice(0, 100)
       .map((row) => ({
         key: row.key,
         name: row.name,
@@ -178,7 +312,7 @@ export const taskLifecycleProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { db, activeOrganization } = ctx;
 
-      return db.transaction(async (tx) => {
+      const restored = await db.transaction(async (tx) => {
         const [row] = await tx
           .update(tasks)
           .set({ deletedAt: null, updatedAt: new Date() })
@@ -196,6 +330,7 @@ export const taskLifecycleProcedures = {
             name: tasks.name,
             projectId: tasks.projectId,
             teamId: tasks.teamId,
+            parentTaskId: tasks.parentTaskId,
           });
 
         if (!row) {
@@ -203,6 +338,26 @@ export const taskLifecycleProcedures = {
             code: "NOT_FOUND",
             message: "That task isn't in the trash.",
           });
+        }
+
+        if (row.parentTaskId) {
+          const [parent] = await tx
+            .select({ id: tasks.id, deletedAt: tasks.deletedAt })
+            .from(tasks)
+            .where(
+              and(
+                eq(tasks.id, row.parentTaskId),
+                eq(tasks.organizationId, activeOrganization.id),
+              ),
+            )
+            .limit(1);
+
+          if (!parent || parent.deletedAt !== null) {
+            await tx
+              .update(tasks)
+              .set({ parentTaskId: null })
+              .where(eq(tasks.id, row.id));
+          }
         }
 
         const [deletion] = await tx
@@ -244,8 +399,16 @@ export const taskLifecycleProcedures = {
           metadata: { name: row.name },
         });
 
-        return { key: row.key };
+        return { key: row.key, projectId: row.projectId };
       });
+
+      publishOrgEvent(activeOrganization.id, {
+        type: "task.updated",
+        projectId: restored.projectId,
+        taskKey: restored.key,
+      });
+
+      return { key: restored.key };
     }),
 
   logTime: permissionProcedure("tasks.update_own", taskByKey("key"), {

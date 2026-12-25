@@ -2,12 +2,20 @@
 
 import { useTrpcClient } from "@kyren/api/react";
 import { ErrorState } from "@kyren/ui/components/error-state";
-import { ListSkeleton, PageSkeleton } from "@kyren/ui/components/skeletons";
+import { PageSkeleton } from "@kyren/ui/components/skeletons";
+import { TasksTableSkeleton } from "~/src/features/tasks/components/workspace/tasks-table-skeleton";
 import { toastError, toastSuccess } from "@kyren/ui/index";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Button } from "@kyren/ui/shadcn/button";
 
+import {
+  useAnyPermission,
+  useReachable,
+} from "~/src/components/permissions/permission-provider";
+import { useRealtimeEvent } from "~/src/lib/use-realtime";
 import { TaskWorkspace } from "~/src/features/tasks/components/workspace/task-workspace";
+import { statusOrder } from "~/src/features/tasks/lib/constants";
 import { toWorkspaceTask } from "~/src/features/tasks/lib/to-workspace-task";
 import {
   TaskStatus,
@@ -15,16 +23,19 @@ import {
   type WorkspaceTask,
 } from "~/src/features/tasks/lib/types";
 
-const taskStatuses = [
-  "backlog",
-  "todo",
-  "in-progress",
-  "review",
-  "done",
-] as const;
+const PAGE_SIZE = 200;
+const BULK_CHUNK_SIZE = 100;
+
+function chunkKeys(keys: string[], size: number): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < keys.length; i += size) {
+    chunks.push(keys.slice(i, i + size));
+  }
+  return chunks;
+}
 
 function toInitialStatus(value: string | null): TaskStatus | "all" {
-  return taskStatuses.includes(value as TaskStatus)
+  return statusOrder.includes(value as TaskStatus)
     ? (value as TaskStatus)
     : "all";
 }
@@ -38,12 +49,54 @@ export default function TasksPage() {
   const projectSlug = searchParams.get("project") ?? undefined;
   const initialStatus = toInitialStatus(searchParams.get("status"));
   const [tasks, setTasks] = useState<WorkspaceTask[] | null>(null);
-  const [projectNameFallback, setProjectNameFallback] = useState<
-    string | undefined
+  const [totalTasks, setTotalTasks] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [projectFallback, setProjectFallback] = useState<
+    { id: string; name: string } | undefined
   >(undefined);
   const [refreshToken, setRefreshToken] = useState(0);
   const [failed, setFailed] = useState(false);
   const trpc = useTrpcClient();
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadedPagesRef = useRef(1);
+
+  useRealtimeEvent(["task.updated"], () => {
+    if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    refreshTimerRef.current = setTimeout(() => {
+      setRefreshToken((token) => token + 1);
+    }, 300);
+  });
+
+  useEffect(() => {
+    return () => {
+      if (refreshTimerRef.current) clearTimeout(refreshTimerRef.current);
+    };
+  }, []);
+
+  const activeProjectId =
+    (projectSlug
+      ? tasks?.find((task) => task.projectSlug === projectSlug)?.projectId
+      : undefined) ?? projectFallback?.id;
+  const projectResource = activeProjectId
+    ? { projectId: activeProjectId }
+    : undefined;
+  const scopedUpdate = useAnyPermission(
+    ["tasks.update_any", "tasks.update_own"],
+    projectResource,
+  );
+  const scopedDelete = useAnyPermission(
+    ["tasks.delete_any", "tasks.delete_own"],
+    projectResource,
+  );
+  const canUpdateAny = useReachable("tasks.update_any");
+  const canUpdateOwn = useReachable("tasks.update_own");
+  const canDeleteAny = useReachable("tasks.delete_any");
+  const canDeleteOwn = useReachable("tasks.delete_own");
+  const reachableUpdate = canUpdateAny || canUpdateOwn;
+  const reachableDelete = canDeleteAny || canDeleteOwn;
+  const canUpdateTasks = projectResource ? scopedUpdate : reachableUpdate;
+  const canDeleteTasks = projectResource ? scopedDelete : reachableDelete;
 
   async function updateTaskStatus(task: WorkspaceTask, status: TaskStatus) {
     if (task.status === status) {
@@ -138,32 +191,43 @@ export default function TasksPage() {
             : "estimatePoints" in change
               ? { estimatePoints: change.estimatePoints }
               : { assignedToMemberId: change.assignedToMemberId };
-    const results = await Promise.allSettled(
-      targets.map((task) =>
-        trpc.task.updateTaskByKey.mutate({ key: task.key, ...input }),
-      ),
-    );
-    const rejected = results.filter((result) => result.status === "rejected");
-
-    if (rejected.length) {
-      toastError(
-        "Some tasks did not change",
-        `${rejected.length} of ${targets.length} could not be updated.`,
+    try {
+      const chunks = chunkKeys(
+        targets.map((t) => t.key),
+        BULK_CHUNK_SIZE,
       );
-      setRefreshToken((token) => token + 1);
-    } else {
-      const actionLabel =
-        "status" in change
-          ? "moved"
-          : "dueAt" in change
-            ? "rescheduled"
-            : "priority" in change
-              ? "reprioritized"
-              : "estimatePoints" in change
-                ? "updated"
-                : "reassigned";
+      const failedKeys: string[] = [];
+      for (const keys of chunks) {
+        const res = await trpc.task.bulkUpdate.mutate({
+          keys,
+          ...input,
+        });
+        for (const f of res.failed) failedKeys.push(f.key);
+      }
 
-      toastSuccess(`${plural(targets.length, "Task", "tasks")} ${actionLabel}`);
+      if (failedKeys.length) {
+        toastError(
+          "Some tasks did not change",
+          `${failedKeys.length} of ${targets.length} could not be updated.`,
+        );
+        setRefreshToken((token) => token + 1);
+      } else {
+        const actionLabel =
+          "status" in change
+            ? "moved"
+            : "dueAt" in change
+              ? "rescheduled"
+              : "priority" in change
+                ? "reprioritized"
+                : "estimatePoints" in change
+                  ? "updated"
+                  : "reassigned";
+
+        toastSuccess(`${plural(targets.length, "Task", "tasks")} ${actionLabel}`);
+      }
+    } catch {
+      toastError("Error", "Could not update selected tasks.");
+      setRefreshToken((token) => token + 1);
     }
   }
 
@@ -174,27 +238,36 @@ export default function TasksPage() {
 
     setTasks((current) => current?.filter((task) => !ids.has(task.id)) ?? null);
 
-    const results = await Promise.allSettled(
-      selected.map((task) =>
-        trpc.task.deleteTaskByKey.mutate({ key: task.key }),
-      ),
-    );
-    const rejected = results.filter((result) => result.status === "rejected");
-
-    if (rejected.length) {
-      toastError(
-        "Some tasks were not deleted",
-        `${rejected.length} of ${selected.length} could not be deleted.`,
+    try {
+      const chunks = chunkKeys(
+        selected.map((t) => t.key),
+        BULK_CHUNK_SIZE,
       );
+      const failedKeys: string[] = [];
+      for (const keys of chunks) {
+        const res = await trpc.task.bulkDelete.mutate({ keys });
+        for (const f of res.failed) failedKeys.push(f.key);
+      }
+
+      if (failedKeys.length) {
+        toastError(
+          "Some tasks were not deleted",
+          `${failedKeys.length} of ${selected.length} could not be deleted.`,
+        );
+        setRefreshToken((token) => token + 1);
+      } else {
+        toastSuccess(`${plural(selected.length, "Task", "tasks")} deleted`);
+      }
+    } catch {
+      toastError("Error", "Could not delete selected tasks.");
       setRefreshToken((token) => token + 1);
-    } else {
-      toastSuccess(`${plural(selected.length, "Task", "tasks")} deleted`);
     }
   }
 
   useEffect(() => {
+    loadedPagesRef.current = 1;
     if (!projectSlug) {
-      setProjectNameFallback(undefined);
+      setProjectFallback(undefined);
       return;
     }
 
@@ -204,12 +277,12 @@ export default function TasksPage() {
       .query({ slug: projectSlug })
       .then((project) => {
         if (isMounted) {
-          setProjectNameFallback(project.name);
+          setProjectFallback({ id: project.id, name: project.name });
         }
       })
       .catch(() => {
         if (isMounted) {
-          setProjectNameFallback(undefined);
+          setProjectFallback(undefined);
         }
       });
 
@@ -218,25 +291,82 @@ export default function TasksPage() {
     };
   }, [projectSlug, trpc]);
 
-  const fetchTasks = useCallback(async () => {
-    const data = await trpc.task.getTasksByOrgId.query({});
+  const fetchTasks = useCallback(
+    async (offset = 0) => {
+      const data = await trpc.task.list.query({
+        projectSlug,
+        limit: PAGE_SIZE,
+        offset,
+      });
 
-    return data.map(toWorkspaceTask);
-  }, [trpc]);
+      return {
+        items: data.items.map(toWorkspaceTask),
+        total: data.total,
+        hasMore: data.hasMore,
+      };
+    },
+    [projectSlug, trpc],
+  );
+
+  async function loadMoreTasks() {
+    if (!tasks || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const result = await fetchTasks(tasks.length);
+      loadedPagesRef.current += 1;
+      setTasks((current) => {
+        if (!current) return result.items;
+        const seen = new Set(current.map((t) => t.id));
+        const appended = result.items.filter((t) => !seen.has(t.id));
+        return [...current, ...appended];
+      });
+      setTotalTasks(result.total);
+      setHasMore(result.hasMore);
+    } catch {
+      toastError("Error", "Could not load more tasks.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
     let isMounted = true;
 
     async function loadTasks() {
       try {
-        const updatedTasks = await fetchTasks();
+        const pageCount = Math.max(1, loadedPagesRef.current);
+        const collected: WorkspaceTask[] = [];
+        const seen = new Set<string>();
+        let latestTotal = 0;
+        let latestHasMore = false;
+
+        for (let page = 0; page < pageCount; page += 1) {
+          const result = await fetchTasks(page * PAGE_SIZE);
+          for (const item of result.items) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id);
+              collected.push(item);
+            }
+          }
+          latestTotal = result.total;
+          latestHasMore = result.hasMore;
+          if (!result.hasMore) break;
+        }
+
         if (isMounted) {
           setFailed(false);
-          setTasks(updatedTasks);
+          setTasks(collected);
+          setTotalTasks(latestTotal);
+          setHasMore(latestHasMore);
+          setLoadingMore(false);
         }
       } catch {
         if (isMounted) {
           setFailed(true);
+          setLoadingMore(false);
+          if (tasks !== null) {
+            toastError("Refresh failed", "Could not refresh tasks.");
+          }
         }
       }
     }
@@ -246,7 +376,7 @@ export default function TasksPage() {
     return () => {
       isMounted = false;
     };
-  }, [fetchTasks, refreshToken]);
+  }, [fetchTasks, refreshToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (failed && !tasks) {
     return (
@@ -265,30 +395,45 @@ export default function TasksPage() {
   if (!tasks) {
     return (
       <PageSkeleton toolbar>
-        <ListSkeleton
-          rows={10}
-          className="divide-y-0 rounded-none border-0 bg-transparent"
-        />
+        <TasksTableSkeleton />
       </PageSkeleton>
     );
   }
 
   const projectName = projectSlug
     ? (tasks.find((task) => task.projectSlug === projectSlug)?.projectName ??
-      projectNameFallback)
+      projectFallback?.name)
     : undefined;
 
   return (
-    <TaskWorkspace
-      key={`${projectSlug ?? ""}:${initialStatus}`}
-      title={projectName ?? "Tasks"}
-      tasks={tasks}
-      projectSlug={projectSlug}
-      initialStatus={initialStatus}
-      onTaskStatusChange={updateTaskStatus}
-      onTasksChange={updateTasks}
-      onTasksDelete={deleteTasks}
-      onTaskCreated={() => setRefreshToken((token) => token + 1)}
-    />
+    <>
+      <TaskWorkspace
+        key={`${projectSlug ?? ""}:${initialStatus}`}
+        title={projectName ?? "Tasks"}
+        tasks={tasks}
+        projectSlug={projectSlug}
+        projectId={activeProjectId}
+        initialStatus={initialStatus}
+        onTaskStatusChange={canUpdateTasks ? updateTaskStatus : undefined}
+        onTasksChange={canUpdateTasks ? updateTasks : undefined}
+        onTasksDelete={canDeleteTasks ? deleteTasks : undefined}
+        onTaskCreated={() => setRefreshToken((token) => token + 1)}
+      />
+      {hasMore ? (
+        <div className="mt-4 flex items-center justify-center gap-3 border-t border-hairline pt-4 text-xs text-ink-3">
+          <span>
+            Showing {tasks.length} of {totalTasks} tasks
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={loadingMore}
+            onClick={() => void loadMoreTasks()}
+          >
+            {loadingMore ? "Loading…" : "Load more"}
+          </Button>
+        </div>
+      ) : null}
+    </>
   );
 }

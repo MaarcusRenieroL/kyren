@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNull } from "@kyren/db/drizzle";
+import { and, eq, isNull, sql } from "@kyren/db/drizzle";
 import { members, projects, tasks, teams, users } from "@kyren/db/schema";
 import { sanitizeRichText } from "@kyren/utils";
 
@@ -14,7 +14,11 @@ import {
   recordTaskChanges,
   triggerDownstreamUnblocks,
 } from "../task-helpers";
-import { assertParentTask, notifyAndAutomateTaskUpdate } from "./helpers";
+import {
+  assertParentTask,
+  assertProjectAssignee,
+  notifyAndAutomateTaskUpdate,
+} from "./helpers";
 import { publishOrgEvent } from "../../event-bus";
 
 export const taskUpdateProcedures = {
@@ -34,31 +38,29 @@ export const taskUpdateProcedures = {
       const { key, ...values } = input;
       const previousTask = await getTaskForActiveOrganization(ctx, key);
 
+      const previousProject = await loadProjectById(
+        ctx,
+        previousTask.projectId,
+      );
+
       if (values.assignedToMemberId !== undefined) {
         await assertAnyPermission(ctx, ["tasks.assign"], {
-          project: (await loadProjectById(ctx, previousTask.projectId)) ?? null,
+          project: previousProject ?? null,
           teamId: previousTask.teamId,
         });
       }
       if (values.assignedToMemberId) {
-        const [assignee] = await db
-          .select({ id: members.id })
-          .from(members)
-          .where(
-            and(
-              eq(members.id, values.assignedToMemberId),
-              eq(members.organizationId, activeOrganization.id),
-            ),
-          )
-          .limit(1);
-
-        if (!assignee) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Assignee not found in active organization.",
-          });
-        }
+        await assertProjectAssignee(
+          db,
+          activeOrganization.id,
+          previousProject ?? null,
+          values.assignedToMemberId,
+        );
       }
+      const viewableProjectIds =
+        values.description !== undefined
+          ? await ctx.permissions.viewableProjectIds("tasks.view")
+          : undefined;
 
       const updateValues: {
         name?: string;
@@ -85,15 +87,6 @@ export const taskUpdateProcedures = {
       if (values.priority !== undefined)
         updateValues.priority = values.priority;
       if (values.parentTaskId !== undefined) {
-        if (values.parentTaskId) {
-          await assertParentTask(
-            db,
-            activeOrganization.id,
-            previousTask.projectId,
-            values.parentTaskId,
-            previousTask.id,
-          );
-        }
         updateValues.parentTaskId = values.parentTaskId;
       }
       if (values.estimatePoints !== undefined) {
@@ -107,73 +100,104 @@ export const taskUpdateProcedures = {
       }
       if (values.dueAt !== undefined) updateValues.dueAt = values.dueAt;
 
-      const changes = getChangedTaskFields(previousTask, values);
+      const sanitizedValues = {
+        ...values,
+        ...(values.description !== undefined
+          ? { description: updateValues.description }
+          : {}),
+      };
 
-      const updatedTask = await db.transaction(async (tx) => {
-        const [locked] = await tx
-          .select({ status: tasks.status })
-          .from(tasks)
-          .where(
-            and(
-              eq(tasks.key, key),
-              eq(tasks.organizationId, activeOrganization.id),
-              isNull(tasks.deletedAt),
-            ),
-          )
-          .for("update");
-        const wasDone = locked?.status === "done";
+      const { row: updatedTask, lockedPrevious } = await db.transaction(
+        async (tx) => {
+          const [locked] = await tx
+            .select()
+            .from(tasks)
+            .where(
+              and(
+                eq(tasks.key, key),
+                eq(tasks.organizationId, activeOrganization.id),
+                isNull(tasks.deletedAt),
+              ),
+            )
+            .for("update");
 
-        const completion =
-          values.status === undefined
-            ? {}
-            : values.status === "done"
-              ? wasDone
-                ? {}
-                : { completedAt: new Date() }
-              : { completedAt: null };
+          if (!locked) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Task not found.",
+            });
+          }
 
-        const [row] = await tx
-          .update(tasks)
-          .set({ ...updateValues, ...completion })
-          .where(
-            and(
-              eq(tasks.key, key),
-              eq(tasks.organizationId, activeOrganization.id),
-              isNull(tasks.deletedAt),
-            ),
-          )
-          .returning({ id: tasks.id });
+          if (values.parentTaskId) {
+            await tx.execute(
+              sql`select pg_advisory_xact_lock(hashtextextended(${`reparent:${locked.projectId}`}, 0))`,
+            );
+            await assertParentTask(
+              tx,
+              activeOrganization.id,
+              locked.projectId,
+              values.parentTaskId,
+              locked.id,
+            );
+          }
 
-        if (!row) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Task not found.",
-          });
-        }
+          const wasDone = locked.status === "done";
 
-        if (changes.length) {
-          await recordTaskChanges(ctx, tx, previousTask, changes);
-        } else {
-          ctx.audit.skipped("task.updated");
-        }
+          const completion =
+            values.status === undefined
+              ? {}
+              : values.status === "done"
+                ? wasDone
+                  ? {}
+                  : { completedAt: new Date() }
+                : { completedAt: null };
 
-        if (values.status === "done" && !wasDone) {
-          await triggerDownstreamUnblocks(ctx, tx, previousTask);
-        }
+          const [row] = await tx
+            .update(tasks)
+            .set({ ...updateValues, ...completion })
+            .where(
+              and(
+                eq(tasks.id, locked.id),
+                eq(tasks.organizationId, activeOrganization.id),
+                isNull(tasks.deletedAt),
+              ),
+            )
+            .returning({ id: tasks.id });
 
-        if (values.description !== undefined) {
-          await syncMentions(tx, {
-            organizationId: activeOrganization.id,
-            memberId: (await getCurrentMember(ctx, tx)).id,
-            source: { type: "task", id: row.id },
-            text: updateValues.description ?? "",
-            via: "description",
-            mode: "replace",
-          });
-        }
+          if (!row) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Task not found.",
+            });
+          }
 
-        return row;
-      });
+          const changes = getChangedTaskFields(locked, sanitizedValues);
+
+          if (changes.length) {
+            await recordTaskChanges(ctx, tx, locked, changes);
+          } else {
+            ctx.audit.skipped("task.updated");
+          }
+
+          if (values.status === "done" && !wasDone) {
+            await triggerDownstreamUnblocks(ctx, tx, locked);
+          }
+
+          if (values.description !== undefined) {
+            await syncMentions(tx, {
+              organizationId: activeOrganization.id,
+              memberId: (await getCurrentMember(ctx, tx)).id,
+              source: { type: "task", id: row.id },
+              text: updateValues.description ?? "",
+              via: "description",
+              mode: "replace",
+              allowedProjectIds: viewableProjectIds,
+            });
+          }
+
+          return { row, lockedPrevious: locked };
+        },
+      );
 
       const [task] = await db
         .select({
@@ -207,7 +231,7 @@ export const taskUpdateProcedures = {
         .limit(1);
 
       if (task) {
-        await notifyAndAutomateTaskUpdate(ctx, task, previousTask, values);
+        await notifyAndAutomateTaskUpdate(ctx, task, lockedPrevious, values);
         void publishOrgEvent(activeOrganization.id, {
           type: "task.updated",
           projectId: task.projectId,

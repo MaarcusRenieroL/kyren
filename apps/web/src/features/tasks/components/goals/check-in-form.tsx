@@ -1,9 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
 
 import { confidenceLabel, type Confidence } from "./goal-types";
 
@@ -28,6 +34,11 @@ export function CheckInForm({
   const [draft, setDraft] = useState(String(value));
   const [level, setLevel] = useState<Confidence>(confidence);
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    setDraft(String(value));
+    setLevel(confidence);
+  }, [value, confidence]);
   const parsed = Number(draft);
   const valid = draft.trim() !== "" && Number.isFinite(parsed);
   const changed =
@@ -58,18 +69,26 @@ export function CheckInForm({
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
       />
-      <NativeSelect
-        className="h-8"
+      <Select
         aria-label={`Confidence for ${title}`}
         value={level}
-        onChange={(event) => setLevel(event.target.value as Confidence)}
+        onValueChange={(v) => setLevel(v as Confidence)}
       >
-        {(Object.keys(confidenceLabel) as Confidence[]).map((key) => (
-          <option key={key} value={key}>
-            {confidenceLabel[key]}
-          </option>
-        ))}
-      </NativeSelect>
+        <SelectTrigger
+          aria-label={`Confidence for ${title}`}
+          size="sm"
+          className="h-8"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {(Object.keys(confidenceLabel) as Confidence[]).map((key) => (
+            <SelectItem key={key} value={key}>
+              {confidenceLabel[key]}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <Input
         className="h-8 min-w-52 flex-1"
         maxLength={1000}

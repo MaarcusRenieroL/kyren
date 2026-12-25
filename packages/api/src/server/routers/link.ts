@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, or } from "@kyren/db/drizzle";
-import { docs, members, tasks, workLinks } from "@kyren/db/schema";
+import { docs, members, projects, tasks, workLinks } from "@kyren/db/schema";
 import { z } from "zod";
 import { docById, taskByKey } from "../resources";
 import {
@@ -10,7 +10,7 @@ import {
   router,
   type OrganizationContext,
 } from "../trpc";
-import { getCurrentMember } from "./task-helpers";
+import { getCurrentMember, unblockTargetIfClear } from "./task-helpers";
 import { linksOf, loadDoc, loadTask } from "./link/links-of";
 import {
   blocksReach,
@@ -132,7 +132,7 @@ export const linkRouter = router({
   remove: protectedProcedure
     .meta({
       permissions: ["tasks.update_own", "docs.update_own"],
-      audit: ["task.unlinked", "doc.unlinked"],
+      audit: ["task.unlinked", "doc.unlinked", "task.unblocked"],
     })
     .input(z.object({ linkId: uuid }))
     .mutation(async ({ ctx, input }) => {
@@ -159,7 +159,9 @@ export const linkRouter = router({
         });
       }
 
-      // The caller must be able to edit one of the two ends.
+      // The caller must be able to edit one of the two ends (and the module
+      // must be enabled; archived projects are read-only).
+      const enabled = await ctx.enabledModules();
       const ends: Ref[] = [
         { type: link.sourceType as Ref["type"], id: link.sourceId },
         { type: link.targetType as Ref["type"], id: link.targetId },
@@ -173,16 +175,24 @@ export const linkRouter = router({
           }
         | undefined;
       let lastDecision;
+      let archivedBlocked = false;
+      let moduleDisabled = false;
 
       for (const ref of ends) {
         if (ref.type === "task") {
+          if (!enabled.has("tasks")) {
+            moduleDisabled = true;
+            continue;
+          }
           const [task] = await ctx.db
             .select({
               key: tasks.key,
               projectId: tasks.projectId,
               teamId: tasks.teamId,
+              projectStatus: projects.status,
             })
             .from(tasks)
+            .leftJoin(projects, eq(projects.id, tasks.projectId))
             .where(
               and(
                 eq(tasks.id, ref.id),
@@ -195,6 +205,10 @@ export const linkRouter = router({
             : undefined;
 
           if (task && resource) {
+            if (task.projectStatus === "archived") {
+              archivedBlocked = true;
+              continue;
+            }
             lastDecision = await ctx.permissions.check(
               "tasks.update_own",
               resource,
@@ -211,12 +225,20 @@ export const linkRouter = router({
             }
           }
         } else if (ref.type === "doc") {
+          if (!enabled.has("docs")) {
+            moduleDisabled = true;
+            continue;
+          }
           const doc = await loadDoc(ctx, ref.id);
           const resource = doc
             ? await docById()({ ctx, input: { id: ref.id } })
             : undefined;
 
           if (doc && resource) {
+            if (resource.project?.status === "archived") {
+              archivedBlocked = true;
+              continue;
+            }
             lastDecision = await ctx.permissions.check(
               "docs.update_own",
               resource,
@@ -236,8 +258,36 @@ export const linkRouter = router({
       }
 
       if (!allowedEnd) {
+        if (archivedBlocked) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "This project is archived. Restore it to make changes.",
+          });
+        }
+        if (moduleDisabled && !lastDecision) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "That module is not enabled for this organization.",
+          });
+        }
         throw denialFor(lastDecision ?? { allowed: false, reasons: [] });
       }
+
+      const [sourceTask] =
+        link.kind === "blocks" &&
+        link.sourceType === "task" &&
+        link.targetType === "task"
+          ? await ctx.db
+              .select({ id: tasks.id, key: tasks.key, name: tasks.name })
+              .from(tasks)
+              .where(
+                and(
+                  eq(tasks.id, link.sourceId),
+                  eq(tasks.organizationId, ctx.activeOrganization.id),
+                ),
+              )
+              .limit(1)
+          : [];
 
       await ctx.db.transaction(async (tx) => {
         await tx.delete(workLinks).where(eq(workLinks.id, link.id));
@@ -249,6 +299,12 @@ export const linkRouter = router({
           teamId: allowedEnd.teamId,
           metadata: { kind: link.kind },
         });
+        if (sourceTask) {
+          await unblockTargetIfClear(ctx, tx, {
+            targetTaskId: link.targetId,
+            unblockedBy: { key: sourceTask.key, name: sourceTask.name },
+          });
+        }
       });
 
       return { ok: true };

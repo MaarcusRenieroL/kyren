@@ -1,0 +1,362 @@
+{
+  "dashboard": {
+    "durationSeconds": 26.36,
+    "durationLabel": "0:26 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Today focus & active timer",
+        "detail": "Open Today to see your pinned focus task, live timer, and day progress."
+      },
+      {
+        "time": "0:11",
+        "seconds": 11,
+        "title": "Team pulse & 7-day history",
+        "detail": "Inspect recent work, upcoming items, and your 7-day completion trend."
+      },
+      {
+        "time": "0:14",
+        "seconds": 14,
+        "title": "Organization Overview",
+        "detail": "Switch to Overview for workspace-wide done, open, overdue, and per-project health metrics."
+      }
+    ]
+  },
+  "settings": {
+    "durationSeconds": 152.88,
+    "durationLabel": "2:33 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Account profile & security",
+        "detail": "Manage profile details, password, and email two-factor authentication."
+      },
+      {
+        "time": "0:19",
+        "seconds": 19,
+        "title": "Notifications & appearance",
+        "detail": "Configure mention alerts and light/dark/system appearance."
+      },
+      {
+        "time": "0:35",
+        "seconds": 35,
+        "title": "Members, teams & invitations",
+        "detail": "Manage workspace members, out-of-office status, teams, and invitations."
+      },
+      {
+        "time": "1:02",
+        "seconds": 62,
+        "title": "Modules, roles & Access Check",
+        "detail": "Toggle modules, edit custom roles, and test Access Check explanations."
+      },
+      {
+        "time": "1:38",
+        "seconds": 98,
+        "title": "Audit log, automations & danger zone",
+        "detail": "Filter audit events, build automation rules, or manage org transfer."
+      }
+    ]
+  },
+  "projects": {
+    "durationSeconds": 24.84,
+    "durationLabel": "0:25 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Projects directory",
+        "detail": "Browse active and archived projects with key prefixes, visibility badges, and owners."
+      },
+      {
+        "time": "0:11",
+        "seconds": 11,
+        "title": "Project detail & tabs",
+        "detail": "Open a project to inspect summary, tasks, linked docs, Gantt timeline, and critical path."
+      },
+      {
+        "time": "0:18",
+        "seconds": 18,
+        "title": "Project settings & access",
+        "detail": "Configure visibility (Everyone / Owning team / Added people) and project roles."
+      }
+    ]
+  },
+  "tasks": {
+    "durationSeconds": 91.76,
+    "durationLabel": "1:32 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "List, board & calendar views",
+        "detail": "Switch between task list, Kanban board, and calendar views with saved filters."
+      },
+      {
+        "time": "0:14",
+        "seconds": 14,
+        "title": "Task detail & properties",
+        "detail": "Inspect subtasks, blockers, story points, timer, comments, and copy branch name."
+      },
+      {
+        "time": "0:14",
+        "seconds": 14,
+        "title": "Goals (OKRs) & Timesheets",
+        "detail": "Track Objectives and Key Results alongside weekly logged timesheets."
+      },
+      {
+        "time": "0:48",
+        "seconds": 48,
+        "title": "CSV Import & Trash",
+        "detail": "Bulk-import tasks from CSV or restore deleted items from Trash."
+      }
+    ]
+  },
+  "docs": {
+    "durationSeconds": 66.84,
+    "durationLabel": "1:07 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Docs home, Recent & My Docs",
+        "detail": "Navigate workspace docs by All, Recent, My Docs, and Project Docs."
+      },
+      {
+        "time": "0:32",
+        "seconds": 32,
+        "title": "Rich TipTap editor & linked tasks",
+        "detail": "Write specs with slash commands, @mentions, tables, comment threads, and version history."
+      },
+      {
+        "time": "0:44",
+        "seconds": 44,
+        "title": "Search & Trash restore",
+        "detail": "Search across document content and restore deleted documents from Trash."
+      }
+    ]
+  },
+  "chat": {
+    "durationSeconds": 84.16,
+    "durationLabel": "1:24 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Channels & messaging",
+        "detail": "Browse public, private, and project channels plus direct messages."
+      },
+      {
+        "time": "0:13",
+        "seconds": 13,
+        "title": "Threads & Mentions inbox",
+        "detail": "Follow active threads and review unread @mentions in one place."
+      },
+      {
+        "time": "0:34",
+        "seconds": 34,
+        "title": "Saved messages & Drafts",
+        "detail": "Review bookmarked messages with reminders and unsent drafts."
+      },
+      {
+        "time": "0:59",
+        "seconds": 59,
+        "title": "Catch-up digest & Search",
+        "detail": "Catch up on missed channel activity and search messages with filters."
+      }
+    ]
+  },
+  "files": {
+    "durationSeconds": 25.48,
+    "durationLabel": "0:25 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Files library & storage usage",
+        "detail": "Browse workspace folders, storage quota bar, and file metadata."
+      },
+      {
+        "time": "0:16",
+        "seconds": 16,
+        "title": "Create folder & upload workflow",
+        "detail": "Organize assets into nested folders with safe MIME/signature validation."
+      },
+      {
+        "time": "0:18",
+        "seconds": 18,
+        "title": "File previews & management",
+        "detail": "Rename, move, download, or delete files shared across Tasks, Docs, and Chat."
+      }
+    ]
+  },
+  "calendar": {
+    "durationSeconds": 45.28,
+    "durationLabel": "0:45 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Month, Week & Day views",
+        "detail": "Switch calendar granularity and view HR time-off overlays."
+      },
+      {
+        "time": "0:19",
+        "seconds": 19,
+        "title": "Create repeating event dialog",
+        "detail": "Configure daily, weekly, or monthly DST-safe repeating schedules."
+      },
+      {
+        "time": "0:22",
+        "seconds": 22,
+        "title": "Meetings, RSVPs & action items",
+        "detail": "Manage meeting agendas, Going/Maybe/Not going RSVPs, shared notes, and AI recaps."
+      }
+    ]
+  },
+  "whiteboards": {
+    "durationSeconds": 16.52,
+    "durationLabel": "0:17 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Whiteboards gallery & templates",
+        "detail": "Browse team boards or start from retro, kanban, flowchart, or brainstorm templates."
+      },
+      {
+        "time": "0:10",
+        "seconds": 10,
+        "title": "In-house collaborative canvas",
+        "detail": "Draw shapes, attached arrows, sticky notes, frames, and embed live Task cards."
+      },
+      {
+        "time": "0:10",
+        "seconds": 10,
+        "title": "Tools, present mode & PNG/SVG export",
+        "detail": "Use the bottom toolbar, frame presentation mode, and PNG/SVG export."
+      }
+    ]
+  },
+  "mail": {
+    "durationSeconds": 25.56,
+    "durationLabel": "0:26 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Inbox & folder navigation",
+        "detail": "Navigate Inbox, Sent, Drafts, Starred, and Trash for internal organization mail."
+      },
+      {
+        "time": "0:19",
+        "seconds": 19,
+        "title": "Compose internal memo",
+        "detail": "Address teammates with To/Cc, attach workspace files, and send internally."
+      }
+    ]
+  },
+  "tickets": {
+    "durationSeconds": 28.36,
+    "durationLabel": "0:28 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Ticket queue & SLA tabs",
+        "detail": "Triage Mine, Unassigned, Open, Pending, Resolved, and Spam queues with SLA timers."
+      },
+      {
+        "time": "0:16",
+        "seconds": 16,
+        "title": "Ticket detail, notes & task linking",
+        "detail": "Reply to customers, post internal notes, and link tickets to engineering Tasks."
+      },
+      {
+        "time": "0:16",
+        "seconds": 16,
+        "title": "Help desk settings, SLAs & forms",
+        "detail": "Configure priority SLA targets, round-robin rules, intake forms, and Help Centre."
+      }
+    ]
+  },
+  "hr": {
+    "durationSeconds": 51.72,
+    "durationLabel": "0:52 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "People directory",
+        "detail": "View organization members, managers, departments, locations, and start dates."
+      },
+      {
+        "time": "0:12",
+        "seconds": 12,
+        "title": "Organization chart",
+        "detail": "Inspect reporting hierarchy across teams and departments."
+      },
+      {
+        "time": "0:26",
+        "seconds": 26,
+        "title": "Time off, allowances & approvals",
+        "detail": "Track annual allowances, monthly accruals, carry-over, and leave requests."
+      },
+      {
+        "time": "0:38",
+        "seconds": 38,
+        "title": "HR CSV import",
+        "detail": "Bulk-import employee records from CSV."
+      }
+    ]
+  },
+  "payroll": {
+    "durationSeconds": 25,
+    "durationLabel": "0:25 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Pay runs & salary ledger",
+        "detail": "Review scheduled and off-cycle pay runs alongside salary history."
+      },
+      {
+        "time": "0:17",
+        "seconds": 17,
+        "title": "Two-person approval & payslips",
+        "detail": "Inspect run line items, bonuses, deductions, dual approval, and audited CSV export."
+      }
+    ]
+  },
+  "admin": {
+    "durationSeconds": 89.16,
+    "durationLabel": "1:29 walkthrough",
+    "chapters": [
+      {
+        "time": "0:00",
+        "seconds": 0,
+        "title": "Admin overview & usage",
+        "detail": "Inspect workspace seats, storage footprint, and security posture."
+      },
+      {
+        "time": "0:22",
+        "seconds": 22,
+        "title": "Security & IP allow-list",
+        "detail": "Enforce 2FA policies and restrict access by CIDR network ranges."
+      },
+      {
+        "time": "0:44",
+        "seconds": 44,
+        "title": "API keys & outgoing webhooks",
+        "detail": "Issue zk_live_ bearer keys and inspect webhook delivery logs."
+      },
+      {
+        "time": "1:04",
+        "seconds": 64,
+        "title": "Data retention, legal hold & custom fields",
+        "detail": "Manage GDPR exports, legal hold locks, and custom task fields."
+      }
+    ]
+  }
+}

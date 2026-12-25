@@ -36,23 +36,31 @@ import type {
 type Props = {
   task: TaskDetail;
   members: MemberOption[];
-  savingField: string | null;
+  savingFields: ReadonlySet<string>;
   onSave: (field: string, values: TaskUpdate) => void;
   onDelete: () => void;
   comments: TaskComment[];
   activityEvents: TaskActivityEvent[];
-  onAddComment: (body: string) => void;
+  onAddComment: (body: string) => Promise<boolean>;
+  onUpdateComment?: (commentId: string, body: string) => Promise<boolean>;
+  onDeleteComment?: (commentId: string) => Promise<boolean>;
+  onRefreshTask?: () => void;
+  onSprintChange?: (sprintId: string | null) => void;
 };
 
 export function TaskDetailView({
   task,
   members,
-  savingField,
+  savingFields,
   onSave,
   onDelete,
   comments,
   activityEvents,
   onAddComment,
+  onUpdateComment,
+  onDeleteComment,
+  onRefreshTask,
+  onSprintChange,
 }: Props) {
   const resource = {
     projectId: task.projectId,
@@ -70,14 +78,16 @@ export function TaskDetailView({
     resource,
   );
   const canComment = useAnyPermission(["tasks.comment"], resource);
+  const canDeleteAnyComment = useAnyPermission(["tasks.delete_any"], resource);
+  const canViewActivity = useAnyPermission(["tasks.activity.view"], resource);
 
   return (
-    <section className="flex w-full max-w-[1240px] flex-wrap items-start gap-8">
-      <div className="flex min-w-0 flex-[1_1_560px] flex-col gap-7">
+    <section className="grid w-full max-w-[1240px] grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="flex min-w-0 flex-col gap-7">
         <div className="flex flex-col gap-3">
           <TaskDetailHeader task={task} />
           <InlineTitleEditor
-            disabled={savingField === "name" || !canEdit}
+            disabled={savingFields.has("name") || !canEdit}
             value={task.name}
             onSave={(name) => onSave("name", { name })}
           />
@@ -86,7 +96,7 @@ export function TaskDetailView({
         <section aria-label="Description">
           {canEdit ? (
             <RichTextEditor
-              disabled={savingField === "description"}
+              disabled={savingFields.has("description")}
               value={task.description ?? ""}
               placeholder="Add details, steps or links."
               showActions="dirty"
@@ -104,38 +114,31 @@ export function TaskDetailView({
           )}
         </section>
 
-        <TaskSubtasks task={task} canEdit={canEdit} />
-
-        <TaskTimeTracker
+        <TaskSubtasks
           task={task}
           canEdit={canEdit}
-          onTaskUpdated={() => onSave("estimatePoints", {})}
+          onSubtaskChanged={onRefreshTask}
         />
-
-        <TaskSprint
-          taskKey={task.key}
-          projectId={task.projectId}
-          sprintId={task.sprintId ?? null}
-          canEdit={canEdit}
-        />
-
-        <TaskCustomFields taskKey={task.key} canEdit={canEdit} />
 
         <TaskDetailActivity
           members={members}
           comments={comments}
           activityEvents={activityEvents}
-          commentDisabled={savingField === "comment"}
+          commentDisabled={savingFields.has("comment")}
           canComment={canComment}
+          canDeleteAnyComment={canDeleteAnyComment}
+          canViewActivity={canViewActivity}
           onAddComment={onAddComment}
+          onUpdateComment={onUpdateComment}
+          onDeleteComment={onDeleteComment}
         />
       </div>
 
-      <div className="flex w-full min-w-0 flex-[0_1_340px] flex-col">
+      <div className="flex w-full min-w-0 flex-col gap-4 xl:sticky xl:top-6">
         <TaskDetailSidebar
           task={task}
           members={members}
-          savingField={savingField}
+          savingFields={savingFields}
           onSave={onSave}
           onDelete={onDelete}
           canEdit={canEdit}
@@ -143,6 +146,22 @@ export function TaskDetailView({
           canDelete={canDelete}
           thread={
             <>
+              <TaskSprint
+                taskKey={task.key}
+                projectId={task.projectId}
+                teamId={task.teamId}
+                sprintId={task.sprintId ?? null}
+                onSprintChange={onSprintChange}
+              />
+
+              <TaskTimeTracker
+                task={task}
+                canEdit={canEdit}
+                onTaskUpdated={onRefreshTask}
+              />
+
+              <TaskCustomFields taskKey={task.key} canEdit={canEdit} />
+
               <LinkedWork
                 source={{ type: "task", key: task.key }}
                 selfId={task.id}
@@ -189,19 +208,19 @@ function TaskDetailHeader({ task }: { task: TaskDetail }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
       <Link
-        href={paths.tasksForProject(task.projectSlug)}
+        href={paths.tasks()}
         className="rounded-xs hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        {task.projectName}
+        Tasks
       </Link>
       <span aria-hidden="true" className="text-ink-3">
         /
       </span>
       <Link
-        href={paths.tasks()}
+        href={paths.tasksForProject(task.projectSlug)}
         className="rounded-xs hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
-        Tasks
+        {task.projectName}
       </Link>
       <span aria-hidden="true" className="text-ink-3">
         /
@@ -227,6 +246,13 @@ function TaskDetailHeader({ task }: { task: TaskDetail }) {
         size="xs"
         className="ml-1 h-[26px] rounded-sm border-hairline bg-transparent px-2 text-xs font-normal text-ink-2"
         onClick={() => {
+          if (!navigator.clipboard?.writeText) {
+            toastError(
+              "Error",
+              "Clipboard is unavailable in this browser context",
+            );
+            return;
+          }
           void navigator.clipboard
             .writeText(formatGitCheckoutCommand(task.key, task.name))
             .then(() => toastSuccess("Branch command copied"))
@@ -241,6 +267,13 @@ function TaskDetailHeader({ task }: { task: TaskDetail }) {
         size="xs"
         className="h-[26px] rounded-sm border-hairline bg-transparent px-2 text-xs font-normal text-ink-2"
         onClick={() => {
+          if (!navigator.clipboard?.writeText) {
+            toastError(
+              "Error",
+              "Clipboard is unavailable in this browser context",
+            );
+            return;
+          }
           void navigator.clipboard
             .writeText(window.location.href)
             .then(() => toastSuccess("Link copied"))

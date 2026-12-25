@@ -29,6 +29,7 @@ export function TaskMetaFields({
   members,
   oooMembers,
   isLoadingMembers,
+  canAssign = true,
   assigneeOoo,
   userId,
   FieldError,
@@ -38,6 +39,7 @@ export function TaskMetaFields({
   members: MemberOption[];
   oooMembers: Record<string, { untilDate?: string | null }>;
   isLoadingMembers: boolean;
+  canAssign?: boolean;
   assigneeOoo?: { untilDate?: string | null } | null;
   userId?: string | null;
   FieldError: ({ children }: { children?: React.ReactNode }) => React.ReactNode;
@@ -135,6 +137,7 @@ export function TaskMetaFields({
         )}
       />
 
+      {canAssign ? (
       <Controller
         name="assignedToMemberId"
         control={control}
@@ -196,6 +199,7 @@ export function TaskMetaFields({
           </div>
         )}
       />
+      ) : null}
     </div>
   );
 }

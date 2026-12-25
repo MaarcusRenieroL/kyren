@@ -1,7 +1,6 @@
 import { expect, test } from "./fixtures";
 
 import { registerWithOrganization, uniqueName } from "./helpers";
-import { acceptNextConfirm } from "./people-helpers";
 
 test("a goal shows progress from its key results, which can be updated and removed; goals can be renamed and closed @tasks", async ({
   page,
@@ -35,8 +34,9 @@ test("a goal shows progress from its key results, which can be updated and remov
   // Moving the number moves the key result and the goal.
   await page.getByLabel("Current value for Reach 200 customers").fill("150");
   await page
-    .getByLabel("Confidence for Reach 200 customers")
-    .selectOption({ label: "At risk" });
+    .getByRole("combobox", { name: "Confidence for Reach 200 customers" })
+    .click();
+  await page.getByRole("option", { name: "At risk" }).click();
   await page
     .getByLabel("Check-in note for Reach 200 customers")
     .fill("Two deals slipped to next quarter");
@@ -55,8 +55,8 @@ test("a goal shows progress from its key results, which can be updated and remov
 
   // The check-in is kept with its confidence and note.
   await expect(
-    page.getByLabel("Confidence for Reach 200 customers"),
-  ).toHaveValue("at_risk");
+    page.getByRole("combobox", { name: "Confidence for Reach 200 customers" }),
+  ).toContainText("At risk");
   await page
     .getByRole("button", { name: "Check-ins for Reach 200 customers" })
     .click();
@@ -64,9 +64,12 @@ test("a goal shows progress from its key results, which can be updated and remov
     page.getByText("Two deals slipped to next quarter"),
   ).toBeVisible();
 
-  acceptNextConfirm(page);
   await page
     .getByRole("button", { name: "Remove key result Reach 200 customers" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove" })
     .click();
   await expect(
     page.getByText("Reach 200 customers", { exact: true }),
@@ -88,5 +91,9 @@ test("a goal shows progress from its key results, which can be updated and remov
   await expect(page.getByText("Closed", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: `Delete goal ${renamed}` }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
   await expect(page.getByText("No goals yet.")).toBeVisible();
 });

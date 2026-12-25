@@ -3,13 +3,17 @@
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckSquareIcon, PlusIcon, Loader2Icon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { cn } from "@kyren/ui/lib/utils";
+import {
+  useCurrentUserId,
+  usePermission,
+} from "~/src/components/permissions/permission-provider";
 import { paths } from "~/src/lib/paths";
 import { ActorAvatar } from "~/src/components/actor-avatar";
 
@@ -26,18 +30,35 @@ export function TaskSubtasks({
   onSubtaskChanged?: () => void;
 }) {
   const trpc = useTrpcClient();
+  const currentUserId = useCurrentUserId();
+  const canCreateSubtask = usePermission("tasks.create", {
+    projectId: task.projectId,
+  });
+  const canEditAny = usePermission("tasks.update_any", {
+    projectId: task.projectId,
+    teamId: task.teamId ?? undefined,
+  });
+  const canEditOwn = usePermission("tasks.update_own", {
+    projectId: task.projectId,
+    teamId: task.teamId ?? undefined,
+  });
   const [items, setItems] = useState<SubtaskItem[]>(task.subtasks ?? []);
   const [newTitle, setNewTitle] = useState("");
   const [isCreating, setIsCreating] = useState(false);
-  const [loadingKey, setLoadingKey] = useState<string | null>(null);
+  const [loadingKeys, setLoadingKeys] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    setItems(task.subtasks ?? []);
+  }, [task.id, task.subtasks]);
 
   const total = items.length;
   const doneCount = items.filter((item) => item.status === "done").length;
   const percent = total > 0 ? Math.round((doneCount / total) * 100) : 0;
 
   async function toggleStatus(subtask: SubtaskItem) {
+    if (loadingKeys.has(subtask.key)) return;
     const nextStatus = subtask.status === "done" ? "todo" : "done";
-    setLoadingKey(subtask.key);
+    setLoadingKeys((prev) => new Set(prev).add(subtask.key));
 
     setItems((prev) =>
       prev.map((item) =>
@@ -62,7 +83,11 @@ export function TaskSubtasks({
         ),
       );
     } finally {
-      setLoadingKey(null);
+      setLoadingKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(subtask.key);
+        return next;
+      });
     }
   }
 
@@ -134,7 +159,14 @@ export function TaskSubtasks({
         <ul className="flex flex-col divide-y divide-hairline">
           {items.map((subtask) => {
             const isDone = subtask.status === "done";
-            const isLoading = loadingKey === subtask.key;
+            const isLoading = loadingKeys.has(subtask.key);
+            const canToggleSubtask =
+              subtask.createdByUserId !== undefined
+                ? canEditAny ||
+                  (canEditOwn &&
+                    Boolean(currentUserId) &&
+                    subtask.createdByUserId === currentUserId)
+                : canEdit;
 
             return (
               <li
@@ -144,7 +176,7 @@ export function TaskSubtasks({
                 <Button
                   variant="custom"
                   type="button"
-                  disabled={!canEdit || isLoading}
+                  disabled={!canToggleSubtask || isLoading}
                   onClick={() => toggleStatus(subtask)}
                   className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-hairline hover:border-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   aria-label={`Mark ${subtask.key} as ${isDone ? "todo" : "done"}`}
@@ -181,7 +213,7 @@ export function TaskSubtasks({
         </ul>
       ) : null}
 
-      {canEdit && (
+      {canCreateSubtask && (
         <form onSubmit={handleCreate} className="mt-3 flex items-center gap-2">
           <div className="relative flex-1">
             <Input

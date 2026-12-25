@@ -114,89 +114,93 @@ export const BulkBar: FC<Props> = ({
         className="mr-1 h-5 w-px shrink-0 bg-ink-inverse/25"
       />
 
-      {menu(
-        "Status",
-        statuses.map((status) => (
-          <DropdownMenuItem
-            key={status}
-            onSelect={() => onChange?.(selected, { status })}
-          >
-            <StatusGlyph status={status} size={12} decorative />
-            {statusLabels[status]}
-          </DropdownMenuItem>
-        )),
-      )}
-
-      {menu(
-        "Priority",
-        (["high", "medium", "low"] as TaskPriority[]).map((priority) => (
-          <DropdownMenuItem
-            key={priority}
-            onSelect={() => onChange?.(selected, { priority })}
-          >
-            <PriorityMeter priority={priority} />
-            <span className="capitalize">{priority}</span>
-          </DropdownMenuItem>
-        )),
-      )}
-
-      {menu(
-        "Estimate",
-        [1, 2, 3, 5, 8, null].map((pts) => (
-          <DropdownMenuItem
-            key={pts ?? "clear"}
-            onSelect={() => onChange?.(selected, { estimatePoints: pts })}
-          >
-            {pts !== null ? `${pts} pts` : "Clear estimate"}
-          </DropdownMenuItem>
-        )),
-      )}
-
-      {canAssign
-        ? menu(
-            "Assign",
-            <>
-              {(members ?? []).map((member) => (
-                <DropdownMenuItem
-                  key={member.id}
-                  onSelect={() =>
-                    onChange?.(selected, {
-                      assignedToMemberId: member.id,
-                      assignee: member.name,
-                      assigneeUserId: member.userId,
-                    })
-                  }
-                >
-                  <ActorAvatar name={member.name} size={20} />
-                  <span className="truncate">{member.name}</span>
-                </DropdownMenuItem>
-              ))}
-              {members?.length ? <DropdownMenuSeparator /> : null}
+      {onChange ? (
+        <>
+          {menu(
+            "Status",
+            statuses.map((status) => (
               <DropdownMenuItem
-                onSelect={() =>
-                  onChange?.(selected, {
-                    assignedToMemberId: null,
-                    assignee: "Unassigned",
-                    assigneeUserId: null,
-                  })
-                }
+                key={status}
+                onSelect={() => onChange(selected, { status })}
               >
-                <span
-                  aria-hidden="true"
-                  className="size-5 rounded-full border-[1.5px] border-dashed border-hairline-strong"
-                />
-                Unassigned
+                <StatusGlyph status={status} size={12} decorative />
+                {statusLabels[status]}
               </DropdownMenuItem>
-            </>,
-          )
-        : null}
+            )),
+          )}
 
-      <BulkDueDatePopover
-        count={count}
-        selected={selected}
-        actionClassName={action}
-        onChange={onChange}
-      />
+          {menu(
+            "Priority",
+            (["high", "medium", "low"] as TaskPriority[]).map((priority) => (
+              <DropdownMenuItem
+                key={priority}
+                onSelect={() => onChange(selected, { priority })}
+              >
+                <PriorityMeter priority={priority} />
+                <span className="capitalize">{priority}</span>
+              </DropdownMenuItem>
+            )),
+          )}
+
+          {menu(
+            "Estimate",
+            [1, 2, 3, 5, 8, null].map((pts) => (
+              <DropdownMenuItem
+                key={pts ?? "clear"}
+                onSelect={() => onChange(selected, { estimatePoints: pts })}
+              >
+                {pts !== null ? `${pts} pts` : "Clear estimate"}
+              </DropdownMenuItem>
+            )),
+          )}
+
+          {canAssign
+            ? menu(
+                "Assign",
+                <>
+                  {(members ?? []).map((member) => (
+                    <DropdownMenuItem
+                      key={member.id}
+                      onSelect={() =>
+                        onChange(selected, {
+                          assignedToMemberId: member.id,
+                          assignee: member.name,
+                          assigneeUserId: member.userId,
+                        })
+                      }
+                    >
+                      <ActorAvatar name={member.name} size={20} />
+                      <span className="truncate">{member.name}</span>
+                    </DropdownMenuItem>
+                  ))}
+                  {members?.length ? <DropdownMenuSeparator /> : null}
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      onChange(selected, {
+                        assignedToMemberId: null,
+                        assignee: "Unassigned",
+                        assigneeUserId: null,
+                      })
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-5 rounded-full border-[1.5px] border-dashed border-hairline-strong"
+                    />
+                    Unassigned
+                  </DropdownMenuItem>
+                </>,
+              )
+            : null}
+
+          <BulkDueDatePopover
+            count={count}
+            selected={selected}
+            actionClassName={action}
+            onChange={onChange}
+          />
+        </>
+      ) : null}
 
       {canDelete && onDelete ? (
         <BulkDeleteDialog

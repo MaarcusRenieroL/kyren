@@ -1,7 +1,7 @@
 "use client";
 
 import { paths } from "~/src/lib/paths";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useParams, useRouter } from "next/navigation";
 
@@ -11,6 +11,7 @@ import { ErrorState } from "@kyren/ui/components/error-state";
 import { DetailSkeleton } from "@kyren/ui/components/skeletons";
 
 import { NotFoundContent } from "~/src/components/system/not-found-content";
+import { useRealtimeEvent } from "~/src/lib/use-realtime";
 import { TaskDetailView } from "~/src/features/tasks/components/task-detail/task-detail-view";
 import type {
   MemberOption,
@@ -27,15 +28,72 @@ export default function TaskDetailPage() {
   const [activityEvents, setActivityEvents] = useState<TaskActivityEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [failed, setFailed] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [savingField, setSavingField] = useState<string | null>(null);
+  const [savingFields, setSavingFields] = useState<Set<string>>(new Set());
   const { taskKey } = useParams<{ taskKey: string }>();
   const router = useRouter();
+  const activeTaskKeyRef = useRef(taskKey);
+  activeTaskKeyRef.current = taskKey;
 
   const trpc = useTrpcClient();
 
+  const refreshTaskActivity = useCallback(
+    async (keyForRefresh: string) => {
+      const [commentData, activityData] = await Promise.all([
+        trpc.comment.getTaskComments
+          .query({ taskKey: keyForRefresh })
+          .catch(() => null),
+        trpc.activity.getTaskActivityEvents
+          .query({ taskKey: keyForRefresh })
+          .catch(() => null),
+      ]);
+
+      if (activeTaskKeyRef.current !== keyForRefresh) return;
+      if (commentData !== null) setComments(commentData);
+      if (activityData !== null) setActivityEvents(activityData);
+    },
+    [trpc],
+  );
+
+  const refreshTask = useCallback(async () => {
+    const key = activeTaskKeyRef.current;
+    try {
+      const refreshed = await trpc.task.getTaskByKey.query({ key });
+      if (activeTaskKeyRef.current !== key || !refreshed) return;
+      setTask(refreshed);
+      await refreshTaskActivity(key);
+    } catch {
+      // Non-fatal background refresh
+    }
+  }, [trpc, refreshTaskActivity]);
+
+  useRealtimeEvent(["task.updated"], (event) => {
+    if (
+      event.type === "task.updated" &&
+      (!event.taskKey || event.taskKey === taskKey)
+    ) {
+      void refreshTask();
+    }
+  });
+
+  useEffect(() => {
+    if (!task) return;
+    const prev = document.title;
+    document.title = `${task.key} · ${task.name} — Kyren`;
+    return () => {
+      document.title = prev;
+    };
+  }, [task]);
+
   useEffect(() => {
     let isMounted = true;
+    setIsLoading(true);
+    setFailed(false);
+    setForbidden(false);
+    setTask(null);
+    setComments([]);
+    setActivityEvents([]);
 
     async function fetchTask() {
       try {
@@ -60,8 +118,10 @@ export default function TaskDetailPage() {
         }
 
         const [commentData, activityData] = await Promise.all([
-          trpc.comment.getTaskComments.query({ taskKey }),
-          trpc.activity.getTaskActivityEvents.query({ taskKey }),
+          trpc.comment.getTaskComments.query({ taskKey }).catch(() => []),
+          trpc.activity.getTaskActivityEvents
+            .query({ taskKey })
+            .catch(() => []),
         ]);
 
         if (!isMounted) {
@@ -72,9 +132,17 @@ export default function TaskDetailPage() {
         setMembers(memberData);
         setComments(commentData);
         setActivityEvents(activityData);
-      } catch {
+      } catch (err) {
         if (isMounted) {
-          setFailed(true);
+          const code =
+            err && typeof err === "object" && "data" in err
+              ? (err.data as { code?: string } | undefined)?.code
+              : undefined;
+          if (code === "FORBIDDEN") {
+            setForbidden(true);
+          } else {
+            setFailed(true);
+          }
         }
       } finally {
         if (isMounted) {
@@ -91,83 +159,145 @@ export default function TaskDetailPage() {
   }, [taskKey, trpc, attempt]);
 
   async function saveTask(field: string, values: TaskUpdate) {
-    if (!task || savingField) {
+    if (!task || savingFields.has(field)) {
       return;
     }
 
+    const keyForSave = task.key;
+
     try {
-      setSavingField(field);
+      setSavingFields((prev) => new Set(prev).add(field));
 
       const updatedTask = await trpc.task.updateTaskByKey.mutate({
-        key: task.key,
+        key: keyForSave,
         ...values,
       });
 
+      if (activeTaskKeyRef.current !== keyForSave) return;
+
       if (updatedTask) {
         setTask((prev) => (prev ? { ...prev, ...updatedTask } : prev));
-        await refreshTaskActivity();
+        await refreshTaskActivity(keyForSave);
         toastSuccess("Task updated");
       }
     } catch {
       toastError("Error", "Failed to update task");
     } finally {
-      setSavingField(null);
+      setSavingFields((prev) => {
+        const next = new Set(prev);
+        next.delete(field);
+        return next;
+      });
     }
   }
 
   async function deleteTask() {
-    if (!task || savingField) {
+    if (!task || savingFields.has("delete")) {
       return;
     }
 
+    const keyForDelete = task.key;
+
     try {
-      setSavingField("delete");
-      await trpc.task.deleteTaskByKey.mutate({ key: task.key });
+      setSavingFields((prev) => new Set(prev).add("delete"));
+      await trpc.task.deleteTaskByKey.mutate({ key: keyForDelete });
       toastSuccess("Task deleted");
       router.push(paths.tasks());
     } catch {
       toastError("Error", "Failed to delete task");
     } finally {
-      setSavingField(null);
+      setSavingFields((prev) => {
+        const next = new Set(prev);
+        next.delete("delete");
+        return next;
+      });
     }
   }
 
-  async function addComment(body: string) {
-    if (!task || savingField) {
-      return;
+  async function addComment(body: string): Promise<boolean> {
+    if (!task || savingFields.has("comment")) {
+      return false;
     }
+
+    const keyForComment = task.key;
 
     try {
-      setSavingField("comment");
+      setSavingFields((prev) => new Set(prev).add("comment"));
       await trpc.comment.createTaskComment.mutate({
-        taskKey: task.key,
+        taskKey: keyForComment,
         body,
       });
-      await refreshTaskActivity();
+      if (activeTaskKeyRef.current === keyForComment) {
+        await refreshTaskActivity(keyForComment);
+      }
       toastSuccess("Comment added");
+      return true;
     } catch {
       toastError("Error", "Failed to add comment");
+      return false;
     } finally {
-      setSavingField(null);
+      setSavingFields((prev) => {
+        const next = new Set(prev);
+        next.delete("comment");
+        return next;
+      });
     }
   }
 
-  async function refreshTaskActivity() {
-    if (!task) {
-      return;
+  async function updateComment(
+    commentId: string,
+    body: string,
+  ): Promise<boolean> {
+    if (!task) return false;
+    const keyForComment = task.key;
+    try {
+      await trpc.comment.updateTaskComment.mutate({
+        taskKey: keyForComment,
+        commentId,
+        body,
+      });
+      if (activeTaskKeyRef.current === keyForComment) {
+        await refreshTaskActivity(keyForComment);
+      }
+      toastSuccess("Comment updated");
+      return true;
+    } catch {
+      toastError("Error", "Failed to update comment");
+      return false;
     }
+  }
 
-    const [commentData, activityData] = await Promise.all([
-      trpc.comment.getTaskComments.query({ taskKey: task.key }),
-      trpc.activity.getTaskActivityEvents.query({ taskKey: task.key }),
-    ]);
-
-    setComments(commentData);
-    setActivityEvents(activityData);
+  async function deleteComment(commentId: string): Promise<boolean> {
+    if (!task) return false;
+    const keyForComment = task.key;
+    try {
+      await trpc.comment.deleteTaskComment.mutate({
+        taskKey: keyForComment,
+        commentId,
+      });
+      if (activeTaskKeyRef.current === keyForComment) {
+        await refreshTaskActivity(keyForComment);
+      }
+      toastSuccess("Comment deleted");
+      return true;
+    } catch {
+      toastError("Error", "Failed to delete comment");
+      return false;
+    }
   }
 
   if (isLoading) {
     return <DetailSkeleton />;
+  }
+
+  if (forbidden) {
+    return (
+      <ErrorState
+        className="mt-10"
+        title="Access denied"
+        message="You do not have permission to view this task."
+      />
+    );
   }
 
   if (failed) {
@@ -190,14 +320,21 @@ export default function TaskDetailPage() {
 
   return (
     <TaskDetailView
+      key={task.id}
       task={task}
       members={members}
-      savingField={savingField}
+      savingFields={savingFields}
       onSave={saveTask}
       onDelete={deleteTask}
       comments={comments}
       activityEvents={activityEvents}
       onAddComment={addComment}
+      onUpdateComment={updateComment}
+      onDeleteComment={deleteComment}
+      onRefreshTask={refreshTask}
+      onSprintChange={(sprintId) =>
+        setTask((prev) => (prev ? { ...prev, sprintId } : prev))
+      }
     />
   );
 }

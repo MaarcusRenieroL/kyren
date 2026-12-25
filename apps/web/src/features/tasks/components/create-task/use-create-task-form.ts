@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTrpcClient } from "@kyren/api/react";
 import type { CreateTaskFormValues } from "@kyren/api/types/zod-schema";
 import { toastError, toastSuccess } from "@kyren/ui/index";
-import { useCurrentUserId } from "~/src/components/permissions/permission-provider";
+import {
+  useCurrentUserId,
+  usePermission,
+} from "~/src/components/permissions/permission-provider";
 
 import {
   formSchema,
@@ -43,6 +46,8 @@ export function useCreateTaskForm({
     Record<string, { untilDate?: string | null }>
   >({});
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const [projectsError, setProjectsError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
 
   const blank = {
@@ -77,6 +82,15 @@ export function useCreateTaskForm({
   const selected = projects.find((project) => project.id === chosenProject);
   const assigneeOoo = chosenAssigneeId ? oooMembers[chosenAssigneeId] : null;
 
+  const canAssign = usePermission(
+    "tasks.assign",
+    chosenProject ? { projectId: chosenProject } : undefined,
+  );
+
+  const retryProjects = useCallback(() => {
+    setReloadNonce((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
 
@@ -84,13 +98,18 @@ export function useCreateTaskForm({
 
     const loadOptions = async () => {
       setIsLoadingProjects(true);
-      setIsLoadingMembers(true);
+      setProjectsError(false);
+      setIsLoadingMembers(canAssign);
 
       try {
         const [projectList, memberList, oooList] = await Promise.all([
           trpc.project.getProjectsByOrgId.query(),
-          trpc.member.getMembers.query().catch(() => []),
-          trpc.member.getOutOfOffice.query().catch(() => []),
+          canAssign
+            ? trpc.member.getMembers.query().catch(() => [])
+            : Promise.resolve([]),
+          canAssign
+            ? trpc.member.getOutOfOffice.query().catch(() => [])
+            : Promise.resolve([]),
         ]);
 
         if (!isMounted) return;
@@ -124,11 +143,16 @@ export function useCreateTaskForm({
 
         const mine = memberList.find((member) => member.userId === userId);
 
-        if (mine && !getFieldState("assignedToMemberId").isDirty) {
+        if (canAssign && mine && !getFieldState("assignedToMemberId").isDirty) {
           setValue("assignedToMemberId", mine.id);
+        } else if (!canAssign) {
+          setValue("assignedToMemberId", null);
         }
       } catch {
-        toastError("Could not load projects", "Please try again.");
+        if (isMounted) {
+          setProjectsError(true);
+          toastError("Could not load projects", "Please try again.");
+        }
       } finally {
         if (isMounted) {
           setIsLoadingProjects(false);
@@ -142,7 +166,7 @@ export function useCreateTaskForm({
     return () => {
       isMounted = false;
     };
-  }, [getFieldState, open, setValue, trpc, userId]);
+  }, [canAssign, getFieldState, open, reloadNonce, setValue, trpc, userId]);
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -156,7 +180,9 @@ export function useCreateTaskForm({
       const task = await trpc.task.createTask.mutate({
         ...values,
         description: values.description || "",
-        assignedToMemberId: values.assignedToMemberId || null,
+        assignedToMemberId: canAssign
+          ? values.assignedToMemberId || null
+          : null,
         dueAt: values.dueAt || null,
         ...(linkDocId ? { linkDocId } : {}),
         ...(linkMessageId ? { linkMessageId } : {}),
@@ -185,7 +211,10 @@ export function useCreateTaskForm({
     members,
     oooMembers,
     isLoadingProjects,
+    projectsError,
+    retryProjects,
     isLoadingMembers,
+    canAssign,
     selected,
     assigneeOoo,
     userId,

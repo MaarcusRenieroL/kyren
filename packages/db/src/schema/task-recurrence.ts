@@ -48,5 +48,6 @@ export const taskRecurrences = pgTable(
   (table) => [
     index("taskRecurrence_due_idx").on(table.enabled, table.nextRunAt),
     index("taskRecurrence_project_idx").on(table.projectId),
+    index("taskRecurrence_org_idx").on(table.organizationId),
   ],
 );

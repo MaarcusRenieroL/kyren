@@ -2,12 +2,16 @@
 
 import { useState, type FC } from "react";
 import Link from "next/link";
+import { Button } from "@kyren/ui/shadcn/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@kyren/ui/shadcn/popover";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { cn } from "@kyren/ui/lib/utils";
-import { Button } from "@kyren/ui/shadcn/button";
-
 import { WorkspaceTask } from "~/src/features/tasks/lib/types";
 import { paths } from "~/src/lib/paths";
 
@@ -172,9 +176,49 @@ export const CalendarView: FC<Props> = ({ tasks }) => {
                     </Link>
                   ))}
                   {dayTasks.length > perCell ? (
-                    <span className="px-1 font-mono text-[11px] text-ink-3">
-                      +{dayTasks.length - perCell} more
-                    </span>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="w-fit rounded px-1 text-left font-mono text-[11px] text-signal hover:bg-signal-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        >
+                          +{dayTasks.length - perCell} more
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-64 p-2.5">
+                        <p className="mb-2 font-mono text-[11px] font-medium text-ink-3">
+                          {day.toLocaleDateString("en-US", {
+                            month: "short",
+                            day: "numeric",
+                          })}{" "}
+                          · {dayTasks.length} tasks
+                        </p>
+                        <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+                          {dayTasks.map((task) => (
+                            <Link
+                              key={task.id}
+                              href={paths.task(task.key)}
+                              className={cn(
+                                "flex items-center gap-1.5 rounded-md border border-hairline bg-surface px-2 py-1 text-xs hover:border-ink-3",
+                                task.status === "done" && "text-ink-3",
+                              )}
+                            >
+                              <StatusGlyph
+                                status={task.status}
+                                size={11}
+                                decorative
+                              />
+                              <span className="shrink-0 font-mono text-[10px] text-ink-3">
+                                {task.key}
+                              </span>
+                              <span className="min-w-0 truncate">
+                                {task.title}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   ) : null}
                 </div>
               );

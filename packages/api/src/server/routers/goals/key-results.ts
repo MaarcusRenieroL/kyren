@@ -6,13 +6,14 @@ import {
   keyResultTasks,
   members,
   objectives,
+  projects,
   tasks,
   users,
 } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router } from "../../trpc";
+import { listProcedure, permissionProcedure, router } from "../../trpc";
 
 const uuid = z.string().uuid();
 
@@ -56,9 +57,17 @@ export const goalsKeyResultsProcedures = {
   saveKeyResult: manage(["goal.saved"])
     .input(keyResultInput)
     .mutation(async ({ ctx, input }) => {
+      const reachable = await ctx.permissions.reachable(["tasks.view"]);
+      if (!reachable["tasks.view"]) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
       const organizationId = ctx.activeOrganization.id;
       const [objective] = await ctx.db
-        .select({ id: objectives.id, title: objectives.title })
+        .select({
+          id: objectives.id,
+          title: objectives.title,
+          status: objectives.status,
+        })
         .from(objectives)
         .where(
           and(
@@ -69,6 +78,12 @@ export const goalsKeyResultsProcedures = {
         .limit(1);
 
       if (!objective) throw new TRPCError({ code: "NOT_FOUND" });
+      if (objective.status === "closed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Closed goals cannot be changed.",
+        });
+      }
 
       if (input.ownerMemberId) {
         const [owner] = await ctx.db
@@ -89,22 +104,35 @@ export const goalsKeyResultsProcedures = {
         }
       }
 
-      const values = {
+      const updateValues: {
+        title: string;
+        kind: "metric" | "tasks";
+        startValue?: number;
+        targetValue?: number;
+        currentValue?: number;
+        unit?: string | null;
+        ownerMemberId?: string | null;
+        updatedAt: Date;
+      } = {
         title: input.title,
         kind: input.kind,
-        startValue: input.startValue ?? 0,
-        targetValue: input.targetValue ?? 100,
-        currentValue: input.currentValue ?? input.startValue ?? 0,
-        unit: input.unit || null,
-        ownerMemberId: input.ownerMemberId ?? null,
         updatedAt: new Date(),
       };
+      if (input.startValue !== undefined)
+        updateValues.startValue = input.startValue;
+      if (input.targetValue !== undefined)
+        updateValues.targetValue = input.targetValue;
+      if (input.currentValue !== undefined)
+        updateValues.currentValue = input.currentValue;
+      if (input.unit !== undefined) updateValues.unit = input.unit || null;
+      if (input.ownerMemberId !== undefined)
+        updateValues.ownerMemberId = input.ownerMemberId;
 
       return ctx.db.transaction(async (tx) => {
         const [row] = input.id
           ? await tx
               .update(keyResults)
-              .set(values)
+              .set(updateValues)
               .where(
                 and(
                   eq(keyResults.id, input.id),
@@ -115,7 +143,17 @@ export const goalsKeyResultsProcedures = {
               .returning()
           : await tx
               .insert(keyResults)
-              .values({ ...values, organizationId, objectiveId: objective.id })
+              .values({
+                organizationId,
+                objectiveId: objective.id,
+                title: input.title,
+                kind: input.kind,
+                startValue: input.startValue ?? 0,
+                targetValue: input.targetValue ?? 100,
+                currentValue: input.currentValue ?? input.startValue ?? 0,
+                unit: input.unit || null,
+                ownerMemberId: input.ownerMemberId ?? null,
+              })
               .returning();
 
         if (!row) throw new TRPCError({ code: "NOT_FOUND" });
@@ -163,10 +201,21 @@ export const goalsKeyResultsProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const reachable = await ctx.permissions.reachable(["tasks.view"]);
+      if (!reachable["tasks.view"]) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
       const organizationId = ctx.activeOrganization.id;
       const [kr] = await ctx.db
-        .select()
+        .select({
+          id: keyResults.id,
+          title: keyResults.title,
+          kind: keyResults.kind,
+          ownerMemberId: keyResults.ownerMemberId,
+          objectiveStatus: objectives.status,
+        })
         .from(keyResults)
+        .innerJoin(objectives, eq(objectives.id, keyResults.objectiveId))
         .where(
           and(
             eq(keyResults.id, input.keyResultId),
@@ -176,6 +225,18 @@ export const goalsKeyResultsProcedures = {
         .limit(1);
 
       if (!kr) throw new TRPCError({ code: "NOT_FOUND" });
+      if (kr.objectiveStatus === "closed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Closed goals cannot be changed.",
+        });
+      }
+      if (kr.kind !== "tasks") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Tasks can only be linked to task-based key results.",
+        });
+      }
 
       const viewable = await ctx.permissions.viewableProjectIds("tasks.view");
       const found = viewable.length
@@ -193,25 +254,135 @@ export const goalsKeyResultsProcedures = {
         : [];
 
       return ctx.db.transaction(async (tx) => {
-        if (found.length) {
-          await tx
-            .insert(keyResultTasks)
-            .values(found.map((t) => ({ keyResultId: kr.id, taskId: t.id })))
-            .onConflictDoNothing();
+        const inserted = found.length
+          ? await tx
+              .insert(keyResultTasks)
+              .values(found.map((t) => ({ keyResultId: kr.id, taskId: t.id })))
+              .onConflictDoNothing()
+              .returning({ taskId: keyResultTasks.taskId })
+          : [];
+
+        if (inserted.length) {
+          await ctx.audit.record(tx, {
+            action: "goal.saved",
+            target: { id: kr.id, label: kr.title },
+          });
+        } else {
+          ctx.audit.skipped("goal.saved");
         }
 
-        await ctx.audit.record(tx, {
-          action: "goal.saved",
-          target: { id: kr.id, label: kr.title },
-        });
-
-        return { linked: found.length };
+        return { linked: inserted.length };
       });
     }),
 
+  /** Unlinks tasks from a task-based key result. */
+  unlinkTasks: manage(["goal.saved"])
+    .input(
+      z.object({
+        keyResultId: uuid,
+        taskIds: z.array(uuid).min(1).max(100),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const organizationId = ctx.activeOrganization.id;
+      const [kr] = await ctx.db
+        .select({
+          id: keyResults.id,
+          title: keyResults.title,
+          objectiveStatus: objectives.status,
+        })
+        .from(keyResults)
+        .innerJoin(objectives, eq(objectives.id, keyResults.objectiveId))
+        .where(
+          and(
+            eq(keyResults.id, input.keyResultId),
+            eq(keyResults.organizationId, organizationId),
+          ),
+        )
+        .limit(1);
+
+      if (!kr) throw new TRPCError({ code: "NOT_FOUND" });
+      if (kr.objectiveStatus === "closed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Closed goals cannot be changed.",
+        });
+      }
+
+      return ctx.db.transaction(async (tx) => {
+        const deleted = await tx
+          .delete(keyResultTasks)
+          .where(
+            and(
+              eq(keyResultTasks.keyResultId, kr.id),
+              inArray(keyResultTasks.taskId, input.taskIds),
+            ),
+          )
+          .returning({ taskId: keyResultTasks.taskId });
+
+        if (deleted.length) {
+          await ctx.audit.record(tx, {
+            action: "goal.saved",
+            target: { id: kr.id, label: kr.title },
+          });
+        } else {
+          ctx.audit.skipped("goal.saved");
+        }
+
+        return { unlinked: deleted.length };
+      });
+    }),
+
+  /** Tasks linked to a key result, filtered to projects the viewer can see. */
+  linkedTasks: listProcedure("tasks.view", "tasks")
+    .input(z.object({ keyResultId: uuid }))
+    .query(async ({ ctx, input }) => {
+      const reachable = await ctx.permissions.reachable(["tasks.view"]);
+      if (!reachable["tasks.view"]) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
+      const organizationId = ctx.activeOrganization.id;
+      const [kr] = await ctx.db
+        .select({ id: keyResults.id })
+        .from(keyResults)
+        .where(
+          and(
+            eq(keyResults.id, input.keyResultId),
+            eq(keyResults.organizationId, organizationId),
+          ),
+        )
+        .limit(1);
+
+      if (!kr) throw new TRPCError({ code: "NOT_FOUND" });
+
+      const viewable = await ctx.permissions.viewableProjectIds("tasks.view");
+      if (!viewable.length) return [];
+
+      return ctx.db
+        .select({
+          id: tasks.id,
+          key: tasks.key,
+          name: tasks.name,
+          status: tasks.status,
+        })
+        .from(keyResultTasks)
+        .innerJoin(tasks, eq(tasks.id, keyResultTasks.taskId))
+        .innerJoin(
+          projects,
+          and(eq(projects.id, tasks.projectId), isNull(projects.deletedAt)),
+        )
+        .where(
+          and(
+            eq(keyResultTasks.keyResultId, kr.id),
+            inArray(tasks.projectId, viewable),
+            isNull(tasks.deletedAt),
+          ),
+        )
+        .orderBy(asc(tasks.key));
+    }),
+
   /** A key result's owner can move its number without managing goals. */
-  updateValue: permissionProcedure("tasks.view", undefined, {
-    module: "tasks",
+  updateValue: listProcedure("tasks.view", "tasks", {
     audit: ["goal.saved"],
   })
     .input(
@@ -223,10 +394,21 @@ export const goalsKeyResultsProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const reachable = await ctx.permissions.reachable(["tasks.view"]);
+      if (!reachable["tasks.view"]) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
       const organizationId = ctx.activeOrganization.id;
       const [kr] = await ctx.db
-        .select()
+        .select({
+          id: keyResults.id,
+          title: keyResults.title,
+          kind: keyResults.kind,
+          ownerMemberId: keyResults.ownerMemberId,
+          objectiveStatus: objectives.status,
+        })
         .from(keyResults)
+        .innerJoin(objectives, eq(objectives.id, keyResults.objectiveId))
         .where(
           and(
             eq(keyResults.id, input.keyResultId),
@@ -236,6 +418,12 @@ export const goalsKeyResultsProcedures = {
         .limit(1);
 
       if (!kr) throw new TRPCError({ code: "NOT_FOUND" });
+      if (kr.objectiveStatus === "closed") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Closed goals cannot be changed.",
+        });
+      }
 
       const me = await currentMemberId(ctx);
       const mine = kr.ownerMemberId === me;
@@ -269,9 +457,13 @@ export const goalsKeyResultsProcedures = {
     }),
 
   /** A key result's check-ins, newest first. */
-  checkIns: permissionProcedure("tasks.view", undefined, { module: "tasks" })
+  checkIns: listProcedure("tasks.view", "tasks")
     .input(z.object({ keyResultId: uuid }))
     .query(async ({ ctx, input }) => {
+      const reachable = await ctx.permissions.reachable(["tasks.view"]);
+      if (!reachable["tasks.view"]) {
+        throw new TRPCError({ code: "FORBIDDEN" });
+      }
       const [kr] = await ctx.db
         .select({ id: keyResults.id })
         .from(keyResults)

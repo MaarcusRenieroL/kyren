@@ -43,7 +43,10 @@ const CreateTaskModalInner: FC<Props> = (props) => {
     members,
     oooMembers,
     isLoadingProjects,
+    projectsError,
+    retryProjects,
     isLoadingMembers,
+    canAssign,
     selected,
     assigneeOoo,
     userId,
@@ -65,6 +68,7 @@ const CreateTaskModalInner: FC<Props> = (props) => {
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
+      if (isSubmitting || isLoadingProjects || !projects.length) return;
       void submit();
     }
   };
@@ -84,7 +88,7 @@ const CreateTaskModalInner: FC<Props> = (props) => {
 
       <DialogContent
         showCloseButton={false}
-        className="gap-0 p-0 sm:max-w-[600px]"
+        className="max-h-[90vh] gap-0 overflow-y-auto p-0 sm:max-w-[600px]"
       >
         <form noValidate onSubmit={submit} onKeyDown={onKeyDown}>
           <div className="flex items-center gap-2.5 pt-4 pr-4 pb-3 pl-6">
@@ -112,7 +116,10 @@ const CreateTaskModalInner: FC<Props> = (props) => {
             members={members}
             oooMembers={oooMembers}
             isLoadingProjects={isLoadingProjects}
+            projectsError={projectsError}
+            onRetryProjects={retryProjects}
             isLoadingMembers={isLoadingMembers}
+            canAssign={canAssign}
             selected={selected}
             assigneeOoo={assigneeOoo}
             userId={userId}
@@ -127,7 +134,7 @@ const CreateTaskModalInner: FC<Props> = (props) => {
               </span>
             ) : (
               <span className="hidden text-[13px] text-ink-3 sm:block">
-                Press C anywhere to open this.
+                Press ⌘↵ to create.
               </span>
             )}
             <span className="flex-1" />

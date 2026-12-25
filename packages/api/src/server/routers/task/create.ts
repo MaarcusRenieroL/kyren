@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, sql } from "@kyren/db/drizzle";
+import { and, desc, eq, isNull, sql } from "@kyren/db/drizzle";
 import { members, projects, tasks, workLinks } from "@kyren/db/schema";
 import { sanitizeRichText } from "@kyren/utils";
 
@@ -13,7 +13,7 @@ import { loadProjectById, projectFromInput } from "../../resources";
 import { runTaskAutomations } from "../../automations/engine";
 import { isUniqueViolation } from "../../db-errors";
 import { publishOrgEvent } from "../../event-bus";
-import { assertParentTask } from "./helpers";
+import { assertParentTask, assertProjectAssignee } from "./helpers";
 
 export const taskCreateProcedures = {
   createTask: permissionProcedure("tasks.create", projectFromInput, {
@@ -25,20 +25,18 @@ export const taskCreateProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { db, user, activeOrganization } = ctx;
 
+      const projectForAssign = input.assignedToMemberId
+        ? ((await loadProjectById(ctx, input.projectId)) ?? null)
+        : null;
+
       if (input.assignedToMemberId) {
         await assertAnyPermission(ctx, ["tasks.assign"], {
-          project: (await loadProjectById(ctx, input.projectId)) ?? null,
+          project: projectForAssign,
         });
       }
 
-      if (input.parentTaskId) {
-        await assertParentTask(
-          db,
-          activeOrganization.id,
-          input.projectId,
-          input.parentTaskId,
-        );
-      }
+      const viewableProjectIds =
+        await ctx.permissions.viewableProjectIds("tasks.view");
 
       const linkDoc = input.linkDocId
         ? await resolveTarget(ctx, { type: "doc", id: input.linkDocId })
@@ -53,6 +51,15 @@ export const taskCreateProcedures = {
           await tx.execute(
             sql`select pg_advisory_xact_lock(hashtextextended(${input.projectId}, 0))`,
           );
+
+          if (input.parentTaskId) {
+            await assertParentTask(
+              tx,
+              activeOrganization.id,
+              input.projectId,
+              input.parentTaskId,
+            );
+          }
 
           const [member] = await tx
             .select({ id: members.id })
@@ -76,13 +83,16 @@ export const taskCreateProcedures = {
             .select({
               id: projects.id,
               teamId: projects.teamId,
+              visibility: projects.visibility,
               taskKeyPrefix: projects.taskKeyPrefix,
+              status: projects.status,
             })
             .from(projects)
             .where(
               and(
                 eq(projects.id, input.projectId),
                 eq(projects.organizationId, activeOrganization.id),
+                isNull(projects.deletedAt),
               ),
             )
             .limit(1);
@@ -91,6 +101,13 @@ export const taskCreateProcedures = {
             throw new TRPCError({
               code: "NOT_FOUND",
               message: "Project not found.",
+            });
+          }
+
+          if (project.status === "archived") {
+            throw new TRPCError({
+              code: "FORBIDDEN",
+              message: "This project is archived. Restore it to make changes.",
             });
           }
 
@@ -106,24 +123,12 @@ export const taskCreateProcedures = {
           let assignedToMemberId: string | null = null;
 
           if (input.assignedToMemberId) {
-            const [assignee] = await tx
-              .select({ id: members.id })
-              .from(members)
-              .where(
-                and(
-                  eq(members.id, input.assignedToMemberId),
-                  eq(members.organizationId, activeOrganization.id),
-                ),
-              )
-              .limit(1);
-
-            if (!assignee) {
-              throw new TRPCError({
-                code: "NOT_FOUND",
-                message: "Assignee not found in active organization.",
-              });
-            }
-
+            const assignee = await assertProjectAssignee(
+              tx,
+              activeOrganization.id,
+              project,
+              input.assignedToMemberId,
+            );
             assignedToMemberId = assignee.id;
           }
 
@@ -199,6 +204,7 @@ export const taskCreateProcedures = {
             text: task.description,
             via: "description",
             mode: "replace",
+            allowedProjectIds: viewableProjectIds,
           });
 
           return task;

@@ -16,10 +16,13 @@ export function formatRelativeTime(value: Date | string) {
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function formatShortDate(value: Date | string) {
-  const date = value instanceof Date ? value : new Date(value);
-
-  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+export function formatMinutes(minutes: number): string {
+  if (minutes <= 0) return "0m";
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
+  if (hours > 0) return `${hours}h`;
+  return `${mins}m`;
 }
 
 export function formatGitBranch(key: string, title: string): string {

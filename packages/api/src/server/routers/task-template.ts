@@ -7,7 +7,7 @@ import { currentMemberId } from "../chat";
 import { loadProjectById, projectFromInput } from "../resources";
 import type { TRPCContext } from "../../types";
 import { createTaskSchema } from "../../types/zod-schema";
-import { permissionProcedure, router } from "../trpc";
+import { listProcedure, permissionProcedure, router } from "../trpc";
 import { taskRouter } from "./task";
 
 const uuid = z.string().uuid();
@@ -31,14 +31,20 @@ const manage = (audit: string[]) =>
 
 export const taskTemplateRouter = router({
   /** Everyone who can see tasks can see the templates. */
-  list: permissionProcedure("tasks.view", undefined, { module: "tasks" }).query(
-    ({ ctx }) =>
-      ctx.db
-        .select()
-        .from(taskTemplates)
-        .where(eq(taskTemplates.organizationId, ctx.activeOrganization.id))
-        .orderBy(asc(taskTemplates.name)),
-  ),
+  list: listProcedure("tasks.view", "tasks").query(async ({ ctx }) => {
+    const reachable = await ctx.permissions.reachable(["tasks.view"]);
+    if (!reachable["tasks.view"]) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You do not have permission to view task templates.",
+      });
+    }
+    return ctx.db
+      .select()
+      .from(taskTemplates)
+      .where(eq(taskTemplates.organizationId, ctx.activeOrganization.id))
+      .orderBy(asc(taskTemplates.name));
+  }),
 
   save: manage(["tasktemplate.saved"])
     .input(templateInput)

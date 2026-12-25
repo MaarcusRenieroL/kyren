@@ -1,6 +1,12 @@
 import { Label } from "@kyren/ui/shadcn/label";
 import { Button } from "@kyren/ui/shadcn/button";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
 import type { AppRouter } from "@kyren/api/server";
 import type { inferRouterOutputs } from "@trpc/server";
 
@@ -54,18 +60,25 @@ export function SprintActions({
         <>
           <Label className="flex items-center gap-1.5 text-xs text-ink-2">
             Unfinished work goes to
-            <NativeSelect
+            <Select
               aria-label="Unfinished work goes to"
-              size="sm"
-              className="w-36 text-xs"
               value={leftover}
-              onChange={(event) =>
-                setLeftover(event.target.value as "next" | "backlog")
-              }
+              onValueChange={(v) => setLeftover(v as "next" | "backlog")}
             >
-              <option value="next">the next sprint</option>
-              <option value="backlog">the backlog</option>
-            </NativeSelect>
+              <SelectTrigger
+                aria-label="Unfinished work goes to"
+                size="sm"
+                className="w-36 text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="next" disabled={!plannedFirst}>
+                  the next sprint
+                </SelectItem>
+                <SelectItem value="backlog">the backlog</SelectItem>
+              </SelectContent>
+            </Select>
           </Label>
           <Button
             size="sm"

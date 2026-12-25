@@ -60,7 +60,9 @@ export function DuePicker({ value, done, disabled, onChange }: DuePickerProps) {
           className="flex flex-col gap-3"
           onSubmit={(event) => {
             event.preventDefault();
-            onChange(draft ? dueFromDateInput(draft) : null);
+            if (draft !== getDateInputValue(value)) {
+              onChange(draft ? dueFromDateInput(draft) : null);
+            }
             setOpen(false);
           }}
         >

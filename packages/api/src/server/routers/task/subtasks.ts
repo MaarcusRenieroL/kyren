@@ -16,12 +16,14 @@ import { enforceRateLimit } from "../../rate-limit";
 import { postTaskEvent } from "../../chat-events";
 import { runTaskAutomations } from "../../automations/engine";
 import { isUniqueViolation } from "../../db-errors";
+import { publishOrgEvent } from "../../event-bus";
 import { syncMentions } from "../../mentions";
 import { loadProjectById, projectFromInput } from "../../resources";
 import {
   getCurrentMember,
   getTaskForActiveOrganization,
 } from "../task-helpers";
+import { assertParentTask, assertProjectAssignee } from "./helpers";
 
 export const taskSubtaskProcedures = {
   importTasks: permissionProcedure("tasks.create", projectFromInput, {
@@ -130,6 +132,8 @@ export const taskSubtaskProcedures = {
           });
 
           if (task.description) {
+            const viewable =
+              await ctx.permissions.viewableProjectIds("tasks.view");
             await syncMentions(tx, {
               organizationId: activeOrganization.id,
               memberId,
@@ -137,6 +141,7 @@ export const taskSubtaskProcedures = {
               text: task.description,
               via: "description",
               mode: "replace",
+              allowedProjectIds: viewable,
             });
           }
         }
@@ -162,11 +167,18 @@ export const taskSubtaskProcedures = {
         });
       }
 
+      publishOrgEvent(activeOrganization.id, {
+        type: "task.updated",
+        projectId: input.projectId,
+      });
+
       return { created: importedTasks.length };
     }),
 
   createSubtask: moduleProcedure("tasks")
-    .meta({ permissions: ["tasks.create"] })
+    .meta({
+      permissions: ["tasks.create", "tasks.assign"],
+    })
     .input(createSubtaskSchema)
     .mutation(async ({ ctx, input }) => {
       const { db, activeOrganization, user } = ctx;
@@ -191,27 +203,18 @@ export const taskSubtaskProcedures = {
 
       if (input.assignedToMemberId) {
         await assertAnyPermission(ctx, ["tasks.assign"], {
-          project: (await loadProjectById(ctx, parentTask.projectId)) ?? null,
+          project: parentProject,
         });
 
-        const [assignee] = await db
-          .select({ id: members.id })
-          .from(members)
-          .where(
-            and(
-              eq(members.id, input.assignedToMemberId),
-              eq(members.organizationId, activeOrganization.id),
-            ),
-          )
-          .limit(1);
-
-        if (!assignee) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "Assignee not found in active organization.",
-          });
-        }
+        await assertProjectAssignee(
+          db,
+          activeOrganization.id,
+          parentProject ?? null,
+          input.assignedToMemberId,
+        );
       }
+      const viewableProjectIds =
+        await ctx.permissions.viewableProjectIds("tasks.view");
 
       const [member] = await db
         .select({ id: members.id })
@@ -241,6 +244,7 @@ export const taskSubtaskProcedures = {
           and(
             eq(projects.id, parentTask.projectId),
             eq(projects.organizationId, activeOrganization.id),
+            isNull(projects.deletedAt),
           ),
         )
         .limit(1);
@@ -256,6 +260,13 @@ export const taskSubtaskProcedures = {
         db.transaction(async (tx) => {
           await tx.execute(
             sql`select pg_advisory_xact_lock(hashtextextended(${parentTask.projectId}, 0))`,
+          );
+
+          await assertParentTask(
+            tx,
+            activeOrganization.id,
+            parentTask.projectId,
+            parentTask.id,
           );
 
           const [latestTask] = await tx
@@ -311,6 +322,7 @@ export const taskSubtaskProcedures = {
             text: subtask.name,
             via: "description",
             mode: "replace",
+            allowedProjectIds: viewableProjectIds,
           });
 
           return subtask;
@@ -354,6 +366,12 @@ export const taskSubtaskProcedures = {
           priority: createdSubtask.priority,
         },
         actorMemberId: createdSubtask.createdByMemberId,
+      });
+
+      publishOrgEvent(activeOrganization.id, {
+        type: "task.updated",
+        projectId: createdSubtask.projectId,
+        taskKey: createdSubtask.key,
       });
 
       return createdSubtask;

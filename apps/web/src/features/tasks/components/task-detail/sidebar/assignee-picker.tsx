@@ -14,6 +14,7 @@ import type { MemberOption } from "../types";
 type AssigneePickerProps = {
   members: MemberOption[];
   value: string | null;
+  fallbackName?: string | null;
   disabled: boolean;
   onChange: (value: string | null) => void;
 };
@@ -21,6 +22,7 @@ type AssigneePickerProps = {
 export function AssigneePicker({
   members,
   value,
+  fallbackName,
   disabled,
   onChange,
 }: AssigneePickerProps) {
@@ -30,6 +32,10 @@ export function AssigneePicker({
   const selectedMember = value
     ? members.find((member) => member.id === value)
     : null;
+  const displayName =
+    selectedMember?.name ??
+    selectedMember?.email ??
+    (value ? (fallbackName ?? "Assigned") : null);
 
   const filteredMembers = useMemo(() => {
     const normalizedQuery = query.trim().toLowerCase();
@@ -48,21 +54,23 @@ export function AssigneePicker({
   }, [members, query]);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
           disabled={disabled}
           className="-ml-1.5 h-8 w-[calc(100%+0.375rem)] justify-start gap-2.5 px-1.5 text-sm font-normal text-ink hover:bg-hover disabled:opacity-100"
         >
-          {selectedMember ? (
+          {displayName ? (
             <>
-              <AvatarInitials
-                value={selectedMember.name ?? selectedMember.email}
-              />
-              <span className="truncate">
-                {selectedMember.name ?? selectedMember.email}
-              </span>
+              <AvatarInitials value={displayName} />
+              <span className="truncate">{displayName}</span>
             </>
           ) : (
             <>
@@ -77,7 +85,7 @@ export function AssigneePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="w-[--radix-popover-trigger-width] min-w-72 p-2"
+        className="w-(--trigger-width) min-w-72 p-2"
       >
         <div className="relative">
           <SearchIcon className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -95,7 +103,9 @@ export function AssigneePicker({
             type="button"
             className="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted"
             onClick={() => {
-              onChange(null);
+              if (value !== null) {
+                onChange(null);
+              }
               setOpen(false);
               setQuery("");
             }}
@@ -122,7 +132,9 @@ export function AssigneePicker({
                   isSelected && "bg-muted",
                 )}
                 onClick={() => {
-                  onChange(member.id);
+                  if (member.id !== value) {
+                    onChange(member.id);
+                  }
                   setOpen(false);
                   setQuery("");
                 }}

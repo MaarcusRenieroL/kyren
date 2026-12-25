@@ -1,15 +1,24 @@
 import { Input } from "@kyren/ui/shadcn/input";
 import { Button } from "@kyren/ui/shadcn/button";
-import { ArrowDownUpIcon, LayersIcon, SearchIcon } from "lucide-react";
+import {
+  ArrowDownUpIcon,
+  CalendarIcon,
+  LayersIcon,
+  SearchIcon,
+  XIcon,
+} from "lucide-react";
+import { PriorityMeter, StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { cn } from "@kyren/ui/lib/utils";
 import { SelectItem } from "@kyren/ui/shadcn/select";
+import { DataTableFacetedFilter } from "~/src/components/data-table/data-table-faceted-filter";
 import type { TaskPriority, TaskStatus } from "~/src/features/tasks/lib/types";
 import { FilterChip } from "./filter-chip";
 import {
-  allValue,
+  dueFilterLabels,
   groupLabels,
   sortLabels,
   statusNames,
+  type DueFilter,
   type TaskWorkspaceHeaderProps,
   type TaskGroup,
   type TaskSort,
@@ -20,21 +29,29 @@ export function FilterBar({
   totalCount,
   assigneeOptions,
   teamOptions,
+  statusCounts,
+  priorityCounts,
+  dueCounts,
   filtersActive,
   searchQuery,
-  statusFilter,
-  priorityFilter,
-  assigneeFilter,
-  teamFilter,
+  statusFilters,
+  priorityFilters,
+  dueFilters,
+  assigneeFilters,
+  teamFilters,
   group,
   sort,
+  view = "list",
   viewControl,
+  extraToolbarControls,
+  searchInputRef,
   compact = false,
   onSearchQueryChange,
-  onStatusFilterChange,
-  onPriorityFilterChange,
-  onAssigneeFilterChange,
-  onTeamFilterChange,
+  onStatusFiltersChange,
+  onPriorityFiltersChange,
+  onDueFiltersChange,
+  onAssigneeFiltersChange,
+  onTeamFiltersChange,
   onGroupChange,
   onSortChange,
   onClearFilters,
@@ -42,18 +59,12 @@ export function FilterBar({
   TaskWorkspaceHeaderProps,
   | "title"
   | "projectScoped"
+  | "defaultProjectId"
   | "savedView"
   | "onSavedViewChange"
   | "onTaskCreated"
-  | "view"
+  | "toolsTrigger"
 >) {
-  const teamName =
-    teamFilter === "all"
-      ? "All"
-      : teamFilter === "workspace"
-        ? "Workspace"
-        : (teamOptions.find((team) => team.id === teamFilter)?.name ?? "All");
-
   return (
     <div
       className={cn(
@@ -64,7 +75,7 @@ export function FilterBar({
       <div
         className={cn(
           "relative h-8 min-w-0 shrink-0",
-          compact ? "w-[200px]" : "w-60",
+          compact ? "w-[190px]" : "w-60",
         )}
       >
         <SearchIcon
@@ -72,93 +83,118 @@ export function FilterBar({
           className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3"
         />
         <Input
+          ref={searchInputRef}
           value={searchQuery}
           onChange={(event) => onSearchQueryChange(event.target.value)}
-          placeholder="Filter by title or key"
+          placeholder="Search tasks..."
           aria-label="Filter tasks"
-          className="h-full w-full rounded-xl border border-hairline bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-ink-3 focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/22"
+          className="h-full w-full rounded-lg border border-hairline bg-surface pr-7 pl-8 text-xs outline-none placeholder:text-ink-3 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/22"
         />
+        {searchQuery ? (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => onSearchQueryChange("")}
+            className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-ink-3 hover:text-ink"
+          >
+            <XIcon className="size-3.5" aria-hidden="true" />
+          </button>
+        ) : (
+          <kbd
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border border-hairline bg-sunken px-1 font-mono text-[10px] text-ink-3"
+          >
+            /
+          </kbd>
+        )}
       </div>
 
-      <FilterChip
-        label="Status"
-        active={statusFilter !== "all"}
-        value={statusFilter}
-        display={statusFilter === "all" ? "All" : statusNames[statusFilter]!}
-        onValueChange={(value) =>
-          onStatusFilterChange(value as TaskStatus | "all")
+      <DataTableFacetedFilter
+        title="Status"
+        selectedValues={statusFilters}
+        onSelectionChange={(next) =>
+          onStatusFiltersChange(next as Set<TaskStatus>)
         }
-      >
-        <SelectItem value="all">All statuses</SelectItem>
-        {Object.entries(statusNames).map(([value, label]) => (
-          <SelectItem key={value} value={value}>
-            {label}
-          </SelectItem>
-        ))}
-      </FilterChip>
+        options={Object.entries(statusNames).map(([value, label]) => ({
+          value,
+          label,
+          icon: (
+            <StatusGlyph status={value as TaskStatus} size={11} decorative />
+          ),
+          count: statusCounts[value as TaskStatus] ?? 0,
+        }))}
+      />
 
-      <FilterChip
-        label="Priority"
-        active={priorityFilter !== "all"}
-        value={priorityFilter}
-        display={
-          priorityFilter === "all"
-            ? "All"
-            : priorityFilter.charAt(0).toUpperCase() + priorityFilter.slice(1)
+      <DataTableFacetedFilter
+        title="Priority"
+        selectedValues={priorityFilters}
+        onSelectionChange={(next) =>
+          onPriorityFiltersChange(next as Set<TaskPriority>)
         }
-        onValueChange={(value) =>
-          onPriorityFilterChange(value as TaskPriority | "all")
-        }
-      >
-        <SelectItem value="all">All priorities</SelectItem>
-        <SelectItem value="low">Low</SelectItem>
-        <SelectItem value="medium">Medium</SelectItem>
-        <SelectItem value="high">High</SelectItem>
-      </FilterChip>
+        options={(["high", "medium", "low"] as const).map((value) => ({
+          value,
+          label: value.charAt(0).toUpperCase() + value.slice(1),
+          icon: <PriorityMeter priority={value} />,
+          count: priorityCounts[value] ?? 0,
+        }))}
+      />
 
-      <FilterChip
-        label="Assignee"
-        active={assigneeFilter !== "all"}
-        value={assigneeFilter === "all" ? allValue : assigneeFilter}
-        display={assigneeFilter === "all" ? "All" : assigneeFilter}
-        onValueChange={(value) =>
-          onAssigneeFilterChange(value === allValue ? "all" : value)
-        }
-      >
-        <SelectItem value={allValue}>All assignees</SelectItem>
-        {assigneeOptions.map((assignee) => (
-          <SelectItem key={assignee} value={assignee}>
-            {assignee}
-          </SelectItem>
-        ))}
-      </FilterChip>
+      <DataTableFacetedFilter
+        title="Due"
+        selectedValues={dueFilters}
+        onSelectionChange={(next) => onDueFiltersChange(next as Set<DueFilter>)}
+        options={(["overdue", "today", "week", "none"] as const).map(
+          (value) => ({
+            value,
+            label: dueFilterLabels[value],
+            icon: <CalendarIcon className="size-3 text-ink-3" />,
+            count: dueCounts[value] ?? 0,
+          }),
+        )}
+      />
 
-      <FilterChip
-        label="Team"
-        active={teamFilter !== "all"}
-        value={teamFilter}
-        display={teamName}
-        onValueChange={onTeamFilterChange}
-      >
-        <SelectItem value="all">All teams</SelectItem>
-        <SelectItem value="workspace">Workspace level</SelectItem>
-        {teamOptions.map((team) => (
-          <SelectItem key={team.id} value={team.id}>
-            {team.name}
-          </SelectItem>
-        ))}
-      </FilterChip>
+      {assigneeOptions.length > 0 ? (
+        <DataTableFacetedFilter
+          title="Assignee"
+          selectedValues={assigneeFilters}
+          onSelectionChange={onAssigneeFiltersChange}
+          options={assigneeOptions.map((assignee) => ({
+            value: assignee.id,
+            label: assignee.name,
+            count: assignee.count,
+          }))}
+        />
+      ) : null}
+
+      {teamOptions.length > 0 ? (
+        <DataTableFacetedFilter
+          title="Team"
+          selectedValues={teamFilters}
+          onSelectionChange={onTeamFiltersChange}
+          options={[
+            { value: "workspace", label: "Workspace level" },
+            ...teamOptions.map((team) => ({
+              value: team.id,
+              label: team.name,
+              count: team.count,
+            })),
+          ]}
+        />
+      ) : null}
 
       {filtersActive ? (
         <Button
-          variant="custom"
+          variant="ghost"
+          size="sm"
           type="button"
           onClick={onClearFilters}
-          className="h-8 rounded-xl px-2 text-[13px] text-ink-2 outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 gap-1 px-2 text-xs text-ink-2 hover:text-ink"
         >
-          Clear
+          Reset
+          <XIcon className="size-3.5" aria-hidden="true" />
         </Button>
       ) : null}
+
       <span className="shrink-0 font-mono text-xs whitespace-nowrap text-ink-3">
         {filtersActive && taskCount !== totalCount
           ? `${taskCount} of ${totalCount}`
@@ -166,40 +202,49 @@ export function FilterBar({
       </span>
 
       <span className="flex-1" />
-      {compact ? null : (
+      {compact ? (
+        viewControl
+      ) : (
         <>
-          <FilterChip
-            label="Group"
-            icon={<LayersIcon className="size-3.5" aria-hidden="true" />}
-            showValue
-            active={false}
-            value={group}
-            display={groupLabels[group]}
-            onValueChange={(value) => onGroupChange(value as TaskGroup)}
-          >
-            {Object.entries(groupLabels).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </FilterChip>
+          {view === "board" ? (
+            <>
+              <FilterChip
+                label="Group"
+                icon={<LayersIcon className="size-3.5" aria-hidden="true" />}
+                showValue
+                active={false}
+                value={group}
+                display={groupLabels[group]}
+                onValueChange={(value) => onGroupChange(value as TaskGroup)}
+              >
+                {Object.entries(groupLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </FilterChip>
 
-          <FilterChip
-            label="Sort"
-            icon={<ArrowDownUpIcon className="size-3.5" aria-hidden="true" />}
-            showValue
-            active={false}
-            value={sort}
-            display={sortLabels[sort]}
-            onValueChange={(value) => onSortChange(value as TaskSort)}
-          >
-            {Object.entries(sortLabels).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </FilterChip>
+              <FilterChip
+                label="Sort"
+                icon={
+                  <ArrowDownUpIcon className="size-3.5" aria-hidden="true" />
+                }
+                showValue
+                active={false}
+                value={sort}
+                display={sortLabels[sort]}
+                onValueChange={(value) => onSortChange(value as TaskSort)}
+              >
+                {Object.entries(sortLabels).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </FilterChip>
+            </>
+          ) : null}
 
+          {extraToolbarControls}
           {viewControl}
         </>
       )}

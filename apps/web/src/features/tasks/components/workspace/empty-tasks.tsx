@@ -14,9 +14,15 @@ type Props = {
     total: number;
     onClear: () => void;
   };
+  onTaskCreated?: () => void | Promise<void>;
+  defaultProjectId?: string;
 };
 
-export const EmptyTasks = ({ filtered }: Props = {}) => {
+export const EmptyTasks = ({
+  filtered,
+  onTaskCreated,
+  defaultProjectId,
+}: Props = {}) => {
   if (filtered) {
     return (
       <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-hairline-strong px-6 py-18 text-center">
@@ -45,6 +51,8 @@ export const EmptyTasks = ({ filtered }: Props = {}) => {
       description="Create the first task to start tracking work in this workspace."
       action={
         <CreateTaskModal
+          onTaskCreated={onTaskCreated}
+          defaultProjectId={defaultProjectId}
           trigger={
             <Button variant="outline">
               <PlusIcon className="size-4" />

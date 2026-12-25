@@ -5,17 +5,35 @@ import {
   CollapsibleTrigger,
   CollapsibleContent,
 } from "@kyren/ui/shadcn/collapsible";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { MessageSquareQuoteIcon } from "lucide-react";
 
 import { authClient } from "@kyren/auth/client";
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kyren/ui/shadcn/alert-dialog";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 
 import { useAsyncData } from "~/src/lib/use-async-data";
+import { EmbeddedCardHeader, SetupCardTrigger } from "./ticket-visuals";
 
 /** Fills `{customer}`, `{agent}` and `{ticket}` in a saved reply. */
 export function fillReply(
@@ -52,45 +70,65 @@ export function SavedReplyPicker({
   if (!replies.data?.length) return null;
 
   return (
-    <NativeSelect
+    <Select
       aria-label="Insert a saved reply"
       value=""
-      onChange={(event) => {
-        const reply = replies.data?.find((r) => r.id === event.target.value);
+      onValueChange={(value) => {
+        const reply = replies.data?.find((r) => r.id === value);
 
         if (reply) onInsert(fillReply(reply.body, { customer, agent, ticket }));
       }}
     >
-      <option value="">Insert a saved reply…</option>
-      {replies.data.map((reply) => (
-        <option key={reply.id} value={reply.id}>
-          {reply.title}
-        </option>
-      ))}
-    </NativeSelect>
+      <SelectTrigger aria-label="Insert a saved reply" size="sm" className="w-52">
+        <SelectValue placeholder="Insert a saved reply…" />
+      </SelectTrigger>
+      <SelectContent>
+        {replies.data.map((reply) => (
+          <SelectItem key={reply.id} value={reply.id}>
+            {reply.title}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
+type SavedReply = { id: string; title: string; body: string };
 const blank = { id: undefined as string | undefined, title: "", body: "" };
 
 /** For inbox managers: write, edit and remove the saved replies. */
-export function SavedRepliesPanel() {
+export function SavedRepliesPanel({ embedded = false }: { embedded?: boolean } = {}) {
   const trpc = useTrpcClient();
-  const [version, setVersion] = useState(0);
-  const replies = useAsyncData(
-    () => trpc.cannedReply.list.query(),
-    [trpc, version],
-  );
+  const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [replies, setReplies] = useState<SavedReply[]>([]);
   const [draft, setDraft] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<SavedReply | null>(null);
+
+  const load = useCallback(async () => {
+    setLoadFailed(false);
+    try {
+      setReplies(await trpc.cannedReply.list.query());
+      setLoaded(true);
+    } catch {
+      setLoadFailed(true);
+    }
+  }, [trpc]);
+
+  useEffect(() => {
+    if (embedded && !loaded) void load();
+  }, [embedded, loaded, load]);
 
   async function run(work: () => Promise<unknown>, done: string) {
+    if (busy) return;
     setBusy(true);
 
     try {
       await work();
       toastSuccess(done);
-      setVersion((v) => v + 1);
+      await load();
     } catch (error) {
       toastError(error, "Could not save the reply.");
     } finally {
@@ -98,107 +136,199 @@ export function SavedRepliesPanel() {
     }
   }
 
-  return (
-    <Collapsible
-      role="group"
-      className="rounded-xl border border-hairline px-4 py-3"
+  const body = (
+    <div
+      className={
+        embedded
+          ? "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]"
+          : "flex flex-col gap-3"
+      }
     >
-      <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
-        Saved replies
-      </CollapsibleTrigger>
-      <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-        <p className="mt-2 text-sm text-ink-2">
+      <div>
+        <p className="text-sm text-ink-2">
           Answers your team sends often. In the text, {"{customer}"},{" "}
           {"{agent}"} and {"{ticket}"} are filled in when a reply is inserted.
         </p>
 
-        <ul
-          aria-label="Saved replies"
-          className="mt-3 flex flex-col gap-1 text-sm"
-        >
-          {(replies.data ?? []).map((reply) => (
-            <li key={reply.id} className="flex items-center gap-2">
-              <Button
-                variant="custom"
-                type="button"
-                disabled={busy}
-                className="min-w-0 flex-1 truncate text-left text-ink hover:underline disabled:opacity-60"
-                onClick={() => setDraft(reply)}
-              >
-                {reply.title}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                aria-label={`Delete saved reply ${reply.title}`}
-                onClick={() => {
-                  if (
-                    !window.confirm(`Delete the saved reply "${reply.title}"?`)
-                  ) {
-                    return;
-                  }
+        {loadFailed ? (
+          <div
+            role="alert"
+            className="mt-3 flex items-center gap-2 text-sm text-danger-text"
+          >
+            <span>Could not load saved replies.</span>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          </div>
+        ) : (
+          <ul
+            aria-label="Saved replies"
+            className="mt-3 divide-y divide-hairline overflow-hidden rounded-xl border border-hairline text-sm"
+          >
+            {replies.length === 0 ? (
+              <li className="px-3 py-4 text-center text-xs text-ink-3">
+                No saved replies yet.
+              </li>
+            ) : (
+              replies.map((reply) => (
+                <li
+                  key={reply.id}
+                  className={`flex items-center gap-2 px-3 py-2 transition-colors hover:bg-sunken/50 ${
+                    draft.id === reply.id ? "bg-sunken/70" : ""
+                  }`}
+                >
+                  <Button
+                    variant="custom"
+                    type="button"
+                    disabled={busy}
+                    className="min-w-0 flex-1 truncate text-left font-medium text-ink hover:underline disabled:opacity-60"
+                    onClick={() => setDraft(reply)}
+                  >
+                    {reply.title}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    aria-label={`Delete saved reply ${reply.title}`}
+                    onClick={() => setPendingDelete(reply)}
+                  >
+                    Delete
+                  </Button>
+                </li>
+              ))
+            )}
+          </ul>
+        )}
+      </div>
 
-                  void run(async () => {
-                    await trpc.cannedReply.remove.mutate({ id: reply.id });
-
-                    if (draft.id === reply.id) setDraft(blank);
-                  }, "Saved reply deleted");
-                }}
-              >
-                Delete
-              </Button>
-            </li>
-          ))}
-        </ul>
-
-        <form
-          className="mt-3 flex flex-col gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void run(async () => {
-              await trpc.cannedReply.save.mutate(draft);
-              setDraft(blank);
-            }, "Saved reply saved");
-          }}
-        >
-          <Input
-            aria-label="Saved reply title"
-            placeholder="Title, e.g. Refund on its way"
-            maxLength={120}
-            value={draft.title}
-            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
-          />
-          <Textarea
-            aria-label="Saved reply text"
-            rows={4}
-            maxLength={10000}
-            placeholder="Hi {customer}, …"
-            value={draft.body}
-            onChange={(e) => setDraft({ ...draft, body: e.target.value })}
-          />
-          <div className="flex gap-2">
+      <form
+        className="flex flex-col gap-3 rounded-xl border border-hairline bg-sunken/30 p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (busy || !draft.title.trim() || !draft.body.trim()) return;
+          void run(async () => {
+            await trpc.cannedReply.save.mutate(draft);
+            setDraft(blank);
+          }, "Saved reply saved");
+        }}
+      >
+        <Input
+          aria-label="Saved reply title"
+          placeholder="Title, e.g. Refund on its way"
+          maxLength={120}
+          value={draft.title}
+          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        />
+        <Textarea
+          aria-label="Saved reply text"
+          rows={5}
+          maxLength={10000}
+          placeholder="Hi {customer}, …"
+          value={draft.body}
+          onChange={(e) => setDraft({ ...draft, body: e.target.value })}
+        />
+        <div className="flex gap-2">
+          <Button
+            type="submit"
+            size="sm"
+            variant="outline"
+            disabled={busy || !draft.title.trim() || !draft.body.trim()}
+          >
+            {draft.id ? "Save changes" : "Add saved reply"}
+          </Button>
+          {draft.id ? (
             <Button
-              type="submit"
+              type="button"
               size="sm"
               variant="outline"
-              disabled={busy || !draft.title.trim() || !draft.body.trim()}
+              disabled={busy}
+              onClick={() => setDraft(blank)}
             >
-              {draft.id ? "Save changes" : "Add saved reply"}
+              New reply
             </Button>
-            {draft.id ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setDraft(blank)}
-              >
-                New reply
-              </Button>
-            ) : null}
-          </div>
-        </form>
+          ) : null}
+        </div>
+      </form>
+    </div>
+  );
+
+  const confirmDialog = (
+    <AlertDialog
+      open={Boolean(pendingDelete)}
+      onOpenChange={(next) => {
+        if (!next) setPendingDelete(null);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete saved reply?</AlertDialogTitle>
+          <AlertDialogDescription>
+            {pendingDelete
+              ? `Delete "${pendingDelete.title}"? This cannot be undone.`
+              : "This cannot be undone."}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-danger text-ink-inverse hover:bg-danger/90"
+            disabled={busy}
+            onClick={() => {
+              const target = pendingDelete;
+              if (!target) return;
+              setPendingDelete(null);
+              void run(async () => {
+                await trpc.cannedReply.remove.mutate({ id: target.id });
+                if (draft.id === target.id) setDraft(blank);
+              }, "Saved reply deleted");
+            }}
+          >
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
+  if (embedded) {
+    return (
+      <section className="rounded-xl border border-hairline bg-surface p-6">
+        <EmbeddedCardHeader
+          icon={MessageSquareQuoteIcon}
+          title="Saved replies"
+          description="Reusable templates with {customer}, {agent} and {ticket}"
+        />
+        <div className="mt-4">{body}</div>
+        {confirmDialog}
+      </section>
+    );
+  }
+
+  return (
+    <Collapsible
+      role="group"
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next && !loaded) void load();
+      }}
+      className="rounded-xl border border-hairline bg-surface p-4"
+    >
+      <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <SetupCardTrigger
+          icon={MessageSquareQuoteIcon}
+          title="Saved replies"
+          description="Reusable templates with {customer}, {agent} and {ticket}"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        forceMount
+        className="mt-4 border-t border-hairline pt-4 data-[state=closed]:hidden"
+      >
+        {body}
       </CollapsibleContent>
+      {confirmDialog}
     </Collapsible>
   );
 }

@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, count, eq, isNull, ne, sql } from "@kyren/db/drizzle";
 import {
   members,
+  projects,
   taskTimeLogs,
   tasks,
   users,
@@ -59,9 +60,13 @@ export async function getTaskForActiveOrganization(
     });
   }
 
-  const [task] = await db
-    .select()
+  const [row] = await db
+    .select({ task: tasks })
     .from(tasks)
+    .innerJoin(
+      projects,
+      and(eq(projects.id, tasks.projectId), isNull(projects.deletedAt)),
+    )
     .where(
       and(
         eq(tasks.key, key),
@@ -71,12 +76,12 @@ export async function getTaskForActiveOrganization(
     )
     .limit(1);
 
-  if (!task) {
+  if (!row) {
     throw new TRPCError({
       code: "NOT_FOUND",
       message: "Task not found.",
     });
   }
 
-  return task;
+  return row.task;
 }

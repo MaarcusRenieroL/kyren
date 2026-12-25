@@ -23,24 +23,31 @@ export function GoalHeader({
   canManage: boolean;
   busy: boolean;
   onSave: (
-    changes: { title?: string; status?: "active" | "closed" },
+    changes: { title?: string; period?: string | null; status?: "active" | "closed" },
     done: string,
   ) => Promise<boolean>;
   onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(goal.title);
+  const [periodDraft, setPeriodDraft] = useState(goal.period ?? "");
   const closed = goal.status === "closed";
 
   if (editing) {
     return (
       <form
-        className="flex items-center gap-2"
+        className="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();
 
           if (!draft.trim()) return;
-          void onSave({ title: draft.trim() }, "Goal renamed").then((saved) => {
+          void onSave(
+            {
+              title: draft.trim(),
+              period: periodDraft.trim() || null,
+            },
+            "Goal updated",
+          ).then((saved) => {
             if (saved) setEditing(false);
           });
         }}
@@ -48,10 +55,18 @@ export function GoalHeader({
         <Input
           aria-label={`New title for ${goal.title}`}
           maxLength={160}
-          className="flex-1"
+          className="min-w-44 flex-1"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           autoFocus
+        />
+        <Input
+          aria-label={`Period for ${goal.title}`}
+          placeholder="Period"
+          maxLength={40}
+          className="w-36"
+          value={periodDraft}
+          onChange={(event) => setPeriodDraft(event.target.value)}
         />
         <Button
           type="submit"
@@ -99,7 +114,11 @@ export function GoalHeader({
             variant="ghost"
             disabled={busy}
             aria-label={`Rename goal ${goal.title}`}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setDraft(goal.title);
+              setPeriodDraft(goal.period ?? "");
+              setEditing(true);
+            }}
           >
             Rename
           </Button>

@@ -1,4 +1,6 @@
+import { moduleRegistry } from "@kyren/modules";
 import type { MetadataRoute } from "next";
+import { getAllDocPaths } from "~/src/components/site/docs/registry";
 
 const base = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
 
@@ -6,8 +8,8 @@ const base = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
 const pages = [
   "",
   "/modules",
-  "/modules/tasks",
-  "/modules/docs",
+  ...moduleRegistry.map((entry) => `/modules/${entry.id}`),
+  ...getAllDocPaths(),
   "/pricing",
   "/about",
   "/security",

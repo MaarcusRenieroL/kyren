@@ -3,18 +3,24 @@ import { and, count, eq, isNull, ne, sql } from "@kyren/db/drizzle";
 import {
   activityEvents,
   automations,
+  projects,
   tasks,
   workLinks,
 } from "@kyren/db/schema";
 import { postFromAutomation } from "./post-helper";
 import type { EngineContext } from "./types";
 
+const MAX_AUTOMATION_DEPTH = 5;
+
 async function unblockDownstreamFromAutomation(
   db: EngineContext["db"],
   organizationId: string,
   completedTask: { id: string; key: string },
   actorMemberId: string | null | undefined,
+  depth: number,
+  visitedTaskIds: Set<string>,
 ) {
+  if (depth >= MAX_AUTOMATION_DEPTH) return;
   const blockedLinks = await db
     .select({ targetId: workLinks.targetId })
     .from(workLinks)
@@ -29,6 +35,7 @@ async function unblockDownstreamFromAutomation(
     );
 
   for (const link of blockedLinks) {
+    if (visitedTaskIds.has(link.targetId)) continue;
     const [targetTask] = await db
       .select({
         id: tasks.id,
@@ -42,6 +49,14 @@ async function unblockDownstreamFromAutomation(
         priority: tasks.priority,
       })
       .from(tasks)
+      .innerJoin(
+        projects,
+        and(
+          eq(projects.id, tasks.projectId),
+          isNull(projects.deletedAt),
+          ne(projects.status, "archived"),
+        ),
+      )
       .where(
         and(
           eq(tasks.id, link.targetId),
@@ -83,32 +98,46 @@ async function unblockDownstreamFromAutomation(
       metadata: { name: targetTask.name, unblockedBy: completedTask.key },
     });
 
-    await runTaskAutomations({
-      db,
-      organizationId,
-      event: "task.blockers_resolved",
-      task: {
-        id: targetTask.id,
-        key: targetTask.key,
-        status: targetTask.status,
-        projectId: targetTask.projectId,
-        parentTaskId: targetTask.parentTaskId,
-        assignedToMemberId: targetTask.assignedToMemberId,
-        priority: targetTask.priority,
+    await runTaskAutomationsInternal(
+      {
+        db,
+        organizationId,
+        event: "task.blockers_resolved",
+        task: {
+          id: targetTask.id,
+          key: targetTask.key,
+          status: targetTask.status,
+          projectId: targetTask.projectId,
+          parentTaskId: targetTask.parentTaskId,
+          assignedToMemberId: targetTask.assignedToMemberId,
+          priority: targetTask.priority,
+        },
+        actorMemberId,
       },
-      actorMemberId,
-    });
+      depth + 1,
+      visitedTaskIds,
+    );
   }
 }
 
-export async function runTaskAutomations({
-  db,
-  organizationId,
-  event,
-  task,
-  actorMemberId,
-  previousStatus,
-}: EngineContext) {
+export async function runTaskAutomations(context: EngineContext) {
+  return runTaskAutomationsInternal(context, 0, new Set());
+}
+
+async function runTaskAutomationsInternal(
+  {
+    db,
+    organizationId,
+    event,
+    task,
+    actorMemberId,
+    previousStatus,
+  }: EngineContext,
+  depth: number,
+  visitedTaskIds: Set<string>,
+) {
+  if (depth >= MAX_AUTOMATION_DEPTH || visitedTaskIds.has(task.id)) return;
+  visitedTaskIds.add(task.id);
   try {
     // Find all active automations for this org matching this event
     const activeRules = await db
@@ -176,6 +205,14 @@ export async function runTaskAutomations({
             teamId: tasks.teamId,
           })
           .from(tasks)
+          .innerJoin(
+            projects,
+            and(
+              eq(projects.id, tasks.projectId),
+              isNull(projects.deletedAt),
+              ne(projects.status, "archived"),
+            ),
+          )
           .where(
             and(
               eq(tasks.id, targetTaskId),
@@ -234,6 +271,8 @@ export async function runTaskAutomations({
                 organizationId,
                 { id: target.id, key: target.key },
                 actorMemberId,
+                depth,
+                visitedTaskIds,
               );
             }
           }

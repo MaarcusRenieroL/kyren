@@ -1,8 +1,9 @@
 "use client";
 
 import { Button } from "@kyren/ui/shadcn/button";
-import type { DragEvent, FC } from "react";
+import { useState, type DragEvent, type FC } from "react";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { cn } from "@kyren/ui/lib/utils";
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { statusLabels } from "~/src/features/tasks/lib/constants";
 import type { TaskStatus, WorkspaceTask } from "~/src/features/tasks/lib/types";
@@ -15,7 +16,11 @@ export const SwimlanesView: FC<{
   swimlanes: Swimlane[];
   collapsedLanes: Record<string, boolean>;
   onToggleLane: (laneId: string) => void;
-  onDrop: (event: DragEvent<HTMLElement>, status: TaskStatus) => void;
+  onDrop: (
+    event: DragEvent<HTMLElement>,
+    status: TaskStatus,
+    lane?: Swimlane,
+  ) => void;
   canChangeStatus: boolean;
 }> = ({
   shown,
@@ -26,6 +31,7 @@ export const SwimlanesView: FC<{
   onDrop,
   canChangeStatus,
 }) => {
+  const [dragOverCell, setDragOverCell] = useState<string | null>(null);
   return (
     <div className="overflow-x-auto pb-4">
       {/* Sticky Swimlane Column Headers */}
@@ -124,14 +130,38 @@ export const SwimlanesView: FC<{
                     const laneStatusTasks = lane.tasks.filter(
                       (task) => task.status === status,
                     );
+                    const cellKey = `${lane.id}:${status}`;
+                    const isOver = dragOverCell === cellKey;
 
                     return (
                       <div
                         key={status}
                         aria-label={`${lane.title} - ${statusLabels[status]}`}
-                        onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => onDrop(event, status)}
-                        className="flex min-h-[100px] flex-col gap-2 rounded-xl border border-hairline/40 bg-canvas/30 p-2 transition-colors hover:border-hairline"
+                        onDragOver={(event) => {
+                          if (!canChangeStatus) return;
+                          event.preventDefault();
+                          if (dragOverCell !== cellKey) {
+                            setDragOverCell(cellKey);
+                          }
+                        }}
+                        onDragLeave={(event) => {
+                          if (
+                            event.currentTarget.contains(
+                              event.relatedTarget as Node | null,
+                            )
+                          ) {
+                            return;
+                          }
+                          if (dragOverCell === cellKey) setDragOverCell(null);
+                        }}
+                        onDrop={(event) => {
+                          setDragOverCell(null);
+                          onDrop(event, status, lane);
+                        }}
+                        className={cn(
+                          "flex min-h-[100px] flex-col gap-2 rounded-xl border border-hairline/40 bg-canvas/30 p-2 transition-colors hover:border-hairline",
+                          isOver && "border-signal bg-signal-subtle/30",
+                        )}
                       >
                         {laneStatusTasks.length ? (
                           laneStatusTasks.map((task) => (
@@ -151,7 +181,7 @@ export const SwimlanesView: FC<{
                           ))
                         ) : (
                           <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-hairline/60 p-3 text-center text-[11px] text-ink-3/60">
-                            Drop here
+                            {canChangeStatus ? "Move status here" : "Empty"}
                           </div>
                         )}
                       </div>

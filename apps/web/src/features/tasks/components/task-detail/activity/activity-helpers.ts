@@ -20,10 +20,17 @@ export function formatActivityDate(value: Date | null) {
 }
 
 export function getFieldLabel(field: string) {
+  if (field.startsWith("custom:")) {
+    return field.slice("custom:".length);
+  }
+
   const labels: Record<string, string> = {
     assignedToMemberId: "assignee",
     dueAt: "due date",
     name: "title",
+    estimatePoints: "estimate",
+    parentTaskId: "parent task",
+    timeSpentMinutes: "time logged",
   };
 
   return labels[field] ?? field;
@@ -52,7 +59,15 @@ export function formatActivityValue(
 
   if (field === "assignedToMemberId") {
     const member = members.find((candidate) => candidate.id === value);
-    return member?.name ?? member?.email ?? value;
+    return member?.name ?? member?.email ?? "a member";
+  }
+
+  if (field === "parentTaskId") {
+    return "another task";
+  }
+
+  if (field === "estimatePoints") {
+    return `${value} pts`;
   }
 
   if (/^\d{4}-\d{2}-\d{2}T/.test(value)) {
@@ -69,6 +84,14 @@ export function getActivityLabel(event: TaskActivityEvent, members: MemberOption
 
   if (event.type === "task.deleted") {
     return "deleted this task";
+  }
+
+  if (event.type === "task.restored") {
+    return "restored this task";
+  }
+
+  if (event.type === "task.unblocked") {
+    return "unblocked this task";
   }
 
   if (event.type === "comment.created") {

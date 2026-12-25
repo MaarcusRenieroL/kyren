@@ -3,13 +3,22 @@ import { and, asc, eq, or, sql } from "@kyren/db/drizzle";
 import { taskViews } from "@kyren/db/schema";
 import { z } from "zod";
 
-import { permissionProcedure, router } from "../trpc";
+import { listProcedure, router } from "../trpc";
 import { uuid } from "../zod-common";
 
 const MAX_VIEWS = 50;
 
 const procedure = () =>
-  permissionProcedure("tasks.view", undefined, { module: "tasks" });
+  listProcedure("tasks.view", "tasks").use(async ({ ctx, next }) => {
+    const reachable = await ctx.permissions.reachable(["tasks.view"]);
+    if (!reachable["tasks.view"]) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You do not have permission to access task views.",
+      });
+    }
+    return next();
+  });
 
 /** Only values the task list itself can produce; anything else is refused. */
 const configSchema = z.object({
@@ -21,6 +30,7 @@ const configSchema = z.object({
   group: z.enum(["state", "priority", "project", "assignee", "none"]),
   sort: z.enum(["due", "priority", "key", "title"]),
   view: z.enum(["list", "board", "calendar"]),
+  sprintScope: z.enum(["all", "sprint", "backlog"]).optional(),
 });
 
 export const taskViewRouter = router({
@@ -38,7 +48,8 @@ export const taskViewRouter = router({
           ),
         ),
       )
-      .orderBy(asc(taskViews.name));
+      .orderBy(asc(taskViews.name))
+      .limit(200);
 
     return rows.map((row) => ({
       id: row.id,
@@ -58,10 +69,21 @@ export const taskViewRouter = router({
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (input.shared) {
+        const canShare = await ctx.permissions.can("org.settings.update");
+        if (!canShare) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "You do not have permission to share views organization-wide.",
+          });
+        }
+      }
+
       return ctx.db.transaction(async (tx) => {
         // One person saving two at once cannot slip past the cap.
         await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`taskview:${ctx.user.id}`}, 0))`,
+          sql`select pg_advisory_xact_lock(hashtextextended(${`taskview:${ctx.activeOrganization.id}:${ctx.user.id}`}, 0))`,
         );
 
         const [held] = await tx
@@ -97,17 +119,23 @@ export const taskViewRouter = router({
       });
     }),
 
-  /** Only the person who saved a view can remove it. */
+  /** The view's creator, or an org admin for shared views, can remove it. */
   remove: procedure()
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
+      const isAdmin = await ctx.permissions.can("org.settings.update");
       const removed = await ctx.db
         .delete(taskViews)
         .where(
           and(
             eq(taskViews.id, input.id),
             eq(taskViews.organizationId, ctx.activeOrganization.id),
-            eq(taskViews.ownerUserId, ctx.user.id),
+            isAdmin
+              ? or(
+                  eq(taskViews.ownerUserId, ctx.user.id),
+                  eq(taskViews.shared, true),
+                )
+              : eq(taskViews.ownerUserId, ctx.user.id),
           ),
         )
         .returning({ id: taskViews.id });

@@ -1,21 +1,19 @@
-import { ChevronDownIcon } from "lucide-react";
 import Link from "next/link";
 import type { FC } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@kyren/ui/shadcn/dropdown-menu";
+import { cn } from "@kyren/ui/lib/utils";
+import { Button } from "@kyren/ui/shadcn/button";
+import { useReachable } from "~/src/components/permissions/permission-provider";
 import { ModuleTabs } from "~/src/components/shell/module-section-nav";
 import { paths } from "~/src/lib/paths";
 import { CreateTaskModal } from "../create-task-modal";
 import {
   savedViewLabels,
+  dueFilterLabels,
   groupLabels,
   sortLabels,
   statusNames,
+  type DueFilter,
+  type TableDensity,
   type TaskGroup,
   type TaskSort,
   type TaskView,
@@ -24,38 +22,62 @@ import {
 } from "./task-workspace-header/types";
 import { FilterBar } from "./task-workspace-header/filter-bar";
 
-export type { TaskGroup, TaskSort, TaskView, SavedView };
-export { savedViewLabels, groupLabels, sortLabels, statusNames };
+export type {
+  DueFilter,
+  TableDensity,
+  TaskGroup,
+  TaskSort,
+  TaskView,
+  SavedView,
+};
+export {
+  savedViewLabels,
+  dueFilterLabels,
+  groupLabels,
+  sortLabels,
+  statusNames,
+};
 
 export const TaskWorkspaceHeader: FC<TaskWorkspaceHeaderProps> = ({
   title,
   taskCount,
   totalCount,
   projectScoped = false,
+  defaultProjectId,
   assigneeOptions,
   teamOptions,
+  statusCounts,
+  priorityCounts,
+  dueCounts,
   filtersActive,
   searchQuery,
-  statusFilter,
-  priorityFilter,
-  assigneeFilter,
-  teamFilter,
+  statusFilters,
+  priorityFilters,
+  dueFilters,
+  assigneeFilters,
+  teamFilters,
   group,
   sort,
+  view,
   viewControl,
+  extraToolbarControls,
+  searchInputRef,
   savedView,
   onSavedViewChange,
   compact = false,
   onSearchQueryChange,
-  onStatusFilterChange,
-  onPriorityFilterChange,
-  onAssigneeFilterChange,
-  onTeamFilterChange,
+  onStatusFiltersChange,
+  onPriorityFiltersChange,
+  onDueFiltersChange,
+  onAssigneeFiltersChange,
+  onTeamFiltersChange,
   onGroupChange,
   onSortChange,
   onClearFilters,
   onTaskCreated,
+  toolsTrigger,
 }) => {
+  const canImport = useReachable("tasks.create");
   return (
     <div className="flex flex-col">
       <div className="flex flex-wrap items-center gap-3">
@@ -63,37 +85,47 @@ export const TaskWorkspaceHeader: FC<TaskWorkspaceHeaderProps> = ({
         <h1 className="font-display text-[1.75rem] leading-8 sm:text-[length:var(--title-size)] sm:leading-9">
           {title}
         </h1>
-        <DropdownMenu>
-          <DropdownMenuTrigger className="flex h-8 items-center gap-2 rounded-md border border-hairline px-2.5 text-[13px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-hover">
-            <span className="font-mono text-[10px] tracking-[0.08em] text-ink-3">
-              VIEW
-            </span>
-            {savedViewLabels[savedView]}
-            <ChevronDownIcon className="size-3.5" aria-hidden="true" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-48 min-w-48">
-            <DropdownMenuRadioGroup
-              value={savedView}
-              onValueChange={(value) => onSavedViewChange(value as SavedView)}
-            >
-              {Object.entries(savedViewLabels).map(([value, label]) => (
-                <DropdownMenuRadioItem key={value} value={value}>
-                  {label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <div
+          role="group"
+          aria-label="Quick views"
+          className="flex flex-wrap items-center gap-1"
+        >
+          {Object.entries(savedViewLabels).map(([value, label]) => {
+            const active = savedView === value;
+            return (
+              <Button
+                key={value}
+                type="button"
+                variant={active ? "secondary" : "ghost"}
+                size="sm"
+                aria-pressed={active}
+                onClick={() => onSavedViewChange(value as SavedView)}
+                className={cn(
+                  "h-7 rounded-full px-2.5 text-xs",
+                  active
+                    ? "bg-ink text-ink-inverse hover:bg-ink/90"
+                    : "text-ink-2 hover:text-ink",
+                )}
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </div>
         <span className="flex-1" />
-        {compact ? null : (
+        {toolsTrigger}
+        {!compact && canImport ? (
           <Link
             href="/tasks/import"
             className="rounded-lg px-2.5 py-1.5 text-[13px] text-ink-2 outline-none hover:bg-sunken hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
           >
             Import CSV
           </Link>
-        )}
-        <CreateTaskModal onTaskCreated={onTaskCreated} />
+        ) : null}
+        <CreateTaskModal
+          defaultProjectId={defaultProjectId}
+          onTaskCreated={onTaskCreated}
+        />
       </div>
 
       <ModuleTabs className="mt-4" counts={{ [paths.tasks()]: totalCount }} />
@@ -103,21 +135,29 @@ export const TaskWorkspaceHeader: FC<TaskWorkspaceHeaderProps> = ({
         totalCount={totalCount}
         assigneeOptions={assigneeOptions}
         teamOptions={teamOptions}
+        statusCounts={statusCounts}
+        priorityCounts={priorityCounts}
+        dueCounts={dueCounts}
         filtersActive={filtersActive}
         searchQuery={searchQuery}
-        statusFilter={statusFilter}
-        priorityFilter={priorityFilter}
-        assigneeFilter={assigneeFilter}
-        teamFilter={teamFilter}
+        statusFilters={statusFilters}
+        priorityFilters={priorityFilters}
+        dueFilters={dueFilters}
+        assigneeFilters={assigneeFilters}
+        teamFilters={teamFilters}
         group={group}
         sort={sort}
+        view={view}
         viewControl={viewControl}
+        extraToolbarControls={extraToolbarControls}
+        searchInputRef={searchInputRef}
         compact={compact}
         onSearchQueryChange={onSearchQueryChange}
-        onStatusFilterChange={onStatusFilterChange}
-        onPriorityFilterChange={onPriorityFilterChange}
-        onAssigneeFilterChange={onAssigneeFilterChange}
-        onTeamFilterChange={onTeamFilterChange}
+        onStatusFiltersChange={onStatusFiltersChange}
+        onPriorityFiltersChange={onPriorityFiltersChange}
+        onDueFiltersChange={onDueFiltersChange}
+        onAssigneeFiltersChange={onAssigneeFiltersChange}
+        onTeamFiltersChange={onTeamFiltersChange}
         onGroupChange={onGroupChange}
         onSortChange={onSortChange}
         onClearFilters={onClearFilters}

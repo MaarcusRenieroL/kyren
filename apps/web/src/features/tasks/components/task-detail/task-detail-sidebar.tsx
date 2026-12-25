@@ -26,11 +26,7 @@ import type { TaskPriority, TaskStatus } from "~/src/features/tasks/lib/types";
 
 import { AvatarInitials } from "./avatar-initials";
 import { DetailRow } from "./detail-row";
-import {
-  formatDate,
-  toTaskPriority,
-  toTaskStatus,
-} from "./task-detail-utils";
+import { formatDate, toTaskPriority, toTaskStatus } from "./task-detail-utils";
 import type { MemberOption, TaskDetail, TaskUpdate } from "./types";
 import { AssigneePicker } from "./sidebar/assignee-picker";
 import { DuePicker } from "./sidebar/due-picker";
@@ -38,7 +34,7 @@ import { DuePicker } from "./sidebar/due-picker";
 type Props = {
   task: TaskDetail;
   members: MemberOption[];
-  savingField: string | null;
+  savingFields: ReadonlySet<string>;
   onSave: (field: string, values: TaskUpdate) => void;
   onDelete: () => void;
   canEdit: boolean;
@@ -51,7 +47,7 @@ type Props = {
 export function TaskDetailSidebar({
   task,
   members,
-  savingField,
+  savingFields,
   onSave,
   onDelete,
   canEdit,
@@ -64,7 +60,7 @@ export function TaskDetailSidebar({
       <Select
         value={toTaskStatus(task.status)}
         onValueChange={(status: TaskStatus) => onSave("status", { status })}
-        disabled={savingField === "status" || !canEdit}
+        disabled={savingFields.has("status") || !canEdit}
       >
         <SelectTrigger
           aria-label="Status"
@@ -95,7 +91,8 @@ export function TaskDetailSidebar({
           <AssigneePicker
             members={members}
             value={task.assignedToMemberId}
-            disabled={savingField === "assignee" || !canAssign}
+            fallbackName={task.assignee}
+            disabled={savingFields.has("assignee") || !canAssign}
             onChange={(assignedToMemberId) =>
               onSave("assignee", { assignedToMemberId })
             }
@@ -108,7 +105,7 @@ export function TaskDetailSidebar({
             onValueChange={(priority: TaskPriority) =>
               onSave("priority", { priority })
             }
-            disabled={savingField === "priority" || !canEdit}
+            disabled={savingFields.has("priority") || !canEdit}
           >
             <SelectTrigger
               aria-label="Priority"
@@ -129,7 +126,7 @@ export function TaskDetailSidebar({
           <DuePicker
             value={task.due}
             done={task.status === "done"}
-            disabled={savingField === "dueAt" || !canEdit}
+            disabled={savingFields.has("dueAt") || !canEdit}
             onChange={(dueAt) => onSave("dueAt", { dueAt })}
           />
         </DetailRow>
@@ -172,7 +169,7 @@ export function TaskDetailSidebar({
                 variant="ghost"
                 size="sm"
                 className="text-danger-text hover:bg-danger-subtle hover:text-danger-text"
-                disabled={savingField === "delete"}
+                disabled={savingFields.has("delete")}
               >
                 <Trash2Icon className="size-3.5" />
                 Delete task

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 import { Kbd } from "@kyren/ui/components/kbd";
 import { RichTextEditor } from "@kyren/ui/components/rich-text-editor";
 import { Button } from "@kyren/ui/shadcn/button";
@@ -10,25 +10,36 @@ export function CommentComposer({
   onAddComment,
 }: {
   disabled: boolean;
-  onAddComment: (body: string) => void;
+  onAddComment: (body: string) => Promise<boolean> | boolean | void;
 }) {
   const [isComposing, setIsComposing] = useState(false);
   const [draft, setDraft] = useState("");
   const [editorKey, setEditorKey] = useState(0);
-  const empty = !draft || draft === "<p></p>";
+  const submittingRef = useRef(false);
+  const empty =
+    draft
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&nbsp;/g, " ")
+      .trim().length === 0;
 
-  const send = () => {
-    if (empty || disabled) return;
-    onAddComment(draft);
-    setDraft("");
-    setEditorKey((key) => key + 1);
-    setIsComposing(false);
+  const send = async () => {
+    if (empty || disabled || submittingRef.current) return;
+    submittingRef.current = true;
+    try {
+      const result = await onAddComment(draft);
+      if (result === false) return;
+      setDraft("");
+      setEditorKey((key) => key + 1);
+      setIsComposing(false);
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault();
-      send();
+      void send();
     }
   };
 
@@ -75,8 +86,8 @@ export function CommentComposer({
         ) : null}
         <Button
           variant="outline"
-          onClick={() => (isComposing ? send() : setIsComposing(true))}
-          disabled={disabled}
+          onClick={() => (isComposing ? void send() : setIsComposing(true))}
+          disabled={disabled || (isComposing && empty)}
           className="h-8 border-hairline bg-transparent px-3 text-[13px]"
         >
           Comment

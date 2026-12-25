@@ -6,13 +6,14 @@ import {
   keyResultTasks,
   members,
   objectives,
+  projects,
   tasks,
   users,
 } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
-import { permissionProcedure, router } from "../../trpc";
+import { listProcedure, permissionProcedure, router } from "../../trpc";
 
 const uuid = z.string().uuid();
 
@@ -49,99 +50,118 @@ const manage = (audit: string[]) =>
 export function metricProgress(start: number, target: number, current: number) {
   if (target === start) return current >= target ? 1 : 0;
 
-  return Math.min(1, Math.max(0, (current - start) / (target - start)));
+  const span = target - start;
+  const ratio = Number.isFinite(span)
+    ? (current - start) / span
+    : current / 2 / (target / 2 - start / 2) -
+      start / 2 / (target / 2 - start / 2);
+  if (!Number.isFinite(ratio)) return 0;
+  return Math.min(1, Math.max(0, ratio));
 }
 
 export const goalsObjectivesProcedures = {
-  list: permissionProcedure("tasks.view", undefined, { module: "tasks" }).query(
-    async ({ ctx }) => {
-      const organizationId = ctx.activeOrganization.id;
-      const goals = await ctx.db
-        .select()
-        .from(objectives)
-        .where(eq(objectives.organizationId, organizationId))
-        .orderBy(asc(objectives.createdAt));
-      const results = await ctx.db
-        .select()
-        .from(keyResults)
-        .where(eq(keyResults.organizationId, organizationId))
-        .orderBy(asc(keyResults.createdAt));
-      const counts = await ctx.db
-        .select({
-          keyResultId: keyResultTasks.keyResultId,
-          total: sql<number>`count(*)::int`,
-          done: sql<number>`(count(*) filter (where ${tasks.status} = 'done'))::int`,
-        })
-        .from(keyResultTasks)
-        .innerJoin(tasks, eq(tasks.id, keyResultTasks.taskId))
-        .innerJoin(keyResults, eq(keyResults.id, keyResultTasks.keyResultId))
-        .where(
-          and(
-            eq(keyResults.organizationId, organizationId),
-            // A deleted task is no longer part of the work.
-            isNull(tasks.deletedAt),
-          ),
-        )
-        .groupBy(keyResultTasks.keyResultId);
-      const countOf = new Map(counts.map((c) => [c.keyResultId, c]));
-      const latest = await ctx.db
-        .selectDistinctOn([keyResultCheckIns.keyResultId], {
-          keyResultId: keyResultCheckIns.keyResultId,
-          confidence: keyResultCheckIns.confidence,
-          at: keyResultCheckIns.createdAt,
-        })
-        .from(keyResultCheckIns)
-        .innerJoin(keyResults, eq(keyResults.id, keyResultCheckIns.keyResultId))
-        .where(eq(keyResults.organizationId, organizationId))
-        .orderBy(
-          keyResultCheckIns.keyResultId,
-          desc(keyResultCheckIns.createdAt),
-        );
-      const latestOf = new Map(latest.map((l) => [l.keyResultId, l]));
-      // Who may move a metric: goal managers, and each result's owner.
-      const managesGoals = await ctx.permissions.can("tasks.manage_goals");
-      const me = await currentMemberId(ctx);
-
-      return goals.map((goal) => {
-        const mine = results
-          .filter((r) => r.objectiveId === goal.id)
-          .map((r) => {
-            const c = countOf.get(r.id);
-            const totalTasks = c?.total ?? 0;
-            const doneTasks = c?.done ?? 0;
-            const progress =
-              r.kind === "tasks"
-                ? totalTasks === 0
-                  ? 0
-                  : doneTasks / totalTasks
-                : metricProgress(r.startValue, r.targetValue, r.currentValue);
-
-            const last = latestOf.get(r.id);
-
-            return {
-              ...r,
-              confidence: last
-                ? (last.confidence as z.infer<typeof confidence>)
-                : null,
-              lastCheckInAt: last?.at ?? null,
-              totalTasks,
-              doneTasks,
-              progress,
-              canUpdate:
-                r.kind === "metric" && (managesGoals || r.ownerMemberId === me),
-            };
-          });
-
-        return {
-          ...goal,
-          keyResults: mine,
-          progress: mine.length
-            ? mine.reduce((sum, r) => sum + r.progress, 0) / mine.length
-            : 0,
-        };
+  list: listProcedure("tasks.view", "tasks").query(async ({ ctx }) => {
+    const reachable = await ctx.permissions.reachable(["tasks.view"]);
+    if (!reachable["tasks.view"]) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "You do not have permission to view goals.",
       });
-    },
-  ),
+    }
+    const organizationId = ctx.activeOrganization.id;
+    const viewable = await ctx.permissions.viewableProjectIds("tasks.view");
+    const goals = await ctx.db
+      .select()
+      .from(objectives)
+      .where(eq(objectives.organizationId, organizationId))
+      .orderBy(asc(objectives.createdAt));
+    const results = await ctx.db
+      .select()
+      .from(keyResults)
+      .where(eq(keyResults.organizationId, organizationId))
+      .orderBy(asc(keyResults.createdAt));
+    const counts = viewable.length
+      ? await ctx.db
+          .select({
+            keyResultId: keyResultTasks.keyResultId,
+            total: sql<number>`count(*)::int`,
+            done: sql<number>`(count(*) filter (where ${tasks.status} = 'done'))::int`,
+          })
+          .from(keyResultTasks)
+          .innerJoin(tasks, eq(tasks.id, keyResultTasks.taskId))
+          .innerJoin(
+            projects,
+            and(eq(projects.id, tasks.projectId), isNull(projects.deletedAt)),
+          )
+          .innerJoin(keyResults, eq(keyResults.id, keyResultTasks.keyResultId))
+          .where(
+            and(
+              eq(keyResults.organizationId, organizationId),
+              inArray(tasks.projectId, viewable),
+              // A deleted task is no longer part of the work.
+              isNull(tasks.deletedAt),
+            ),
+          )
+          .groupBy(keyResultTasks.keyResultId)
+      : [];
+    const countOf = new Map(counts.map((c) => [c.keyResultId, c]));
+    const latest = await ctx.db
+      .selectDistinctOn([keyResultCheckIns.keyResultId], {
+        keyResultId: keyResultCheckIns.keyResultId,
+        confidence: keyResultCheckIns.confidence,
+        at: keyResultCheckIns.createdAt,
+      })
+      .from(keyResultCheckIns)
+      .innerJoin(keyResults, eq(keyResults.id, keyResultCheckIns.keyResultId))
+      .where(eq(keyResults.organizationId, organizationId))
+      .orderBy(
+        keyResultCheckIns.keyResultId,
+        desc(keyResultCheckIns.createdAt),
+      );
+    const latestOf = new Map(latest.map((l) => [l.keyResultId, l]));
+    // Who may move a metric: goal managers, and each result's owner.
+    const managesGoals = await ctx.permissions.can("tasks.manage_goals");
+    const me = await currentMemberId(ctx);
+
+    return goals.map((goal) => {
+      const mine = results
+        .filter((r) => r.objectiveId === goal.id)
+        .map((r) => {
+          const c = countOf.get(r.id);
+          const totalTasks = c?.total ?? 0;
+          const doneTasks = c?.done ?? 0;
+          const progress =
+            r.kind === "tasks"
+              ? totalTasks === 0
+                ? 0
+                : doneTasks / totalTasks
+              : metricProgress(r.startValue, r.targetValue, r.currentValue);
+
+          const last = latestOf.get(r.id);
+
+          return {
+            ...r,
+            confidence: last
+              ? (last.confidence as z.infer<typeof confidence>)
+              : null,
+            lastCheckInAt: last?.at ?? null,
+            totalTasks,
+            doneTasks,
+            progress,
+            canUpdate:
+              r.kind === "metric" && (managesGoals || r.ownerMemberId === me),
+          };
+        });
+
+      return {
+        ...goal,
+        keyResults: mine,
+        progress: mine.length
+          ? mine.reduce((sum, r) => sum + r.progress, 0) / mine.length
+          : 0,
+      };
+    });
+  }),
 
   saveObjective: manage(["goal.saved"])
     .input(objectiveInput)

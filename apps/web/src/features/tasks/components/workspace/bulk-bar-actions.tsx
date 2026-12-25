@@ -64,6 +64,7 @@ export function BulkDueDatePopover({
             Due date for {count} {count === 1 ? "task" : "tasks"}
             <Input
               type="date"
+              required
               value={date}
               onChange={(event) => setDate(event.target.value)}
               className="h-10 rounded-md border border-hairline bg-surface px-3 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/22"
@@ -84,7 +85,8 @@ export function BulkDueDatePopover({
             <Button
               variant="custom"
               type="submit"
-              className="h-8 rounded-md bg-signal px-3 text-[13px] font-semibold text-on-signal outline-none hover:bg-signal-hover focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={!date}
+              className="h-8 rounded-md bg-signal px-3 text-[13px] font-semibold text-on-signal outline-none hover:bg-signal-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               Set date
             </Button>

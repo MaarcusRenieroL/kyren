@@ -54,6 +54,11 @@ export const workLinks = pgTable(
     ),
     index("work_link_source_idx").on(table.sourceType, table.sourceId),
     index("work_link_target_idx").on(table.targetType, table.targetId),
+    index("work_link_org_kind_created_idx").on(
+      table.organizationId,
+      table.kind,
+      table.createdAt,
+    ),
   ],
 );
 

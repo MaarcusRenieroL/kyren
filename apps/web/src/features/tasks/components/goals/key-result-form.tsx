@@ -3,7 +3,13 @@
 import { useState } from "react";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
 
 export function KeyResultForm({
   objectiveId,
@@ -18,13 +24,15 @@ export function KeyResultForm({
     startValue: number;
     targetValue: number;
     currentValue: number;
-    keys: string[];
+    unit?: string | null;
+  keys: string[];
   }) => Promise<unknown>;
 }) {
   const [title, setTitle] = useState("");
   const [kind, setKind] = useState<"metric" | "tasks">("metric");
   const [start, setStart] = useState("0");
   const [target, setTarget] = useState("100");
+  const [unit, setUnit] = useState("");
   const [keys, setKeys] = useState("");
 
   return (
@@ -32,12 +40,15 @@ export function KeyResultForm({
       className="flex flex-wrap items-center gap-2 text-sm"
       onSubmit={(event) => {
         event.preventDefault();
+        const trimmed = title.trim();
+        if (!trimmed) return;
         void onSave({
-          title,
+          title: trimmed,
           kind,
           startValue: Number(start) || 0,
           targetValue: Number(target) || 0,
           currentValue: Number(start) || 0,
+          unit: kind === "metric" ? unit.trim() || null : null,
           keys:
             kind === "tasks"
               ? keys
@@ -45,7 +56,15 @@ export function KeyResultForm({
                   .map((k) => k.trim())
                   .filter(Boolean)
               : [],
-        }).then(() => setTitle(""));
+        }).then((ok) => {
+          if (ok !== false) {
+            setTitle("");
+            setKeys("");
+            setStart("0");
+            setTarget("100");
+            setUnit("");
+          }
+        });
       }}
     >
       <Input
@@ -57,21 +76,25 @@ export function KeyResultForm({
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <NativeSelect
+      <Select
         aria-label="Key result type"
-        size="sm"
-        className="w-28"
         value={kind}
-        onChange={(e) => setKind(e.target.value as "metric" | "tasks")}
+        onValueChange={(v) => setKind(v as "metric" | "tasks")}
       >
-        <option value="metric">Number</option>
-        <option value="tasks">Tasks</option>
-      </NativeSelect>
+        <SelectTrigger aria-label="Key result type" size="sm" className="w-28">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="metric">Number</SelectItem>
+          <SelectItem value="tasks">Tasks</SelectItem>
+        </SelectContent>
+      </Select>
       {kind === "metric" ? (
         <>
           <Input
             aria-label="Start value"
             type="number"
+            step="any"
             className="w-24"
             value={start}
             onChange={(e) => setStart(e.target.value)}
@@ -79,9 +102,18 @@ export function KeyResultForm({
           <Input
             aria-label="Target value"
             type="number"
+            step="any"
             className="w-24"
             value={target}
             onChange={(e) => setTarget(e.target.value)}
+          />
+          <Input
+            aria-label="Unit"
+            placeholder="Unit (e.g. %, $)"
+            maxLength={24}
+            className="w-28"
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
           />
         </>
       ) : (

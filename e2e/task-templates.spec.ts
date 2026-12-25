@@ -27,7 +27,9 @@ test("a template creates a task and its steps in a project @tasks", async ({
   const slug = href!.split("/").pop()!;
 
   await page.goto(`/tasks?project=${slug}`);
-  await page.getByText("Task templates").click();
+  await page.getByRole("button", { name: "Tools" }).click();
+  await page.getByRole("tab", { name: /Task templates/ }).click();
+  await page.getByRole("button", { name: "New template" }).click();
 
   const name = uniqueName("Onboard customer");
   const step = uniqueName("Send welcome");
@@ -35,7 +37,7 @@ test("a template creates a task and its steps in a project @tasks", async ({
   await page.getByLabel("Template name").fill(name);
   await page.getByLabel("Template steps").fill(`${step}\nBook a call`);
   await page.getByRole("button", { name: "Add template" }).click();
-  await expect(page.getByText(`${name} · 2 steps`)).toBeVisible();
+  await expect(page.locator("li", { hasText: name })).toContainText("2 steps");
 
   await page
     .locator("li", { hasText: name })
