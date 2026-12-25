@@ -8,6 +8,7 @@ name: kyren-prod
 
 x-app-env: &app-env
   DATABASE_URL: ${DATABASE_URL:-postgres://kyren:${POSTGRES_PASSWORD:-}@db:5432/kyren}
+  REDIS_URL: ${REDIS_URL:-redis://redis:6379}
   # Database connections the app keeps open (deploy/README.md, Capacity).
   DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-20}
   BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET (32+ characters)}
@@ -21,6 +22,10 @@ x-app-env: &app-env
   FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY:?set FIELD_ENCRYPTION_KEY}
   ORGANIZATIONS_PER_PERSON: ${ORGANIZATIONS_PER_PERSON:-10}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_PROVIDER: ${AI_PROVIDER:-}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_BASE_URL: ${AI_BASE_URL:-}
+  AI_MODEL: ${AI_MODEL:-}
   ERROR_WEBHOOK_URL: ${ERROR_WEBHOOK_URL:-}
   # Files go on the uploads volume unless FILE_STORAGE=s3 and S3_* are set.
   FILE_STORAGE: ${FILE_STORAGE:-local}
@@ -62,6 +67,27 @@ services:
       timeout: 5s
       retries: 20
 
+  redis:
+    image: redis:7-alpine
+    command:
+      [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--maxmemory",
+        "256mb",
+        "--maxmemory-policy",
+        "allkeys-lru",
+      ]
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   migrate:
     image: kyren-migrate:${KYREN_VERSION:-latest}
     build:
@@ -92,6 +118,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"]
       interval: 30s
@@ -114,7 +142,8 @@ services:
     volumes:
       - uploads:/data/uploads:ro
     depends_on:
-      - web
+      web:
+        condition: service_healthy
 
   # Encrypted backups off this machine, every night (see backup/backup.sh).
   backup:
@@ -163,10 +192,12 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - web
+      web:
+        condition: service_healthy
 
 volumes:
   pgdata:
+  redis_data:
   uploads:
   caddy_data:
   caddy_config:
