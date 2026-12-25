@@ -29,7 +29,10 @@ import { Input } from "@kyren/ui/shadcn/input";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import { toastError } from "@kyren/ui/index";
 
-import { useCurrentUserId } from "~/src/components/permissions/permission-provider";
+import {
+  useCurrentUserId,
+  usePermission,
+} from "~/src/components/permissions/permission-provider";
 import { useAsyncData } from "~/src/lib/use-async-data";
 
 const when = new Intl.DateTimeFormat(undefined, {
@@ -76,6 +79,7 @@ const responseLabel: Record<string, string> = {
 export function MeetingList({ canCreate }: { canCreate: boolean }) {
   const trpc = useTrpcClient();
   const currentUserId = useCurrentUserId();
+  const canViewMembers = usePermission("members.view");
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [open, setOpen] = useState(false);
   const [inviteSearch, setInviteSearch] = useState("");
@@ -107,8 +111,15 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
   const meetings = useAsyncData(
     () => trpc.meeting.list.query({ when: tab }),
     [trpc, tab],
+    { keepPreviousData: true },
   );
-  const people = useAsyncData(() => trpc.member.getMembers.query(), [trpc]);
+  const people = useAsyncData(
+    () =>
+      canCreate && canViewMembers
+        ? trpc.member.getMembers.query()
+        : Promise.resolve([]),
+    [trpc, canCreate, canViewMembers],
+  );
 
   const matches = (people.data ?? []).filter(
     (person) =>
@@ -233,67 +244,69 @@ export function MeetingList({ canCreate }: { canCreate: boolean }) {
               Agenda
               <Textarea {...register("agenda")} rows={3} maxLength={5000} />
             </Label>
-            <Collapsible className="rounded-lg border border-hairline">
-              <CollapsibleTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full justify-between"
-                >
-                  Invite people <span>{invited.length} selected</span>
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="grid gap-2 border-t border-hairline p-3">
-                <Input
-                  type="search"
-                  aria-label="Search invitees"
-                  placeholder="Search by name or email"
-                  value={inviteSearch}
-                  onChange={(event) => setInviteSearch(event.target.value)}
-                />
-                <div className="grid max-h-44 gap-2 overflow-y-auto p-1">
-                  {matches.map((person) => (
-                    <Label
-                      key={person.userId}
-                      className="min-w-0 cursor-pointer py-1 leading-normal"
-                    >
-                      <Checkbox
-                        checked={invited.includes(person.userId)}
-                        onCheckedChange={(checked) =>
-                          setValue(
-                            "invited",
-                            checked === true
-                              ? [...invited, person.userId]
-                              : invited.filter((id) => id !== person.userId),
-                          )
-                        }
-                      />
-                      <span className="min-w-0 truncate">
-                        {person.name || person.email}
-                      </span>
-                    </Label>
-                  ))}
-                  {people.status === "error" ? (
-                    <p role="alert" className="text-sm text-danger-text">
-                      Could not load people.{" "}
-                      <Button
-                        variant="custom"
-                        className="underline"
-                        onClick={people.reload}
+            {canViewMembers ? (
+              <Collapsible className="rounded-lg border border-hairline">
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-full justify-between"
+                  >
+                    Invite people <span>{invited.length} selected</span>
+                  </Button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="grid gap-2 border-t border-hairline p-3">
+                  <Input
+                    type="search"
+                    aria-label="Search invitees"
+                    placeholder="Search by name or email"
+                    value={inviteSearch}
+                    onChange={(event) => setInviteSearch(event.target.value)}
+                  />
+                  <div className="grid max-h-44 gap-2 overflow-y-auto p-1">
+                    {matches.map((person) => (
+                      <Label
+                        key={person.userId}
+                        className="min-w-0 cursor-pointer py-1 leading-normal"
                       >
-                        Retry
-                      </Button>
-                    </p>
-                  ) : !matches.length ? (
-                    <p className="text-sm text-ink-2">
-                      {people.status === "loading"
-                        ? "Loading people…"
-                        : "No matching people."}
-                    </p>
-                  ) : null}
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
+                        <Checkbox
+                          checked={invited.includes(person.userId)}
+                          onCheckedChange={(checked) =>
+                            setValue(
+                              "invited",
+                              checked === true
+                                ? [...invited, person.userId]
+                                : invited.filter((id) => id !== person.userId),
+                            )
+                          }
+                        />
+                        <span className="min-w-0 truncate">
+                          {person.name || person.email}
+                        </span>
+                      </Label>
+                    ))}
+                    {people.status === "error" ? (
+                      <p role="alert" className="text-sm text-danger-text">
+                        Could not load people.{" "}
+                        <Button
+                          variant="custom"
+                          className="underline"
+                          onClick={people.reload}
+                        >
+                          Retry
+                        </Button>
+                      </p>
+                    ) : !matches.length ? (
+                      <p className="text-sm text-ink-2">
+                        {people.status === "loading"
+                          ? "Loading people…"
+                          : "No matching people."}
+                      </p>
+                    ) : null}
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            ) : null}
             <DialogFooter>
               <Button
                 type="button"
