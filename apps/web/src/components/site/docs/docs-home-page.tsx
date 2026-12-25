@@ -123,7 +123,10 @@ export function DocsHomePage() {
             className="flex w-full max-w-2xl items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--tile)] px-4 py-3 text-left text-sm text-[var(--ink2)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--ink)]"
           >
             <span className="flex items-center gap-2.5">
-              <Search className="size-4 text-[var(--ink3)]" aria-hidden="true" />
+              <Search
+                className="size-4 text-[var(--ink3)]"
+                aria-hidden="true"
+              />
               Search documentation, modules, permissions, API, self-hosting…
             </span>
             <kbd className="k-mono rounded border border-[var(--line)] bg-[var(--tile2)] px-2 py-0.5 text-xs text-[var(--ink3)]">
@@ -191,7 +194,10 @@ export function DocsHomePage() {
                   {page.summary}
                 </div>
               </div>
-              <ArrowRight className="size-4 shrink-0 text-[var(--ink3)]" aria-hidden="true" />
+              <ArrowRight
+                className="size-4 shrink-0 text-[var(--ink3)]"
+                aria-hidden="true"
+              />
             </Link>
           ))}
         </div>
@@ -204,7 +210,8 @@ export function DocsHomePage() {
               All 14 modules — guides & walkthrough videos
             </h2>
             <p className="mt-1.5 max-w-2xl text-sm text-[var(--ink2)] sm:text-base">
-              Every module guide includes an embedded walkthrough video, interactive UI screens, permission matrices, and workflow steps.
+              Every module guide includes an embedded walkthrough video,
+              interactive UI screens, permission matrices, and workflow steps.
             </p>
           </div>
 

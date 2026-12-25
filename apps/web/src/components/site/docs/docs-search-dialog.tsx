@@ -72,7 +72,10 @@ export function DocsSearchDialog({
     >
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--bg)] shadow-2xl">
         <div className="flex items-center gap-3 border-b border-[var(--line)] px-4 py-3">
-          <Search className="size-4 shrink-0 text-[var(--ink3)]" aria-hidden="true" />
+          <Search
+            className="size-4 shrink-0 text-[var(--ink3)]"
+            aria-hidden="true"
+          />
           <input
             ref={inputRef}
             type="search"

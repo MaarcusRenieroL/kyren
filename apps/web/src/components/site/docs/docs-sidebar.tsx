@@ -118,10 +118,7 @@ export function DocsSidebar({
     <>
       <aside className="hidden lg:block">
         <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pr-2">
-          <SidebarContent
-            activeSlug={activeSlug}
-            onOpenSearch={onOpenSearch}
-          />
+          <SidebarContent activeSlug={activeSlug} onOpenSearch={onOpenSearch} />
         </div>
       </aside>
 

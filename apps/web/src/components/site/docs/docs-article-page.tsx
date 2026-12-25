@@ -110,7 +110,9 @@ export function DocsArticlePage({ slug }: { slug: string }) {
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>
-                    <BreadcrumbPage>{page.shortTitle ?? page.title}</BreadcrumbPage>
+                    <BreadcrumbPage>
+                      {page.shortTitle ?? page.title}
+                    </BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
@@ -124,7 +126,10 @@ export function DocsArticlePage({ slug }: { slug: string }) {
               >
                 {copiedId === "__page__" ? (
                   <>
-                    <Check className="size-3.5 text-[var(--green)]" aria-hidden="true" />
+                    <Check
+                      className="size-3.5 text-[var(--green)]"
+                      aria-hidden="true"
+                    />
                     Copied link
                   </>
                 ) : (
@@ -182,7 +187,8 @@ export function DocsArticlePage({ slug }: { slug: string }) {
                   </h2>
                   <span className="k-mono text-xs text-[var(--ink3)]">
                     {page.atAGlance.routes.length}{" "}
-                    {page.atAGlance.routes.length === 1 ? "route" : "routes"} covered
+                    {page.atAGlance.routes.length === 1 ? "route" : "routes"}{" "}
+                    covered
                   </span>
                 </div>
 
@@ -223,7 +229,9 @@ export function DocsArticlePage({ slug }: { slug: string }) {
                           <code className="k-mono text-[11px] text-[var(--accent)]">
                             {r.path}
                           </code>
-                          <span className="text-[var(--ink2)]">· {r.label}</span>
+                          <span className="text-[var(--ink2)]">
+                            · {r.label}
+                          </span>
                         </span>
                       ))}
                     </div>
@@ -271,7 +279,10 @@ export function DocsArticlePage({ slug }: { slug: string }) {
                       className="rounded p-1 text-[var(--ink3)] opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 hover:bg-[var(--tile)] hover:text-[var(--ink)]"
                     >
                       {copiedId === section.id ? (
-                        <Check className="size-4 text-[var(--green)]" aria-hidden="true" />
+                        <Check
+                          className="size-4 text-[var(--green)]"
+                          aria-hidden="true"
+                        />
                       ) : (
                         <Hash className="size-4" aria-hidden="true" />
                       )}

@@ -49,11 +49,12 @@ export function ThemeSwitcher({
   mode: ThemeMode;
   onChooseMode: (next: ThemeMode) => void;
 }) {
-  const options: Array<{ value: ThemeMode; label: string; Icon: typeof Sun }> = [
-    { value: "light", label: "Light theme", Icon: Sun },
-    { value: "dark", label: "Dark theme", Icon: Moon },
-    { value: "system", label: "System theme", Icon: Monitor },
-  ];
+  const options: Array<{ value: ThemeMode; label: string; Icon: typeof Sun }> =
+    [
+      { value: "light", label: "Light theme", Icon: Sun },
+      { value: "dark", label: "Dark theme", Icon: Moon },
+      { value: "system", label: "System theme", Icon: Monitor },
+    ];
 
   return (
     <div

@@ -30,8 +30,13 @@ function formatTimecode(seconds: number): string {
 const SPEED_OPTIONS = [0.5, 1, 1.5, 2] as const;
 
 export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
-  const { moduleSlug, title, caption, highlights, showInteractiveScreens = true } =
-    video;
+  const {
+    moduleSlug,
+    title,
+    caption,
+    highlights,
+    showInteractiveScreens = true,
+  } = video;
 
   const [stageMode, setStageMode] = useState<"video" | "screens">("video");
   const [videoFailed, setVideoFailed] = useState(false);
@@ -66,7 +71,9 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
     setStageMode("video");
     setActiveScreen(0);
     setCurrentTime(0);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     setPlaying(!reduced);
   }, [moduleSlug]);
 
@@ -108,8 +115,7 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
   };
 
   const cycleSpeed = () => {
-    const nextIdx =
-      (SPEED_OPTIONS.indexOf(speed) + 1) % SPEED_OPTIONS.length;
+    const nextIdx = (SPEED_OPTIONS.indexOf(speed) + 1) % SPEED_OPTIONS.length;
     setSpeed(SPEED_OPTIONS[nextIdx]!);
   };
 
@@ -330,7 +336,8 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
       {highlights.length > 0 ? (
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {highlights.map((item, idx) => {
-            const nextSec = highlights[idx + 1]?.seconds ?? Number.POSITIVE_INFINITY;
+            const nextSec =
+              highlights[idx + 1]?.seconds ?? Number.POSITIVE_INFINITY;
             const isCurrent =
               stageMode === "video" &&
               currentTime >= item.seconds &&

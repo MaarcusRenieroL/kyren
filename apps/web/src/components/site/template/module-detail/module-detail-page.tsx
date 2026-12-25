@@ -263,7 +263,11 @@ export function ModuleDetailPage({ slug }: { slug: string }) {
       ) : null}
 
       {/* Prev / Next Module Navigation */}
-      <SiteSection tone="default" borderBottom={false} className="py-10 sm:py-10">
+      <SiteSection
+        tone="default"
+        borderBottom={false}
+        className="py-10 sm:py-10"
+      >
         <div className="flex items-center justify-between gap-4">
           <Button variant="outline" asChild className="h-10 rounded-lg px-4">
             <Link href={`/modules/${prevMod.id}`}>

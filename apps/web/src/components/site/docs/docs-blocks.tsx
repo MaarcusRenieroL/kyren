@@ -90,7 +90,10 @@ function CodeBlock({
         >
           {copied ? (
             <>
-              <Check className="size-3.5 text-[var(--green)]" aria-hidden="true" />
+              <Check
+                className="size-3.5 text-[var(--green)]"
+                aria-hidden="true"
+              />
               Copied
             </>
           ) : (
@@ -157,7 +160,9 @@ function CalloutBlock({
       />
       <div className="min-w-0">
         <div className="text-sm font-semibold text-[var(--ink)]">{title}</div>
-        <p className="mt-1 text-sm leading-relaxed text-[var(--ink2)]">{body}</p>
+        <p className="mt-1 text-sm leading-relaxed text-[var(--ink2)]">
+          {body}
+        </p>
       </div>
     </div>
   );
@@ -354,7 +359,10 @@ export function DocsBlocks({ blocks }: { blocks: DocBlock[] }) {
                   </TableHeader>
                   <TableBody>
                     {block.rows.map((row) => (
-                      <TableRow key={row.action} className="border-[var(--line)]">
+                      <TableRow
+                        key={row.action}
+                        className="border-[var(--line)]"
+                      >
                         <TableCell className="text-sm font-medium text-[var(--ink)]">
                           <div>{row.action}</div>
                           {row.note ? (
