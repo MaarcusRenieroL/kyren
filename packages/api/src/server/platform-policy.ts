@@ -6,7 +6,9 @@ import {
   platformSettings,
 } from "@kyren/db/schema";
 
+import { publishOrgEvent } from "./event-bus";
 import { ipMatches } from "./ip-policy";
+import { cacheDel, cacheGet, cacheSet } from "./redis";
 
 type Db = typeof Database;
 
@@ -35,22 +37,43 @@ function remembered<T>(load: (db: Db) => Promise<T>) {
 
 export type MaintenanceState = { enabled: boolean; message: string };
 
-const maintenance = remembered<MaintenanceState>(async (db) => {
-  const [row] = await db
-    .select({ value: platformSettings.value })
-    .from(platformSettings)
-    .where(eq(platformSettings.key, "maintenance"))
-    .limit(1);
-
-  return {
-    enabled: row?.value.enabled === true,
-    message: typeof row?.value.message === "string" ? row.value.message : "",
-  };
-});
+const maintenanceKey = "policy:maintenance";
+let maintenanceHit: { value: MaintenanceState; until: number } | null = null;
 
 /** Whether the platform is in maintenance mode, which makes it read-only. */
-export const maintenanceState = (db: Db) => maintenance.get(db);
-export const forgetMaintenance = () => maintenance.forget();
+export async function maintenanceState(db: Db): Promise<MaintenanceState> {
+  const now = Date.now();
+
+  if (maintenanceHit && maintenanceHit.until > now) return maintenanceHit.value;
+
+  const remote = await cacheGet<MaintenanceState>(maintenanceKey);
+  let value: MaintenanceState;
+
+  if (remote !== null) {
+    value = remote;
+  } else {
+    const [row] = await db
+      .select({ value: platformSettings.value })
+      .from(platformSettings)
+      .where(eq(platformSettings.key, "maintenance"))
+      .limit(1);
+
+    value = {
+      enabled: row?.value.enabled === true,
+      message: typeof row?.value.message === "string" ? row.value.message : "",
+    };
+    await cacheSet(maintenanceKey, value, 30);
+  }
+
+  maintenanceHit = { value, until: now + ttlMs };
+
+  return value;
+}
+
+export const forgetMaintenance = () => {
+  maintenanceHit = null;
+  void cacheDel(maintenanceKey);
+};
 
 const platformRanges = remembered<string[]>(async (db) =>
   (
@@ -81,6 +104,10 @@ const statuses = new Map<
   { value: OrganizationStatus; until: number }
 >();
 
+function orgStatusKey(organizationId: string) {
+  return `policy:org-status:${organizationId}`;
+}
+
 /** Whether a platform operator has suspended the organization. */
 export async function organizationStatus(
   db: Db,
@@ -91,18 +118,29 @@ export async function organizationStatus(
 
   if (hit && hit.until > now) return hit.value;
 
-  const [row] = await db
-    .select({
-      suspendedAt: organizations.suspendedAt,
-      reason: organizations.suspendedReason,
-    })
-    .from(organizations)
-    .where(eq(organizations.id, organizationId))
-    .limit(1);
-  const value = {
-    suspended: Boolean(row?.suspendedAt),
-    reason: row?.reason ?? null,
-  };
+  const remote = await cacheGet<OrganizationStatus>(
+    orgStatusKey(organizationId),
+  );
+  let value: OrganizationStatus;
+
+  if (remote !== null) {
+    value = remote;
+  } else {
+    const [row] = await db
+      .select({
+        suspendedAt: organizations.suspendedAt,
+        reason: organizations.suspendedReason,
+      })
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+
+    value = {
+      suspended: Boolean(row?.suspendedAt),
+      reason: row?.reason ?? null,
+    };
+    await cacheSet(orgStatusKey(organizationId), value, 30);
+  }
 
   if (statuses.size >= maxStatusEntries) {
     for (const [k, entry] of statuses) {
@@ -120,6 +158,8 @@ export async function organizationStatus(
 
 export function forgetOrganizationStatus(organizationId: string) {
   statuses.delete(organizationId);
+  void cacheDel(orgStatusKey(organizationId));
+  void publishOrgEvent(organizationId, { type: "access.changed" });
 }
 
 /** The ceilings a platform operator set for an organization (none means the default). */

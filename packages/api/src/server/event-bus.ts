@@ -1,8 +1,6 @@
-import { EventEmitter } from "node:events";
-
 import { getRedis, getRedisSubscriber } from "./redis";
 
-export type RealtimeEvent =
+export type RealtimeEvent = (
   | {
       type: "chat.message";
       channelId: string;
@@ -11,31 +9,59 @@ export type RealtimeEvent =
     }
   | { type: "chat.typing"; channelId: string; memberId: string }
   | { type: "notification.created"; userId?: string }
-  | { type: "task.updated"; projectId: string; taskKey: string }
-  | { type: "whiteboard.updated"; boardId: string };
+  | { type: "task.updated"; projectId: string; taskKey?: string }
+  | { type: "whiteboard.updated"; boardId: string }
+  | { type: "mail.received"; messageId: string; threadId: string }
+  | { type: "access.changed"; userId?: string }
+) & {
+  /** Optional explicit user audience; when set, SSE only delivers to listed users. */
+  allowedUserIds?: readonly string[];
+};
 
 type EventListener = (event: RealtimeEvent) => void;
 
 type BusGlobals = typeof globalThis & {
-  __kyrenEventBus?: EventEmitter;
+  __kyrenEventListeners?: Map<string, Set<EventListener>>;
+  __kyrenEventChannels?: Set<string>;
   __kyrenRedisWired?: boolean;
 };
 
 const g = globalThis as BusGlobals;
 
-function localBus(): EventEmitter {
-  if (!g.__kyrenEventBus) {
-    const emitter = new EventEmitter();
-
-    emitter.setMaxListeners(500);
-    g.__kyrenEventBus = emitter;
+function listenerMap(): Map<string, Set<EventListener>> {
+  if (!g.__kyrenEventListeners) {
+    g.__kyrenEventListeners = new Map();
   }
 
-  return g.__kyrenEventBus;
+  return g.__kyrenEventListeners;
+}
+
+function desiredChannels(): Set<string> {
+  if (!g.__kyrenEventChannels) {
+    g.__kyrenEventChannels = new Set();
+  }
+
+  return g.__kyrenEventChannels;
 }
 
 function channelName(organizationId: string): string {
   return `kyren:org:${organizationId}`;
+}
+
+function dispatchLocal(channel: string, event: RealtimeEvent): void {
+  const listeners = listenerMap().get(channel);
+
+  if (!listeners || listeners.size === 0) {
+    return;
+  }
+
+  for (const listener of [...listeners]) {
+    try {
+      listener(event);
+    } catch {
+      // Isolate individual listener failures so one bad subscriber cannot block others.
+    }
+  }
 }
 
 function ensureRedisBridge(): void {
@@ -54,14 +80,23 @@ function ensureRedisBridge(): void {
     try {
       const event = JSON.parse(raw) as RealtimeEvent;
 
-      localBus().emit(channel, event);
+      dispatchLocal(channel, event);
     } catch {
       // Ignore malformed payloads.
     }
   });
+
+  // Re-subscribe all active channels if the Redis connection drops and reconnects.
+  sub.on("ready", () => {
+    const channels = [...desiredChannels()];
+
+    if (channels.length > 0) {
+      void sub.subscribe(...channels).catch(() => {});
+    }
+  });
 }
 
-/** Publishes an organization-scoped real-time event via Redis Pub/Sub or local EventEmitter. */
+/** Publishes an organization-scoped real-time event via Redis Pub/Sub or local fanout. */
 export async function publishOrgEvent(
   organizationId: string,
   event: RealtimeEvent,
@@ -79,7 +114,7 @@ export async function publishOrgEvent(
     }
   }
 
-  localBus().emit(channel, event);
+  dispatchLocal(channel, event);
 }
 
 /** Subscribes to organization-scoped real-time events and returns an unsubscribe handle. */
@@ -88,23 +123,45 @@ export function subscribeOrgEvents(
   listener: EventListener,
 ): () => void {
   const channel = channelName(organizationId);
-  const bus = localBus();
+  const map = listenerMap();
+  const channels = desiredChannels();
   const sub = getRedisSubscriber();
+
+  let set = map.get(channel);
+
+  if (!set) {
+    set = new Set();
+    map.set(channel, set);
+  }
+
+  const wasEmpty = set.size === 0;
+
+  set.add(listener);
 
   if (sub) {
     ensureRedisBridge();
-    if (bus.listenerCount(channel) === 0) {
+    if (wasEmpty) {
+      channels.add(channel);
       void sub.subscribe(channel).catch(() => {});
     }
   }
 
-  bus.on(channel, listener);
-
   return () => {
-    bus.off(channel, listener);
+    const current = map.get(channel);
 
-    if (sub && bus.listenerCount(channel) === 0) {
-      void sub.unsubscribe(channel).catch(() => {});
+    if (!current) {
+      return;
+    }
+
+    current.delete(listener);
+
+    if (current.size === 0) {
+      map.delete(channel);
+      channels.delete(channel);
+
+      if (sub) {
+        void sub.unsubscribe(channel).catch(() => {});
+      }
     }
   };
 }

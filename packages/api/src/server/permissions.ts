@@ -1,6 +1,6 @@
 import { ensureSystemRoles } from "@kyren/auth";
 import type { db as database } from "@kyren/db";
-import { and, eq, isNull } from "@kyren/db/drizzle";
+import { and, eq, inArray, isNull, or } from "@kyren/db/drizzle";
 import {
   members,
   permissionOverrides,
@@ -12,6 +12,7 @@ import {
 import {
   can as engineCan,
   check as engineCheck,
+  getSystemRoleDefinitions,
   reachablePermissions,
   type BaseRole,
   type Decision,
@@ -20,12 +21,47 @@ import {
   type ResourceContext,
 } from "@kyren/permissions";
 
-import { cacheDel, cacheDelPrefix, cacheGet, cacheSet } from "./redis";
+import { publishOrgEvent } from "./event-bus";
+
+import {
+  cacheDel,
+  cacheDelPrefix,
+  cacheGet,
+  cacheSet,
+  getRedis,
+  redisIncr,
+} from "./redis";
 
 const SNAPSHOT_TTL_SECONDS = 30;
 
-function snapshotCacheKey(organizationId: string, userId: string): string {
-  return `perm:snap:${organizationId}:${userId}`;
+function orgEpochKey(organizationId: string): string {
+  return `perm:org-ver:${organizationId}`;
+}
+
+async function getOrgEpoch(organizationId: string): Promise<string> {
+  const redis = getRedis();
+
+  if (!redis) {
+    return "0";
+  }
+
+  try {
+    return (await redis.get(orgEpochKey(organizationId))) ?? "0";
+  } catch {
+    return "0";
+  }
+}
+
+function snapshotCacheKey(
+  organizationId: string,
+  userId: string,
+  epoch: string,
+): string {
+  return `perm:snap:${organizationId}:v${epoch}:${userId}`;
+}
+
+function projectsCacheKey(organizationId: string): string {
+  return `perm:projects:${organizationId}`;
 }
 
 /** Invalidates cached permission snapshots for one user or an entire organization. */
@@ -34,12 +70,22 @@ export async function invalidatePermissionCache(
   userId?: string,
 ): Promise<void> {
   if (userId) {
-    await cacheDel(snapshotCacheKey(organizationId, userId));
+    const epoch = await getOrgEpoch(organizationId);
+
+    await cacheDel(snapshotCacheKey(organizationId, userId, epoch));
+    void publishOrgEvent(organizationId, { type: "access.changed", userId });
 
     return;
   }
 
-  await cacheDelPrefix(`perm:snap:${organizationId}:`);
+  const nextEpoch = await redisIncr(orgEpochKey(organizationId));
+
+  if (nextEpoch === null) {
+    await cacheDelPrefix(`perm:snap:${organizationId}:`);
+  }
+
+  await cacheDel(projectsCacheKey(organizationId));
+  void publishOrgEvent(organizationId, { type: "access.changed" });
 }
 
 type Database = typeof database;
@@ -57,46 +103,72 @@ function toBaseRole(value: string | null | undefined): BaseRole | null {
   return "member";
 }
 
+const systemRoleDefinitions = getSystemRoleDefinitions();
+const defaultTrackedRoles = new Set(["owner", "admin", "member"]);
+
+/** Returns true when system roles are missing or lack newly added default keys. */
+export function systemRolesNeedSync(
+  roleRows: ReadonlyArray<{
+    kind: string;
+    systemKey: string | null;
+    appliedDefaults: string[];
+  }>,
+): boolean {
+  const systemRows = roleRows.filter((row) => row.kind === "system");
+
+  if (systemRows.length < systemRoleDefinitions.length) {
+    return true;
+  }
+
+  for (const definition of systemRoleDefinitions) {
+    if (!defaultTrackedRoles.has(definition.systemKey)) {
+      continue;
+    }
+
+    const row = systemRows.find(
+      (item) => item.systemKey === definition.systemKey,
+    );
+
+    if (!row) {
+      return true;
+    }
+
+    if (
+      definition.permissions.some((key) => !row.appliedDefaults.includes(key))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /** Reads everything the engine needs about one user in one organization. */
 export async function loadPermissionSnapshot(
   db: Database,
   organizationId: string,
   userId: string,
 ): Promise<PermissionSnapshot> {
-  const cacheKey = snapshotCacheKey(organizationId, userId);
+  const epoch = await getOrgEpoch(organizationId);
+  const cacheKey = snapshotCacheKey(organizationId, userId, epoch);
   const cached = await cacheGet<PermissionSnapshot>(cacheKey);
 
   if (cached) {
     return cached;
   }
 
-  const [member] = await db
-    .select({ id: members.id, role: members.role })
-    .from(members)
-    .where(
-      and(
-        eq(members.organizationId, organizationId),
-        eq(members.userId, userId),
-      ),
-    )
-    .limit(1);
-
-  if (member) {
-    await ensureSystemRoles(db, organizationId);
-  }
-
-  const [teamRows, roleRows, assignmentRows, overrideRows] = await Promise.all([
-    member
-      ? db
-          .select({ teamId: teamMembers.teamId })
-          .from(teamMembers)
-          .where(eq(teamMembers.memberId, member.id))
-      : Promise.resolve([]),
-    db.select().from(roles).where(eq(roles.organizationId, organizationId)),
+  const [memberRows, initialRoleRows, overrideRows] = await Promise.all([
     db
-      .select()
-      .from(roleAssignments)
-      .where(eq(roleAssignments.organizationId, organizationId)),
+      .select({ id: members.id, role: members.role })
+      .from(members)
+      .where(
+        and(
+          eq(members.organizationId, organizationId),
+          eq(members.userId, userId),
+        ),
+      )
+      .limit(1),
+    db.select().from(roles).where(eq(roles.organizationId, organizationId)),
     db
       .select()
       .from(permissionOverrides)
@@ -108,7 +180,49 @@ export async function loadPermissionSnapshot(
       ),
   ]);
 
+  const member = memberRows[0];
+  let roleRows = initialRoleRows;
+
+  if (member && systemRolesNeedSync(roleRows)) {
+    await ensureSystemRoles(db, organizationId);
+    roleRows = await db
+      .select()
+      .from(roles)
+      .where(eq(roles.organizationId, organizationId));
+  }
+
+  const teamRows = member
+    ? await db
+        .select({ teamId: teamMembers.teamId })
+        .from(teamMembers)
+        .where(eq(teamMembers.memberId, member.id))
+    : [];
+
   const teamIds = teamRows.map((row) => row.teamId);
+
+  const principalFilter =
+    teamIds.length > 0
+      ? or(
+          and(
+            eq(roleAssignments.principalType, "user"),
+            eq(roleAssignments.principalId, userId),
+          ),
+          and(
+            eq(roleAssignments.principalType, "team"),
+            inArray(roleAssignments.principalId, teamIds),
+          ),
+        )
+      : and(
+          eq(roleAssignments.principalType, "user"),
+          eq(roleAssignments.principalId, userId),
+        );
+
+  const assignmentRows = await db
+    .select()
+    .from(roleAssignments)
+    .where(
+      and(eq(roleAssignments.organizationId, organizationId), principalFilter),
+    );
 
   const snapshot: PermissionSnapshot = {
     organizationId,
@@ -121,21 +235,13 @@ export async function loadPermissionSnapshot(
       systemKey: role.systemKey,
       permissions: role.permissions,
     })),
-    assignments: assignmentRows
-      .filter(
-        (assignment) =>
-          (assignment.principalType === "user" &&
-            assignment.principalId === userId) ||
-          (assignment.principalType === "team" &&
-            teamIds.includes(assignment.principalId)),
-      )
-      .map((assignment) => ({
-        roleId: assignment.roleId,
-        principalType: assignment.principalType,
-        principalId: assignment.principalId,
-        scopeType: assignment.scopeType,
-        scopeId: assignment.scopeId,
-      })),
+    assignments: assignmentRows.map((assignment) => ({
+      roleId: assignment.roleId,
+      principalType: assignment.principalType,
+      principalId: assignment.principalId,
+      scopeType: assignment.scopeType,
+      scopeId: assignment.scopeId,
+    })),
     teamIds,
     overrides: overrideRows.map((override) => ({
       permission: override.permission,
@@ -165,6 +271,36 @@ export type PermissionContext = {
   reachable(keys: readonly string[]): Promise<Record<string, boolean>>;
 };
 
+export async function loadOrgProjects(
+  db: Database,
+  organizationId: string,
+): Promise<ProjectAccessInfo[]> {
+  const key = projectsCacheKey(organizationId);
+  const cached = await cacheGet<ProjectAccessInfo[]>(key);
+
+  if (cached !== null) {
+    return cached;
+  }
+
+  const rows = await db
+    .select({
+      id: projects.id,
+      teamId: projects.teamId,
+      visibility: projects.visibility,
+    })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.organizationId, organizationId),
+        isNull(projects.deletedAt),
+      ),
+    );
+
+  await cacheSet(key, rows, SNAPSHOT_TTL_SECONDS);
+
+  return rows;
+}
+
 /** Loads the caller's snapshot once per request and answers checks from it. */
 export function createPermissionContext(
   db: Database,
@@ -189,19 +325,7 @@ export function createPermissionContext(
       return Promise.resolve([]);
     }
 
-    projectsPromise ??= db
-      .select({
-        id: projects.id,
-        teamId: projects.teamId,
-        visibility: projects.visibility,
-      })
-      .from(projects)
-      .where(
-        and(
-          eq(projects.organizationId, organizationId),
-          isNull(projects.deletedAt),
-        ),
-      );
+    projectsPromise ??= loadOrgProjects(db, organizationId);
 
     return projectsPromise;
   };

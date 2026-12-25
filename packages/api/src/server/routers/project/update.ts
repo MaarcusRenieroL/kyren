@@ -4,6 +4,8 @@ import { and, eq, isNull } from "@kyren/db/drizzle";
 import { docs, projects, tasks, teams } from "@kyren/db/schema";
 
 import { updateProjectBySlugSchema } from "../../../types/zod-schema";
+import { isUniqueViolation } from "../../db-errors";
+import { invalidatePermissionCache } from "../../permissions";
 import { projectBySlug } from "../../resources";
 import { assertAnyPermission, permissionProcedure } from "../../trpc";
 
@@ -108,85 +110,101 @@ export const projectUpdateProcedures = {
         teamId = team.id;
       }
 
-      const updatedProject = await db.transaction(async (tx) => {
-        const [project] = await tx
-          .update(projects)
-          .set({
-            name,
-            slug,
-            description: description || null,
-            teamId,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(projects.id, existingProject.id),
-              eq(projects.organizationId, activeOrganization.id),
-            ),
-          )
-          .returning();
+      const nextDescription =
+        description === undefined
+          ? existingProject.description
+          : description || null;
 
-        if (!project) {
-          return null;
-        }
+      let updatedProject;
+      try {
+        updatedProject = await db.transaction(async (tx) => {
+          const [project] = await tx
+            .update(projects)
+            .set({
+              name,
+              slug,
+              description: nextDescription,
+              teamId,
+              updatedAt: new Date(),
+            })
+            .where(
+              and(
+                eq(projects.id, existingProject.id),
+                eq(projects.organizationId, activeOrganization.id),
+              ),
+            )
+            .returning();
 
-        await tx
-          .update(tasks)
-          .set({
-            teamId,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(tasks.projectId, existingProject.id),
-              eq(tasks.organizationId, activeOrganization.id),
-            ),
+          if (!project) {
+            return null;
+          }
+
+          if (teamId !== existingProject.teamId) {
+            await tx
+              .update(tasks)
+              .set({ teamId })
+              .where(
+                and(
+                  eq(tasks.projectId, existingProject.id),
+                  eq(tasks.organizationId, activeOrganization.id),
+                ),
+              );
+
+            await tx
+              .update(docs)
+              .set({ teamId })
+              .where(
+                and(
+                  eq(docs.projectId, existingProject.id),
+                  eq(docs.organizationId, activeOrganization.id),
+                ),
+              );
+          }
+
+          const changes = buildChanges(
+            {
+              name: existingProject.name,
+              slug: existingProject.slug,
+              description: existingProject.description,
+              teamId: existingProject.teamId,
+            },
+            { name, slug, description: nextDescription, teamId },
           );
 
-        await tx
-          .update(docs)
-          .set({
-            teamId,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(docs.projectId, existingProject.id),
-              eq(docs.organizationId, activeOrganization.id),
-            ),
-          );
+          if (changes.length) {
+            await ctx.audit.record(tx, {
+              action: "project.updated",
+              target: { id: project.id, label: project.name },
+              projectId: project.id,
+              teamId: project.teamId,
+              metadata: { slug: project.slug },
+              changes,
+            });
+          } else {
+            ctx.audit.skipped("project.updated");
+          }
 
-        const changes = buildChanges(
-          {
-            name: existingProject.name,
-            slug: existingProject.slug,
-            description: existingProject.description,
-            teamId: existingProject.teamId,
-          },
-          { name, slug, description: description || null, teamId },
-        );
-
-        if (changes.length) {
-          await ctx.audit.record(tx, {
-            action: "project.updated",
-            target: { id: project.id, label: project.name },
-            projectId: project.id,
-            teamId: project.teamId,
-            metadata: { slug: project.slug },
-            changes,
+          return project;
+        });
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Project slug is already taken",
           });
-        } else {
-          ctx.audit.skipped("project.updated");
         }
-
-        return project;
-      });
+        throw error;
+      }
 
       if (!updatedProject) {
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "Failed to update project",
         });
+      }
+
+      if (teamId !== existingProject.teamId) {
+        await invalidatePermissionCache(activeOrganization.id);
       }
 
       return updatedProject;
