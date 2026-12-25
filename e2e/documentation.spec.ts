@@ -41,9 +41,7 @@ test("public documentation hub, module video player, search, theme, and mobile d
   await expect(video).toHaveAttribute("src", "/videos/modules/tasks.mp4");
 
   await page.getByRole("tab", { name: "Interactive UI" }).click();
-  await expect(
-    page.getByRole("button", { name: /Screen 01/i }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Screen 01/i })).toBeVisible();
   await expect(
     page.getByRole("navigation", { name: "Documentation navigation" }),
   ).toBeVisible();
@@ -54,7 +52,10 @@ test("public documentation hub, module video player, search, theme, and mobile d
     name: "Search documentation",
   });
   await searchInput.fill("webhook");
-  await page.getByRole("button", { name: /Webhooks/i }).first().click();
+  await page
+    .getByRole("button", { name: /Webhooks/i })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/documentation\/developers\/webhooks/);
   await expect(
     page.getByRole("heading", { name: "Webhooks & Signature Verification" }),
