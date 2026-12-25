@@ -26,7 +26,8 @@ export const DEVELOPERS_PAGES: DocPage[] = [
         "Paginate with ?limit=",
         "Handle 429 Retry-After",
       ],
-      outcome: "Permission-scoped programmatic reads that inherit the key owner's exact access.",
+      outcome:
+        "Permission-scoped programmatic reads that inherit the key owner's exact access.",
     },
     keywords: [
       "rest api",
@@ -84,9 +85,24 @@ const { data } = (await res.json()) as { data: unknown[] };`,
             type: "table",
             headers: ["Endpoint", "Method", "Query params", "Notes"],
             rows: [
-              ["/api/v1/projects", "GET", "limit (default 100, max 200)", "Returns visible projects for the key owner's organization."],
-              ["/api/v1/tasks", "GET", "limit (default 100, max 200)", "Returns visible tasks for the key owner's organization."],
-              ["/api/v1/openapi.json", "GET", "—", "Public OpenAPI 3.1.0 specification."],
+              [
+                "/api/v1/projects",
+                "GET",
+                "limit (default 100, max 200)",
+                "Returns visible projects for the key owner's organization.",
+              ],
+              [
+                "/api/v1/tasks",
+                "GET",
+                "limit (default 100, max 200)",
+                "Returns visible tasks for the key owner's organization.",
+              ],
+              [
+                "/api/v1/openapi.json",
+                "GET",
+                "—",
+                "Public OpenAPI 3.1.0 specification.",
+              ],
             ],
           },
           {
@@ -105,8 +121,11 @@ const { data } = (await res.json()) as { data: unknown[] };`,
             type: "table",
             headers: ["Status", "Meaning"],
             rows: [
-              ["200", "Success — JSON body { \"data\": [...] }"],
-              ["401", "Missing or invalid Bearer API key (includes WWW-Authenticate: Bearer)"],
+              ["200", 'Success — JSON body { "data": [...] }'],
+              [
+                "401",
+                "Missing or invalid Bearer API key (includes WWW-Authenticate: Bearer)",
+              ],
               ["403", "Key owner lacks permission for the requested resource"],
               ["404", "Unknown resource"],
               ["429", "Rate limit exceeded (read Retry-After header)"],
@@ -139,7 +158,8 @@ const { data } = (await res.json()) as { data: unknown[] };`,
         "Verify svix-signature HMAC",
         "Enforce 5-min replay window",
       ],
-      outcome: "Cryptographically verified webhook integrations with full delivery observability.",
+      outcome:
+        "Cryptographically verified webhook integrations with full delivery observability.",
     },
     keywords: [
       "webhooks",
@@ -240,7 +260,8 @@ export function verifyWebhookSignature(
         "Configure age + rclone backups",
         "Run update.sh / rollback.sh",
       ],
-      outcome: "Production-grade self-hosted Kyren with automatic TLS and encrypted off-site backups.",
+      outcome:
+        "Production-grade self-hosted Kyren with automatic TLS and encrypted off-site backups.",
     },
     keywords: [
       "self-hosting",
@@ -261,9 +282,18 @@ export function verifyWebhookSignature(
           {
             type: "list",
             items: [
-              { title: "OS & Hardware", body: "Ubuntu 22.04+ or Debian 12 with at least 2 vCPU and 4 GB RAM (initial Docker build needs ~3 GB RAM)." },
-              { title: "Docker", body: "Docker Engine + Compose plugin v2.20 or newer (docker compose version)." },
-              { title: "DNS & Firewall", body: "Point your domain's A record to the VM's public IP and open ports 80 and 443 (plus 22 for SSH). Postgres and internal services stay on Docker's private network." },
+              {
+                title: "OS & Hardware",
+                body: "Ubuntu 22.04+ or Debian 12 with at least 2 vCPU and 4 GB RAM (initial Docker build needs ~3 GB RAM).",
+              },
+              {
+                title: "Docker",
+                body: "Docker Engine + Compose plugin v2.20 or newer (docker compose version).",
+              },
+              {
+                title: "DNS & Firewall",
+                body: "Point your domain's A record to the VM's public IP and open ports 80 and 443 (plus 22 for SSH). Postgres and internal services stay on Docker's private network.",
+              },
             ],
           },
         ],
@@ -277,14 +307,35 @@ export function verifyWebhookSignature(
             caption: "Required and key optional environment variables",
             headers: ["Variable", "Purpose / Generation"],
             rows: [
-              ["DOMAIN", "Public hostname without https://, e.g. kyren.example.com"],
-              ["POSTGRES_PASSWORD", "Random hex password (openssl rand -hex 24) for bundled Postgres"],
-              ["DATABASE_URL", "Optional — set only when using an external Postgres like Neon"],
-              ["BETTER_AUTH_SECRET", "Session signing key (openssl rand -base64 48)"],
-              ["FIELD_ENCRYPTION_KEY", "Exactly 32 bytes (openssl rand -base64 32). Keep safe—losing it makes encrypted fields unreadable."],
+              [
+                "DOMAIN",
+                "Public hostname without https://, e.g. kyren.example.com",
+              ],
+              [
+                "POSTGRES_PASSWORD",
+                "Random hex password (openssl rand -hex 24) for bundled Postgres",
+              ],
+              [
+                "DATABASE_URL",
+                "Optional — set only when using an external Postgres like Neon",
+              ],
+              [
+                "BETTER_AUTH_SECRET",
+                "Session signing key (openssl rand -base64 48)",
+              ],
+              [
+                "FIELD_ENCRYPTION_KEY",
+                "Exactly 32 bytes (openssl rand -base64 32). Keep safe—losing it makes encrypted fields unreadable.",
+              ],
               ["CRON_SECRET", "Background job secret (openssl rand -hex 32)"],
-              ["RESEND_API_KEY", "Resend key for verification, 2FA codes, and invites"],
-              ["FILE_STORAGE", "local (Docker volume, default) or s3 (with S3_BUCKET, S3_REGION, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)"],
+              [
+                "RESEND_API_KEY",
+                "Resend key for verification, 2FA codes, and invites",
+              ],
+              [
+                "FILE_STORAGE",
+                "local (Docker volume, default) or s3 (with S3_BUCKET, S3_REGION, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)",
+              ],
               ["ANTHROPIC_API_KEY", "Optional — enables opt-in AI features"],
             ],
           },
@@ -359,7 +410,8 @@ curl -fsS https://$DOMAIN/api/health`,
         "Set tenant seat limits",
         "Publish global banner",
       ],
-      outcome: "Clean fleet-wide operations without exposing private tenant workspace data.",
+      outcome:
+        "Clean fleet-wide operations without exposing private tenant workspace data.",
     },
     keywords: [
       "platform console",
@@ -382,10 +434,22 @@ curl -fsS https://$DOMAIN/api/health`,
           {
             type: "list",
             items: [
-              { title: "Tenant Directory & Seat Limits", body: "Inspect organizations, enforce per-tenant seat caps, or suspend abusive tenants." },
-              { title: "Maintenance Mode", body: "Temporarily route workspace traffic to /maintenance during major upgrades." },
-              { title: "Announcements Banner", body: "Publish scheduled maintenance or release notices across all active workspaces." },
-              { title: "Health & Operator Audit Trail", body: "Monitor database/queue health (/platform/health) and review every operator action in /platform/audit." },
+              {
+                title: "Tenant Directory & Seat Limits",
+                body: "Inspect organizations, enforce per-tenant seat caps, or suspend abusive tenants.",
+              },
+              {
+                title: "Maintenance Mode",
+                body: "Temporarily route workspace traffic to /maintenance during major upgrades.",
+              },
+              {
+                title: "Announcements Banner",
+                body: "Publish scheduled maintenance or release notices across all active workspaces.",
+              },
+              {
+                title: "Health & Operator Audit Trail",
+                body: "Monitor database/queue health (/platform/health) and review every operator action in /platform/audit.",
+              },
             ],
           },
         ],

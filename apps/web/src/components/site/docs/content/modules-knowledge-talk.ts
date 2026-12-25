@@ -33,7 +33,8 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
         "Toggle public share link",
         "Generate AI Living Spec",
       ],
-      outcome: "Specs and decisions stay permanently linked to the tasks they drive.",
+      outcome:
+        "Specs and decisions stay permanently linked to the tasks they drive.",
     },
     keywords: [
       "docs",
@@ -85,13 +86,37 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/docs", "Docs Home", "All accessible documents, templates picker, and New Doc modal."],
-              ["/docs/recent", "Recent", "Chronological list of recently viewed or edited docs."],
+              [
+                "/docs",
+                "Docs Home",
+                "All accessible documents, templates picker, and New Doc modal.",
+              ],
+              [
+                "/docs/recent",
+                "Recent",
+                "Chronological list of recently viewed or edited docs.",
+              ],
               ["/docs/my-docs", "My Docs", "Documents you authored or own."],
-              ["/docs/projects", "Project Docs", "Documents organized under each parent Project."],
-              ["/docs/[slug]", "Doc Editor", "TipTap editor, slash commands, @mentions, comment threads, version history, linked tasks, share toggle."],
-              ["/docs/search", "Doc Search", "Permission-filtered full-text search across docs."],
-              ["/docs/trash", "Trash", "Restore soft-deleted docs or purge permanently."],
+              [
+                "/docs/projects",
+                "Project Docs",
+                "Documents organized under each parent Project.",
+              ],
+              [
+                "/docs/[slug]",
+                "Doc Editor",
+                "TipTap editor, slash commands, @mentions, comment threads, version history, linked tasks, share toggle.",
+              ],
+              [
+                "/docs/search",
+                "Doc Search",
+                "Permission-filtered full-text search across docs.",
+              ],
+              [
+                "/docs/trash",
+                "Trash",
+                "Restore soft-deleted docs or purge permanently.",
+              ],
             ],
           },
         ],
@@ -153,7 +178,15 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
       ],
       outcome: "Safe, deduplicated file storage backed by local disk or S3.",
     },
-    keywords: ["files", "upload", "folders", "s3", "storage", "thumbnails", "security"],
+    keywords: [
+      "files",
+      "upload",
+      "folders",
+      "s3",
+      "storage",
+      "thumbnails",
+      "security",
+    ],
     video: {
       moduleSlug: "files",
       title: "Files: Folders, uploads & safe previews",
@@ -193,9 +226,18 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "Single source of truth", body: "Upload an asset once on /files and reference it across Tasks, Docs, Chat, and Mail without duplicating storage." },
-              { title: "Content-type verification", body: "Uploads are checked for size limits and real file signatures—spoofed images are served as downloads rather than rendered inline." },
-              { title: "Flexible storage backend", body: "Self-hosted deployments support local Docker volumes (FILE_STORAGE=local) or any S3-compatible bucket (FILE_STORAGE=s3)." },
+              {
+                title: "Single source of truth",
+                body: "Upload an asset once on /files and reference it across Tasks, Docs, Chat, and Mail without duplicating storage.",
+              },
+              {
+                title: "Content-type verification",
+                body: "Uploads are checked for size limits and real file signatures—spoofed images are served as downloads rather than rendered inline.",
+              },
+              {
+                title: "Flexible storage backend",
+                body: "Self-hosted deployments support local Docker volumes (FILE_STORAGE=local) or any S3-compatible bucket (FILE_STORAGE=s3).",
+              },
             ],
           },
         ],
@@ -242,7 +284,8 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
         "Export to PNG / SVG",
         "Collaborate with live cursors",
       ],
-      outcome: "Zero third-party whiteboard lock-in with live task status right inside your diagrams.",
+      outcome:
+        "Zero third-party whiteboard lock-in with live task status right inside your diagrams.",
     },
     keywords: [
       "whiteboards",
@@ -286,8 +329,16 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/whiteboards", "Board Gallery", "Active boards, templates (Retro, Kanban, Flowchart, Brainstorm, Weekly), Trash restore."],
-              ["/whiteboards/[id]", "Canvas Editor", "Shapes, pen, sticky notes, frames, comment pins, live Task cards, style inspector, minimap, Present Mode, PNG/SVG export."],
+              [
+                "/whiteboards",
+                "Board Gallery",
+                "Active boards, templates (Retro, Kanban, Flowchart, Brainstorm, Weekly), Trash restore.",
+              ],
+              [
+                "/whiteboards/[id]",
+                "Canvas Editor",
+                "Shapes, pen, sticky notes, frames, comment pins, live Task cards, style inspector, minimap, Present Mode, PNG/SVG export.",
+              ],
             ],
           },
         ],
@@ -353,7 +404,8 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
         "Run Catch-up digest",
         "Configure channel retention",
       ],
-      outcome: "Focused team communication with zero lost action items or missed mentions.",
+      outcome:
+        "Focused team communication with zero lost action items or missed mentions.",
     },
     keywords: [
       "chat",
@@ -412,15 +464,43 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/chat", "Chat Home", "Channel directory, unread counts, and direct message switcher."],
-              ["/chat/[name]", "Channel", "Messages, threads, reactions, custom emoji, pins, polls, channel canvas, bookmarks, retention settings."],
-              ["/chat/dm/[id]", "Direct Message", "1:1 or group DM with typing indicators and file previews."],
-              ["/chat/threads", "Threads", "All followed discussion threads across channels."],
+              [
+                "/chat",
+                "Chat Home",
+                "Channel directory, unread counts, and direct message switcher.",
+              ],
+              [
+                "/chat/[name]",
+                "Channel",
+                "Messages, threads, reactions, custom emoji, pins, polls, channel canvas, bookmarks, retention settings.",
+              ],
+              [
+                "/chat/dm/[id]",
+                "Direct Message",
+                "1:1 or group DM with typing indicators and file previews.",
+              ],
+              [
+                "/chat/threads",
+                "Threads",
+                "All followed discussion threads across channels.",
+              ],
               ["/chat/mentions", "Mentions", "Centralized @mentions inbox."],
-              ["/chat/saved", "Saved", "Bookmarked messages with reminder timers."],
+              [
+                "/chat/saved",
+                "Saved",
+                "Bookmarked messages with reminder timers.",
+              ],
               ["/chat/drafts", "Drafts", "Unsent drafts and scheduled sends."],
-              ["/chat/catch-up", "Catch-Up", "Summary of missed channel activity (with optional AI digest/translation)."],
-              ["/chat/search", "Chat Search", "Filter by channel, sender, date, and attachments."],
+              [
+                "/chat/catch-up",
+                "Catch-Up",
+                "Summary of missed channel activity (with optional AI digest/translation).",
+              ],
+              [
+                "/chat/search",
+                "Chat Search",
+                "Filter by channel, sender, date, and attachments.",
+              ],
             ],
           },
         ],
@@ -432,10 +512,22 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
           {
             type: "permissions",
             rows: [
-              { action: "Read & post in joined channels", levels: [2, 2, 2, 3] },
-              { action: "Create public / private channels", levels: [2, 2, 2, 0] },
-              { action: "Pin messages & manage channel canvas", levels: [2, 2, 2, 0] },
-              { action: "Export & configure channel retention", levels: [2, 2, 0, 0] },
+              {
+                action: "Read & post in joined channels",
+                levels: [2, 2, 2, 3],
+              },
+              {
+                action: "Create public / private channels",
+                levels: [2, 2, 2, 0],
+              },
+              {
+                action: "Pin messages & manage channel canvas",
+                levels: [2, 2, 2, 0],
+              },
+              {
+                action: "Export & configure channel retention",
+                levels: [2, 2, 0, 0],
+              },
             ],
           },
         ],
@@ -464,7 +556,8 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
         "Star & mark read/unread",
         "Delete forever (own copy)",
       ],
-      outcome: "Structured long-form internal communication separate from fast-moving Chat.",
+      outcome:
+        "Structured long-form internal communication separate from fast-moving Chat.",
     },
     keywords: ["mail", "internal mail", "inbox", "drafts", "attachments"],
     video: {
@@ -505,8 +598,14 @@ export const MODULES_KNOWLEDGE_TALK_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "Standard mailbox workflows", body: "Inbox, Sent, Drafts, Starred, and Trash folders with To/Cc, Reply, Reply All, Forward, and file attachments." },
-              { title: "Per-person delete forever", body: "Deleting a message forever removes it only from your own mailbox—other recipients retain their copy." },
+              {
+                title: "Standard mailbox workflows",
+                body: "Inbox, Sent, Drafts, Starred, and Trash folders with To/Cc, Reply, Reply All, Forward, and file attachments.",
+              },
+              {
+                title: "Per-person delete forever",
+                body: "Deleting a message forever removes it only from your own mailbox—other recipients retain their copy.",
+              },
             ],
           },
         ],

@@ -31,7 +31,8 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
         "Configure priority SLAs",
         "Publish Help Centre articles",
       ],
-      outcome: "Zero missed SLAs and seamless customer-to-engineering escalation.",
+      outcome:
+        "Zero missed SLAs and seamless customer-to-engineering escalation.",
     },
     keywords: [
       "tickets",
@@ -76,12 +77,36 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Surface", "What you see & do"],
             rows: [
-              ["/tickets", "Agent Queue", "Tabs for Mine, Unassigned, Open, Pending, Resolved, Spam; priority & SLA overdue indicators."],
-              ["/tickets/[id]", "Ticket Detail", "Customer thread, private internal notes, assignee, linked Tasks, AI summary."],
-              ["/tickets/settings", "Help Desk Settings", "SLA targets per priority, round-robin rules (skips OOO), intake forms, Help Centre articles."],
-              ["/support/[token]", "Customer Portal", "Private tokenized link where customers track & reply without creating an account."],
-              ["/forms/[token]", "Intake Form", "Public submission form creating structured tickets directly in the queue."],
-              ["/help/[org]", "Help Centre", "Public knowledge base with article version history and restore."],
+              [
+                "/tickets",
+                "Agent Queue",
+                "Tabs for Mine, Unassigned, Open, Pending, Resolved, Spam; priority & SLA overdue indicators.",
+              ],
+              [
+                "/tickets/[id]",
+                "Ticket Detail",
+                "Customer thread, private internal notes, assignee, linked Tasks, AI summary.",
+              ],
+              [
+                "/tickets/settings",
+                "Help Desk Settings",
+                "SLA targets per priority, round-robin rules (skips OOO), intake forms, Help Centre articles.",
+              ],
+              [
+                "/support/[token]",
+                "Customer Portal",
+                "Private tokenized link where customers track & reply without creating an account.",
+              ],
+              [
+                "/forms/[token]",
+                "Intake Form",
+                "Public submission form creating structured tickets directly in the queue.",
+              ],
+              [
+                "/help/[org]",
+                "Help Centre",
+                "Public knowledge base with article version history and restore.",
+              ],
             ],
           },
         ],
@@ -94,9 +119,15 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             type: "permissions",
             rows: [
               { action: "View & reply to tickets", levels: [2, 2, 2, 0] },
-              { action: "Write internal notes & link tasks", levels: [2, 2, 2, 0] },
+              {
+                action: "Write internal notes & link tasks",
+                levels: [2, 2, 2, 0],
+              },
               { action: "Configure SLAs & intake forms", levels: [2, 2, 0, 0] },
-              { action: "Publish / restore Help Centre articles", levels: [2, 2, 2, 0] },
+              {
+                action: "Publish / restore Help Centre articles",
+                levels: [2, 2, 2, 0],
+              },
             ],
           },
         ],
@@ -131,7 +162,8 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
         "Configure annual accrual",
         "Bulk import CSV",
       ],
-      outcome: "Accurate reporting lines, live leave balances, and automatic Calendar/Ticket availability sync.",
+      outcome:
+        "Accurate reporting lines, live leave balances, and automatic Calendar/Ticket availability sync.",
     },
     keywords: [
       "hr",
@@ -163,8 +195,7 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
           time: "0:12",
           seconds: 12,
           title: "Organization chart",
-          detail:
-            "Inspect reporting hierarchy across teams and departments.",
+          detail: "Inspect reporting hierarchy across teams and departments.",
         },
         {
           time: "0:26",
@@ -177,8 +208,7 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
           time: "0:38",
           seconds: 38,
           title: "HR CSV import",
-          detail:
-            "Bulk-import employee records from CSV.",
+          detail: "Bulk-import employee records from CSV.",
         },
       ],
     },
@@ -191,10 +221,26 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/hr", "People Directory", "Filterable directory with manager, department, location, and start/end dates."],
-              ["/hr/org-chart", "Org Chart", "Visual reporting hierarchy across the organization."],
-              ["/hr/leave", "Time Off", "Personal allowance/accrual/carry-over balance, leave request form, manager approval queue."],
-              ["/hr/import", "CSV Import", "Upload & validate employee directory CSV rows."],
+              [
+                "/hr",
+                "People Directory",
+                "Filterable directory with manager, department, location, and start/end dates.",
+              ],
+              [
+                "/hr/org-chart",
+                "Org Chart",
+                "Visual reporting hierarchy across the organization.",
+              ],
+              [
+                "/hr/leave",
+                "Time Off",
+                "Personal allowance/accrual/carry-over balance, leave request form, manager approval queue.",
+              ],
+              [
+                "/hr/import",
+                "CSV Import",
+                "Upload & validate employee directory CSV rows.",
+              ],
             ],
           },
         ],
@@ -220,8 +266,15 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             rows: [
               { action: "View people directory", levels: [2, 2, 2, 0] },
               { action: "Request own time off", levels: [2, 2, 2, 0] },
-              { action: "Approve / reject leave", levels: [2, 2, 1, 0], note: "Managers for direct reports" },
-              { action: "Manage allowances & CSV import", levels: [2, 2, 0, 0] },
+              {
+                action: "Approve / reject leave",
+                levels: [2, 2, 1, 0],
+                note: "Managers for direct reports",
+              },
+              {
+                action: "Manage allowances & CSV import",
+                levels: [2, 2, 0, 0],
+              },
             ],
           },
         ],
@@ -241,7 +294,8 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
     updatedAt: "2026-12-25",
     atAGlance: {
       tldr: "Manage salary ledgers, assemble scheduled or off-cycle pay runs (/payroll, /payroll/[id]) with bonuses and deductions, enforce two-person approval before marking paid, and issue employee payslips (/payslip/[id]).",
-      audience: "Finance, Payroll Admins, Approvers, and Employees (own payslips).",
+      audience:
+        "Finance, Payroll Admins, Approvers, and Employees (own payslips).",
       routes: [
         { path: "/payroll", label: "Pay runs & salary ledger" },
         { path: "/payroll/[id]", label: "Run detail, approval & CSV" },
@@ -255,7 +309,8 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
         "Mark paid & issue payslips",
         "Export audited CSV",
       ],
-      outcome: "Dual-controlled payroll execution with encrypted bank details and full auditability.",
+      outcome:
+        "Dual-controlled payroll execution with encrypted bank details and full auditability.",
     },
     keywords: [
       "payroll",
@@ -299,9 +354,21 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/payroll", "Payroll Home", "Salary change history, regular & off-cycle pay runs, launch new run."],
-              ["/payroll/[id]", "Pay Run Detail", "Per-employee line items, bonuses, deductions, two-person approval sign-off, Mark Paid, audited CSV export."],
-              ["/payslip/[id]", "Employee Payslip", "Individual printable payslip for the signed-in employee."],
+              [
+                "/payroll",
+                "Payroll Home",
+                "Salary change history, regular & off-cycle pay runs, launch new run.",
+              ],
+              [
+                "/payroll/[id]",
+                "Pay Run Detail",
+                "Per-employee line items, bonuses, deductions, two-person approval sign-off, Mark Paid, audited CSV export.",
+              ],
+              [
+                "/payslip/[id]",
+                "Employee Payslip",
+                "Individual printable payslip for the signed-in employee.",
+              ],
             ],
           },
         ],
@@ -325,9 +392,16 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
           {
             type: "permissions",
             rows: [
-              { action: "View own payslips", levels: [2, 2, 1, 0], note: "Own payslips only" },
+              {
+                action: "View own payslips",
+                levels: [2, 2, 1, 0],
+                note: "Own payslips only",
+              },
               { action: "Prepare pay runs & salaries", levels: [2, 2, 0, 0] },
-              { action: "Second-person approve & mark paid", levels: [2, 2, 0, 0] },
+              {
+                action: "Second-person approve & mark paid",
+                levels: [2, 2, 0, 0],
+              },
               { action: "Export payroll CSV", levels: [2, 2, 0, 0] },
             ],
           },
@@ -367,7 +441,8 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
         "Configure retention & Legal Hold",
         "Add custom task fields",
       ],
-      outcome: "Enterprise-grade governance, programmatic integrations, and compliance controls in one console.",
+      outcome:
+        "Enterprise-grade governance, programmatic integrations, and compliance controls in one console.",
     },
     keywords: [
       "admin",
@@ -426,14 +501,46 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Section", "What you configure"],
             rows: [
-              ["/admin", "Overview", "Setup checklist, security summary, and quick links."],
-              ["/admin/usage", "Usage", "Workspace seat counts, storage footprint, and active module adoption."],
-              ["/admin/security", "Security", "Organization-wide 2FA policy, recent sign-in enforcement, and audit log exports."],
-              ["/admin/api-keys", "API Keys", "Create, scope, and revoke zk_live_... bearer tokens for /api/v1."],
-              ["/admin/webhooks", "Webhooks", "Register outgoing HTTPS endpoints and inspect per-delivery payloads and response codes."],
-              ["/admin/network", "Network", "Configure an organization IP allow-list (CIDR ranges) enforced on workspace requests."],
-              ["/admin/retention", "Data Retention & Legal Hold", "Automated retention windows, GDPR export/erase, and legal hold locks."],
-              ["/admin/task-fields", "Task Fields", "Add custom typed fields (text, number, select, date) available across Tasks."],
+              [
+                "/admin",
+                "Overview",
+                "Setup checklist, security summary, and quick links.",
+              ],
+              [
+                "/admin/usage",
+                "Usage",
+                "Workspace seat counts, storage footprint, and active module adoption.",
+              ],
+              [
+                "/admin/security",
+                "Security",
+                "Organization-wide 2FA policy, recent sign-in enforcement, and audit log exports.",
+              ],
+              [
+                "/admin/api-keys",
+                "API Keys",
+                "Create, scope, and revoke zk_live_... bearer tokens for /api/v1.",
+              ],
+              [
+                "/admin/webhooks",
+                "Webhooks",
+                "Register outgoing HTTPS endpoints and inspect per-delivery payloads and response codes.",
+              ],
+              [
+                "/admin/network",
+                "Network",
+                "Configure an organization IP allow-list (CIDR ranges) enforced on workspace requests.",
+              ],
+              [
+                "/admin/retention",
+                "Data Retention & Legal Hold",
+                "Automated retention windows, GDPR export/erase, and legal hold locks.",
+              ],
+              [
+                "/admin/task-fields",
+                "Task Fields",
+                "Add custom typed fields (text, number, select, date) available across Tasks.",
+              ],
             ],
           },
         ],
@@ -447,7 +554,10 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
             rows: [
               { action: "View Admin console", levels: [2, 2, 0, 0] },
               { action: "Manage API keys & webhooks", levels: [2, 2, 0, 0] },
-              { action: "Configure IP allow-list & legal hold", levels: [2, 2, 0, 0] },
+              {
+                action: "Configure IP allow-list & legal hold",
+                levels: [2, 2, 0, 0],
+              },
             ],
           },
         ],
@@ -462,7 +572,8 @@ export const MODULES_COMPANY_OPS_PAGES: DocPage[] = [
               {
                 label: "REST API Reference",
                 href: "/documentation/developers/rest-api",
-                description: "Authenticate with zk_live_ keys and query /api/v1 endpoints.",
+                description:
+                  "Authenticate with zk_live_ keys and query /api/v1 endpoints.",
               },
               {
                 label: "Webhooks & Signature Verification",

@@ -28,7 +28,8 @@ export const GETTING_STARTED_PAGES: DocPage[] = [
         "Invite teammates",
         "Link Project -> Doc -> Task",
       ],
-      outcome: "A live workspace with scoped permissions, active modules, and end-to-end work traceability.",
+      outcome:
+        "A live workspace with scoped permissions, active modules, and end-to-end work traceability.",
     },
     keywords: [
       "quick start",
@@ -363,7 +364,10 @@ export const GETTING_STARTED_PAGES: DocPage[] = [
       tldr: "Invite teammates individually or in bulk, track pending token expiry, enforce anti-abuse rate limits, and guide new members with the Workspace Starter Checklist.",
       audience: "Owners, Admins, and People Ops.",
       routes: [
-        { path: "/settings/organization/invitations", label: "Send & revoke invites" },
+        {
+          path: "/settings/organization/invitations",
+          label: "Send & revoke invites",
+        },
         { path: "/auth/invite/[token]", label: "Invite acceptance" },
         { path: "/auth/join-organization", label: "Onboarding join flow" },
       ],
@@ -373,7 +377,8 @@ export const GETTING_STARTED_PAGES: DocPage[] = [
         "Resend or revoke token",
         "Enforce org 2FA on join",
       ],
-      outcome: "Controlled, rate-limited team onboarding that respects org-wide 2FA policies.",
+      outcome:
+        "Controlled, rate-limited team onboarding that respects org-wide 2FA policies.",
     },
     keywords: [
       "invite",

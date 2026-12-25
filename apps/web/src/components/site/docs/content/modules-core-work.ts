@@ -26,9 +26,17 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
         "Check team pulse",
         "Review org health metrics",
       ],
-      outcome: "Daily focus and time tracking for individuals, plus permission-safe health visibility for leadership.",
+      outcome:
+        "Daily focus and time tracking for individuals, plus permission-safe health visibility for leadership.",
     },
-    keywords: ["dashboard", "today", "overview", "focus timer", "team pulse", "metrics"],
+    keywords: [
+      "dashboard",
+      "today",
+      "overview",
+      "focus timer",
+      "team pulse",
+      "metrics",
+    ],
     video: {
       moduleSlug: "dashboard",
       title: "Dashboard: Today & Overview walkthrough",
@@ -135,9 +143,21 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Action", "Where", "Side effects & audit"],
             rows: [
-              ["Start / Pause Focus Timer", "/dashboard", "Persists running timer state server-side; writes time-log entry on pause or completion."],
-              ["Mark Focus Task Done", "/dashboard", "Updates task status to Done, stops timer, increments day progress, writes to Audit Log."],
-              ["Open Project Health Card", "/overview", "Navigates directly to /projects/[slug] for any project the viewer can access."],
+              [
+                "Start / Pause Focus Timer",
+                "/dashboard",
+                "Persists running timer state server-side; writes time-log entry on pause or completion.",
+              ],
+              [
+                "Mark Focus Task Done",
+                "/dashboard",
+                "Updates task status to Done, stops timer, increments day progress, writes to Audit Log.",
+              ],
+              [
+                "Open Project Health Card",
+                "/overview",
+                "Navigates directly to /projects/[slug] for any project the viewer can access.",
+              ],
             ],
           },
         ],
@@ -149,7 +169,11 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           {
             type: "permissions",
             rows: [
-              { action: "View personal Today", levels: [2, 2, 2, 1], note: "Guests see only shared items" },
+              {
+                action: "View personal Today",
+                levels: [2, 2, 2, 1],
+                note: "Guests see only shared items",
+              },
               { action: "Use focus timer", levels: [2, 2, 2, 0] },
               { action: "View organization Overview", levels: [2, 2, 0, 0] },
               { action: "View team workload pulse", levels: [2, 2, 2, 0] },
@@ -167,12 +191,14 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
               {
                 label: "Tasks",
                 href: "/documentation/modules/tasks",
-                description: "Focus tasks and timers sync bidirectionally with Tasks.",
+                description:
+                  "Focus tasks and timers sync bidirectionally with Tasks.",
               },
               {
                 label: "Projects",
                 href: "/documentation/modules/projects",
-                description: "Overview health cards roll up directly from Projects.",
+                description:
+                  "Overview health cards roll up directly from Projects.",
               },
             ],
           },
@@ -193,26 +219,51 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
     updatedAt: "2026-12-25",
     atAGlance: {
       tldr: "Settings splits cleanly into Personal Account (/settings/account/*) for every user and Organization Governance (/settings/organization/*) for Owners and Admins—covering 2FA, teams, invitations, module dependencies, RBAC + Access Check, audit logs, and automations.",
-      audience: "Every user (Account settings) and Owners / Admins (Organization settings).",
+      audience:
+        "Every user (Account settings) and Owners / Admins (Organization settings).",
       routes: [
         { path: "/settings", label: "Settings index" },
         { path: "/settings/account/profile", label: "Profile & GDPR export" },
         { path: "/settings/account/security", label: "Password & 2FA" },
-        { path: "/settings/account/notifications", label: "Notification rules" },
+        {
+          path: "/settings/account/notifications",
+          label: "Notification rules",
+        },
         { path: "/settings/account/appearance", label: "Theme & density" },
         { path: "/settings/organization", label: "Org summary" },
-        { path: "/settings/organization/general", label: "Org name, slug & AI" },
+        {
+          path: "/settings/organization/general",
+          label: "Org name, slug & AI",
+        },
         { path: "/settings/organization/members", label: "Members & OOO" },
         { path: "/settings/organization/teams", label: "Teams & workload" },
-        { path: "/settings/organization/invitations", label: "Single & bulk invites" },
-        { path: "/settings/organization/modules", label: "14-module switchboard" },
+        {
+          path: "/settings/organization/invitations",
+          label: "Single & bulk invites",
+        },
+        {
+          path: "/settings/organization/modules",
+          label: "14-module switchboard",
+        },
         { path: "/settings/organization/roles", label: "Custom roles" },
-        { path: "/settings/organization/roles/assignments", label: "Role assignments" },
-        { path: "/settings/organization/roles/access-check", label: "Access Check" },
+        {
+          path: "/settings/organization/roles/assignments",
+          label: "Role assignments",
+        },
+        {
+          path: "/settings/organization/roles/access-check",
+          label: "Access Check",
+        },
         { path: "/settings/organization/roles/log", label: "Permission log" },
         { path: "/settings/organization/audit-log", label: "Audit log & CSV" },
-        { path: "/settings/organization/automations", label: "Automation rules" },
-        { path: "/settings/organization/danger", label: "Transfer & delete org" },
+        {
+          path: "/settings/organization/automations",
+          label: "Automation rules",
+        },
+        {
+          path: "/settings/organization/danger",
+          label: "Transfer & delete org",
+        },
       ],
       keyActions: [
         "Enable email 2FA",
@@ -224,7 +275,8 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
         "Run Access Check",
         "Export Audit Log CSV",
       ],
-      outcome: "Self-service account hygiene and auditable organization governance.",
+      outcome:
+        "Self-service account hygiene and auditable organization governance.",
     },
     keywords: [
       "settings",
@@ -255,8 +307,7 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           time: "0:19",
           seconds: 19,
           title: "Notifications & appearance",
-          detail:
-            "Configure mention alerts and light/dark/system appearance.",
+          detail: "Configure mention alerts and light/dark/system appearance.",
         },
         {
           time: "0:35",
@@ -290,19 +341,71 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Purpose", "Key controls"],
             rows: [
-              ["/settings/account/profile", "Personal profile", "Edit name/avatar, download personal GDPR data export, erase account."],
-              ["/settings/account/security", "Account security", "Change password, toggle email 2FA, review active sessions."],
-              ["/settings/account/notifications", "Notification rules", "Per-event toggles for in-app inbox vs. mention emails."],
-              ["/settings/account/appearance", "Appearance", "Light, Dark, or System theme synced across workspace."],
-              ["/settings/organization/general", "General org", "Organization name, URL slug, and optional AI opt-in toggle."],
-              ["/settings/organization/members", "Members", "Change roles, set Out of Office, remove members (Owner required for Admins)."],
-              ["/settings/organization/teams", "Teams", "Create teams, manage /teams/[teamId] rosters, view Workload Balancer."],
-              ["/settings/organization/invitations", "Invitations", "Send single or bulk invites, resend pending links, revoke tokens."],
-              ["/settings/organization/modules", "Modules", "Enable/disable modules with dependency confirmation dialogs."],
-              ["/settings/organization/roles", "Roles & Access", "Manage system + custom roles (/roles/[id]), assignments, Access Check, permission log."],
-              ["/settings/organization/audit-log", "Audit Log", "Filterable workspace event stream with CSV export."],
-              ["/settings/organization/automations", "Automations", "Create trigger-action rules and SLA escalations."],
-              ["/settings/organization/danger", "Danger Zone", "Transfer ownership or permanently delete organization (recent sign-in required)."],
+              [
+                "/settings/account/profile",
+                "Personal profile",
+                "Edit name/avatar, download personal GDPR data export, erase account.",
+              ],
+              [
+                "/settings/account/security",
+                "Account security",
+                "Change password, toggle email 2FA, review active sessions.",
+              ],
+              [
+                "/settings/account/notifications",
+                "Notification rules",
+                "Per-event toggles for in-app inbox vs. mention emails.",
+              ],
+              [
+                "/settings/account/appearance",
+                "Appearance",
+                "Light, Dark, or System theme synced across workspace.",
+              ],
+              [
+                "/settings/organization/general",
+                "General org",
+                "Organization name, URL slug, and optional AI opt-in toggle.",
+              ],
+              [
+                "/settings/organization/members",
+                "Members",
+                "Change roles, set Out of Office, remove members (Owner required for Admins).",
+              ],
+              [
+                "/settings/organization/teams",
+                "Teams",
+                "Create teams, manage /teams/[teamId] rosters, view Workload Balancer.",
+              ],
+              [
+                "/settings/organization/invitations",
+                "Invitations",
+                "Send single or bulk invites, resend pending links, revoke tokens.",
+              ],
+              [
+                "/settings/organization/modules",
+                "Modules",
+                "Enable/disable modules with dependency confirmation dialogs.",
+              ],
+              [
+                "/settings/organization/roles",
+                "Roles & Access",
+                "Manage system + custom roles (/roles/[id]), assignments, Access Check, permission log.",
+              ],
+              [
+                "/settings/organization/audit-log",
+                "Audit Log",
+                "Filterable workspace event stream with CSV export.",
+              ],
+              [
+                "/settings/organization/automations",
+                "Automations",
+                "Create trigger-action rules and SLA escalations.",
+              ],
+              [
+                "/settings/organization/danger",
+                "Danger Zone",
+                "Transfer ownership or permanently delete organization (recent sign-in required).",
+              ],
             ],
           },
         ],
@@ -327,9 +430,17 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "permissions",
             rows: [
               { action: "Edit own profile & 2FA", levels: [2, 2, 2, 1] },
-              { action: "Manage members & teams", levels: [2, 2, 0, 0], note: "Admins cannot act on other Admins" },
+              {
+                action: "Manage members & teams",
+                levels: [2, 2, 0, 0],
+                note: "Admins cannot act on other Admins",
+              },
               { action: "Toggle modules & custom roles", levels: [2, 2, 0, 0] },
-              { action: "Transfer ownership / delete org", levels: [2, 0, 0, 0], note: "Owner only" },
+              {
+                action: "Transfer ownership / delete org",
+                levels: [2, 0, 0, 0],
+                note: "Owner only",
+              },
             ],
           },
         ],
@@ -353,8 +464,14 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
       routes: [
         { path: "/projects", label: "Projects directory" },
         { path: "/projects/[slug]", label: "Project workspace & tabs" },
-        { path: "/projects/[slug]/settings/general", label: "Project general settings" },
-        { path: "/projects/[slug]/settings/access", label: "Visibility & project roles" },
+        {
+          path: "/projects/[slug]/settings/general",
+          label: "Project general settings",
+        },
+        {
+          path: "/projects/[slug]/settings/access",
+          label: "Visibility & project roles",
+        },
         { path: "/projects/[slug]/settings/danger", label: "Archive & delete" },
       ],
       keyActions: [
@@ -365,7 +482,8 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
         "Link docs & discussion thread",
         "Archive (read-only) or delete",
       ],
-      outcome: "Clear ownership boundaries, schedule visibility, and automatic key numbering across all tasks.",
+      outcome:
+        "Clear ownership boundaries, schedule visibility, and automatic key numbering across all tasks.",
     },
     keywords: [
       "projects",
@@ -416,11 +534,31 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/projects", "Directory", "Filterable list of active/archived projects, favorites, key prefixes, and New Project dialog."],
-              ["/projects/[slug]", "Project Detail", "Tabs for Summary, Brief, Contributors, Tasks, Linked Docs, Gantt Timeline, Critical Path, Dependency Graph, and Linked Thread."],
-              ["/projects/[slug]/settings/general", "General", "Edit project name, description, key prefix, and owning team."],
-              ["/projects/[slug]/settings/access", "Access", "Switch visibility (Everyone / Owning team / Added people) and manage project-level roles."],
-              ["/projects/[slug]/settings/danger", "Danger Zone", "Archive project into read-only mode or permanently delete."],
+              [
+                "/projects",
+                "Directory",
+                "Filterable list of active/archived projects, favorites, key prefixes, and New Project dialog.",
+              ],
+              [
+                "/projects/[slug]",
+                "Project Detail",
+                "Tabs for Summary, Brief, Contributors, Tasks, Linked Docs, Gantt Timeline, Critical Path, Dependency Graph, and Linked Thread.",
+              ],
+              [
+                "/projects/[slug]/settings/general",
+                "General",
+                "Edit project name, description, key prefix, and owning team.",
+              ],
+              [
+                "/projects/[slug]/settings/access",
+                "Access",
+                "Switch visibility (Everyone / Owning team / Added people) and manage project-level roles.",
+              ],
+              [
+                "/projects/[slug]/settings/danger",
+                "Danger Zone",
+                "Archive project into read-only mode or permanently delete.",
+              ],
             ],
           },
         ],
@@ -437,9 +575,21 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Visibility mode", "Who can view", "Typical use"],
             rows: [
-              ["Everyone", "All organization members", "Company-wide initiatives and shared roadmaps."],
-              ["Owning team", "Members of the assigned team", "Department or squad-specific delivery."],
-              ["Only added people", "Explicit project contributors & Admins/Owner", "Confidential launches, security reviews, or M&A."],
+              [
+                "Everyone",
+                "All organization members",
+                "Company-wide initiatives and shared roadmaps.",
+              ],
+              [
+                "Owning team",
+                "Members of the assigned team",
+                "Department or squad-specific delivery.",
+              ],
+              [
+                "Only added people",
+                "Explicit project contributors & Admins/Owner",
+                "Confidential launches, security reviews, or M&A.",
+              ],
             ],
           },
         ],
@@ -451,10 +601,22 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "Gantt Timeline", body: "Visualizes task start/due ranges across weeks and milestones." },
-              { title: "Critical Path", body: "Automatically highlights the longest chain of dependent tasks that determines the project's earliest finish date." },
-              { title: "Dependency Graph", body: "Interactive node-link view showing which tasks block or depend on others." },
-              { title: "Archive (Read-only)", body: "Completed projects can be archived into read-only mode to preserve history without cluttering active lists." },
+              {
+                title: "Gantt Timeline",
+                body: "Visualizes task start/due ranges across weeks and milestones.",
+              },
+              {
+                title: "Critical Path",
+                body: "Automatically highlights the longest chain of dependent tasks that determines the project's earliest finish date.",
+              },
+              {
+                title: "Dependency Graph",
+                body: "Interactive node-link view showing which tasks block or depend on others.",
+              },
+              {
+                title: "Archive (Read-only)",
+                body: "Completed projects can be archived into read-only mode to preserve history without cluttering active lists.",
+              },
             ],
           },
         ],
@@ -468,7 +630,10 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             rows: [
               { action: "View visible projects", levels: [2, 2, 2, 3] },
               { action: "Create project", levels: [2, 2, 2, 0] },
-              { action: "Edit project settings & visibility", levels: [2, 2, 1, 0] },
+              {
+                action: "Edit project settings & visibility",
+                levels: [2, 2, 1, 0],
+              },
               { action: "Archive or delete project", levels: [2, 2, 0, 0] },
             ],
           },
@@ -507,7 +672,8 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
         "Copy git branch name",
         "Import CSV / Restore trash",
       ],
-      outcome: "Full sprint-to-OKR execution with built-in time tracking and zero-effort git branch naming.",
+      outcome:
+        "Full sprint-to-OKR execution with built-in time tracking and zero-effort git branch naming.",
     },
     keywords: [
       "tasks",
@@ -562,12 +728,36 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/tasks", "Workspace Tasks", "List, Board, and Calendar views; Saved Views; filter/group/sort; Overview & Completed tabs."],
-              ["/tasks/[taskKey]", "Task Detail", "Subtasks, priority, due date (viewer's TZ), assignees, story points, custom fields, blockers, timer, comments, linked doc, Copy branch name."],
-              ["/tasks/goals", "Goals (OKRs)", "Objectives and Key Results (numeric or rolled up from linked tasks) with confidence check-ins."],
-              ["/tasks/timesheet", "Timesheets", "Weekly breakdown of logged time per task and person."],
-              ["/tasks/import", "CSV Import", "Upload CSV, preview mapped columns, validate rows, and bulk-create tasks."],
-              ["/tasks/trash", "Trash", "Recover soft-deleted tasks or permanently purge."],
+              [
+                "/tasks",
+                "Workspace Tasks",
+                "List, Board, and Calendar views; Saved Views; filter/group/sort; Overview & Completed tabs.",
+              ],
+              [
+                "/tasks/[taskKey]",
+                "Task Detail",
+                "Subtasks, priority, due date (viewer's TZ), assignees, story points, custom fields, blockers, timer, comments, linked doc, Copy branch name.",
+              ],
+              [
+                "/tasks/goals",
+                "Goals (OKRs)",
+                "Objectives and Key Results (numeric or rolled up from linked tasks) with confidence check-ins.",
+              ],
+              [
+                "/tasks/timesheet",
+                "Timesheets",
+                "Weekly breakdown of logged time per task and person.",
+              ],
+              [
+                "/tasks/import",
+                "CSV Import",
+                "Upload CSV, preview mapped columns, validate rows, and bulk-create tasks.",
+              ],
+              [
+                "/tasks/trash",
+                "Trash",
+                "Recover soft-deleted tasks or permanently purge.",
+              ],
             ],
           },
         ],
@@ -593,10 +783,22 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           {
             type: "shortcuts",
             items: [
-              { keys: ["⌘", "K"], action: "Open global command palette", scope: "Everywhere" },
+              {
+                keys: ["⌘", "K"],
+                action: "Open global command palette",
+                scope: "Everywhere",
+              },
               { keys: ["C"], action: "Create a new task", scope: "Tasks" },
-              { keys: ["J", "/", "K"], action: "Move selection down / up", scope: "Task list" },
-              { keys: ["Enter"], action: "Open selected task detail", scope: "Task list" },
+              {
+                keys: ["J", "/", "K"],
+                action: "Move selection down / up",
+                scope: "Task list",
+              },
+              {
+                keys: ["Enter"],
+                action: "Open selected task detail",
+                scope: "Task list",
+              },
             ],
           },
         ],
@@ -608,7 +810,10 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           {
             type: "permissions",
             rows: [
-              { action: "View tasks in accessible projects", levels: [2, 2, 2, 3] },
+              {
+                action: "View tasks in accessible projects",
+                levels: [2, 2, 2, 3],
+              },
               { action: "Create tasks", levels: [2, 2, 2, 0] },
               { action: "Edit own / any task", levels: [2, 2, 1, 0] },
               { action: "Assign others", levels: [2, 2, 2, 0] },
@@ -646,7 +851,8 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
         "Generate AI meeting recap",
         "Convert action item to Task",
       ],
-      outcome: "Team availability, recurring ceremonies, and meeting action items all connected to Tasks.",
+      outcome:
+        "Team availability, recurring ceremonies, and meeting action items all connected to Tasks.",
     },
     keywords: [
       "calendar",
@@ -669,8 +875,7 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           time: "0:00",
           seconds: 0,
           title: "Month, Week & Day views",
-          detail:
-            "Switch calendar granularity and view HR time-off overlays.",
+          detail: "Switch calendar granularity and view HR time-off overlays.",
         },
         {
           time: "0:19",
@@ -697,9 +902,21 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
             type: "table",
             headers: ["Route", "Page", "What you see & do"],
             rows: [
-              ["/calendar", "Calendar Grid", "Month, Week, and Day views; color-coded events; approved HR time-off banners; create/edit event modal."],
-              ["/calendar/meetings", "Meetings", "Upcoming and past meetings list with RSVP counts and quick creation."],
-              ["/calendar/meetings/[id]", "Meeting Detail", "Agenda, invitee RSVP list, video link, shared collaborative notes, AI recap generator, and action-item-to-task converter."],
+              [
+                "/calendar",
+                "Calendar Grid",
+                "Month, Week, and Day views; color-coded events; approved HR time-off banners; create/edit event modal.",
+              ],
+              [
+                "/calendar/meetings",
+                "Meetings",
+                "Upcoming and past meetings list with RSVP counts and quick creation.",
+              ],
+              [
+                "/calendar/meetings/[id]",
+                "Meeting Detail",
+                "Agenda, invitee RSVP list, video link, shared collaborative notes, AI recap generator, and action-item-to-task converter.",
+              ],
             ],
           },
         ],
@@ -711,9 +928,18 @@ export const MODULES_CORE_WORK_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "DST-safe repeating events", body: "Repeating events (daily, weekly, monthly, with optional until date) stay pinned to the creator's local wall clock across daylight saving transitions." },
-              { title: "Granular series editing", body: "Edit or delete either a single occurrence or 'this and following' occurrences without breaking past history." },
-              { title: "HR Time-off overlay", body: "Approved leave from the HR module appears directly on the calendar so managers and teammates see availability at a glance." },
+              {
+                title: "DST-safe repeating events",
+                body: "Repeating events (daily, weekly, monthly, with optional until date) stay pinned to the creator's local wall clock across daylight saving transitions.",
+              },
+              {
+                title: "Granular series editing",
+                body: "Edit or delete either a single occurrence or 'this and following' occurrences without breaking past history.",
+              },
+              {
+                title: "HR Time-off overlay",
+                body: "Approved leave from the HR module appears directly on the calendar so managers and teammates see availability at a glance.",
+              },
             ],
           },
         ],

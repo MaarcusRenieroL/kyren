@@ -85,7 +85,10 @@ export function getDocNeighbors(slug: string): {
 }
 
 export function getAllDocPaths(): string[] {
-  return ["/documentation", ...DOC_PAGES.map((page) => `/documentation/${page.slug}`)];
+  return [
+    "/documentation",
+    ...DOC_PAGES.map((page) => `/documentation/${page.slug}`),
+  ];
 }
 
 function extractBlockText(block: DocBlock): string {
@@ -100,10 +103,15 @@ function extractBlockText(block: DocBlock): string {
       return `${block.title} ${block.body}`;
     case "steps":
       return block.items
-        .map((item) => [item.title, item.body, item.note].filter(Boolean).join(" "))
+        .map((item) =>
+          [item.title, item.body, item.note].filter(Boolean).join(" "),
+        )
         .join(" ");
     case "code":
-      return [block.title, ...block.tabs.map((tab) => `${tab.label} ${tab.code}`)]
+      return [
+        block.title,
+        ...block.tabs.map((tab) => `${tab.label} ${tab.code}`),
+      ]
         .filter(Boolean)
         .join(" ");
     case "table":
@@ -120,10 +128,14 @@ function extractBlockText(block: DocBlock): string {
         .join(" ");
     case "shortcuts":
       return block.items
-        .map((item) => `${item.keys.join("+")} ${item.action} ${item.scope ?? ""}`)
+        .map(
+          (item) => `${item.keys.join("+")} ${item.action} ${item.scope ?? ""}`,
+        )
         .join(" ");
     case "accordion":
-      return block.items.map((item) => `${item.question} ${item.answer}`).join(" ");
+      return block.items
+        .map((item) => `${item.question} ${item.answer}`)
+        .join(" ");
     case "links":
       return block.items
         .map((item) => `${item.label} ${item.description}`)

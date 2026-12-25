@@ -16,9 +16,18 @@ export const PLATFORM_PAGES: DocPage[] = [
       audience: "Owners, Admins, and Security teams.",
       routes: [
         { path: "/settings/organization/roles", label: "Role definitions" },
-        { path: "/settings/organization/roles/assignments", label: "Role assignments" },
-        { path: "/settings/organization/roles/access-check", label: "Access Check tool" },
-        { path: "/settings/organization/roles/log", label: "Permission change log" },
+        {
+          path: "/settings/organization/roles/assignments",
+          label: "Role assignments",
+        },
+        {
+          path: "/settings/organization/roles/access-check",
+          label: "Access Check tool",
+        },
+        {
+          path: "/settings/organization/roles/log",
+          label: "Permission change log",
+        },
       ],
       keyActions: [
         "Create custom role",
@@ -26,7 +35,8 @@ export const PLATFORM_PAGES: DocPage[] = [
         "Apply allow/deny override",
         "Run Access Check",
       ],
-      outcome: "Deterministic, explainable access control across every tRPC procedure and REST endpoint.",
+      outcome:
+        "Deterministic, explainable access control across every tRPC procedure and REST endpoint.",
     },
     keywords: [
       "roles",
@@ -79,8 +89,14 @@ export const PLATFORM_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "Access Check explainer", body: "Pick any member and any capability in Settings -> Roles & Access to see a step-by-step trace explaining why the action is allowed or denied." },
-              { title: "Permission change log", body: "Every role edit, assignment, and override is recorded in a dedicated permission change log alongside the workspace Audit Log." },
+              {
+                title: "Access Check explainer",
+                body: "Pick any member and any capability in Settings -> Roles & Access to see a step-by-step trace explaining why the action is allowed or denied.",
+              },
+              {
+                title: "Permission change log",
+                body: "Every role edit, assignment, and override is recorded in a dedicated permission change log alongside the workspace Audit Log.",
+              },
             ],
           },
         ],
@@ -101,11 +117,17 @@ export const PLATFORM_PAGES: DocPage[] = [
       tldr: "Defense-in-depth across auth, network, and storage: email 2FA policies, recent-sign-in re-auth, CIDR IP allow-lists, per-request CSP nonces, AES-256-GCM field encryption, GDPR export/erase, and Legal Hold.",
       audience: "Security officers, Compliance leads, and Admins.",
       routes: [
-        { path: "/settings/account/security", label: "Personal 2FA & sessions" },
+        {
+          path: "/settings/account/security",
+          label: "Personal 2FA & sessions",
+        },
         { path: "/admin/security", label: "Org 2FA & security posture" },
         { path: "/admin/network", label: "IP allow-list (CIDR)" },
         { path: "/admin/retention", label: "GDPR, retention & legal hold" },
-        { path: "/settings/organization/audit-log", label: "Audit log & CSV export" },
+        {
+          path: "/settings/organization/audit-log",
+          label: "Audit log & CSV export",
+        },
       ],
       keyActions: [
         "Require org-wide 2FA",
@@ -114,7 +136,8 @@ export const PLATFORM_PAGES: DocPage[] = [
         "Export/erase GDPR data",
         "Export Audit Log CSV",
       ],
-      outcome: "Audit-ready tenant security with zero plaintext storage of sensitive HR/Payroll secrets.",
+      outcome:
+        "Audit-ready tenant security with zero plaintext storage of sensitive HR/Payroll secrets.",
     },
     keywords: [
       "security",
@@ -135,10 +158,22 @@ export const PLATFORM_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "Email Two-Factor Authentication", body: "Members can enable 2FA personally, or Admins can enforce an organization-wide 'Require two-factor' policy." },
-              { title: "Recent-sign-in verification", body: "High-risk operations (deleting an organization, transferring ownership, changing security settings) require a recent sign-in." },
-              { title: "IP Allow-List", body: "Restrict workspace access to approved CIDR ranges in Admin -> Network." },
-              { title: "Strict CSP & Rate Limits", body: "Every page response receives a fresh cryptographic nonce in Content-Security-Policy, paired with database-backed rate limiting on auth and API endpoints." },
+              {
+                title: "Email Two-Factor Authentication",
+                body: "Members can enable 2FA personally, or Admins can enforce an organization-wide 'Require two-factor' policy.",
+              },
+              {
+                title: "Recent-sign-in verification",
+                body: "High-risk operations (deleting an organization, transferring ownership, changing security settings) require a recent sign-in.",
+              },
+              {
+                title: "IP Allow-List",
+                body: "Restrict workspace access to approved CIDR ranges in Admin -> Network.",
+              },
+              {
+                title: "Strict CSP & Rate Limits",
+                body: "Every page response receives a fresh cryptographic nonce in Content-Security-Policy, paired with database-backed rate limiting on auth and API endpoints.",
+              },
             ],
           },
         ],
@@ -155,11 +190,31 @@ export const PLATFORM_PAGES: DocPage[] = [
             type: "table",
             headers: ["Control", "Where", "Behavior"],
             rows: [
-              ["Personal data export / erase", "Settings -> Profile", "Members can export or request erasure of their own personal data."],
-              ["Admin GDPR export / erase", "Admin -> Retention", "Admins can export or erase a specific person's data across the org."],
-              ["Data retention policies", "Admin -> Retention", "Automatically purge expired records on schedule."],
-              ["Legal hold", "Admin -> Retention", "Freezes matching records so neither users nor retention jobs can delete them."],
-              ["Audit Log CSV export", "Settings / Admin -> Audit Log", "Filterable, immutable trail exportable to CSV."],
+              [
+                "Personal data export / erase",
+                "Settings -> Profile",
+                "Members can export or request erasure of their own personal data.",
+              ],
+              [
+                "Admin GDPR export / erase",
+                "Admin -> Retention",
+                "Admins can export or erase a specific person's data across the org.",
+              ],
+              [
+                "Data retention policies",
+                "Admin -> Retention",
+                "Automatically purge expired records on schedule.",
+              ],
+              [
+                "Legal hold",
+                "Admin -> Retention",
+                "Freezes matching records so neither users nor retention jobs can delete them.",
+              ],
+              [
+                "Audit Log CSV export",
+                "Settings / Admin -> Audit Log",
+                "Filterable, immutable trail exportable to CSV.",
+              ],
             ],
           },
         ],
@@ -181,7 +236,10 @@ export const PLATFORM_PAGES: DocPage[] = [
       audience: "All workspace members.",
       routes: [
         { path: "/inbox", label: "Notification inbox" },
-        { path: "/settings/account/notifications", label: "Delivery preferences" },
+        {
+          path: "/settings/account/notifications",
+          label: "Delivery preferences",
+        },
       ],
       keyActions: [
         "Open ⌘K command palette",
@@ -189,9 +247,17 @@ export const PLATFORM_PAGES: DocPage[] = [
         "Mark notifications read",
         "Toggle mention emails",
       ],
-      outcome: "Fast keyboard-first navigation without leaking private project records in search.",
+      outcome:
+        "Fast keyboard-first navigation without leaking private project records in search.",
     },
-    keywords: ["search", "command palette", "cmd+k", "notifications", "inbox", "mentions"],
+    keywords: [
+      "search",
+      "command palette",
+      "cmd+k",
+      "notifications",
+      "inbox",
+      "mentions",
+    ],
     sections: [
       {
         id: "command-palette",
@@ -204,8 +270,16 @@ export const PLATFORM_PAGES: DocPage[] = [
           {
             type: "shortcuts",
             items: [
-              { keys: ["⌘", "K"], action: "Open workspace command palette", scope: "Workspace" },
-              { keys: ["Ctrl", "K"], action: "Open workspace command palette (Windows/Linux)", scope: "Workspace" },
+              {
+                keys: ["⌘", "K"],
+                action: "Open workspace command palette",
+                scope: "Workspace",
+              },
+              {
+                keys: ["Ctrl", "K"],
+                action: "Open workspace command palette (Windows/Linux)",
+                scope: "Workspace",
+              },
               { keys: ["Esc"], action: "Close palette", scope: "Modal" },
             ],
           },
@@ -218,8 +292,14 @@ export const PLATFORM_PAGES: DocPage[] = [
           {
             type: "list",
             items: [
-              { title: "In-app inbox (/inbox)", body: "Aggregates @mentions, task assignments, comment replies, and newly unblocked tasks." },
-              { title: "Per-person preferences", body: "Tune which event categories trigger in-app alerts or email notifications (such as mention emails)." },
+              {
+                title: "In-app inbox (/inbox)",
+                body: "Aggregates @mentions, task assignments, comment replies, and newly unblocked tasks.",
+              },
+              {
+                title: "Per-person preferences",
+                body: "Tune which event categories trigger in-app alerts or email notifications (such as mention emails).",
+              },
             ],
           },
         ],
@@ -240,7 +320,10 @@ export const PLATFORM_PAGES: DocPage[] = [
       tldr: "Automate repetitive triage and handoffs using event triggers (task status, subtasks done, blockers resolved, due dates, chat keywords) paired with instant workspace actions.",
       audience: "Project leads, Support managers, and Admins.",
       routes: [
-        { path: "/settings/organization/automations", label: "Automation rules builder" },
+        {
+          path: "/settings/organization/automations",
+          label: "Automation rules builder",
+        },
       ],
       keyActions: [
         "Create trigger-action rule",
@@ -248,9 +331,17 @@ export const PLATFORM_PAGES: DocPage[] = [
         "Post alert to Chat channel",
         "Escalate SLA breaches",
       ],
-      outcome: "Consistent handoffs and proactive SLA escalation without custom scripts.",
+      outcome:
+        "Consistent handoffs and proactive SLA escalation without custom scripts.",
     },
-    keywords: ["automations", "triggers", "actions", "sla", "escalation", "rules"],
+    keywords: [
+      "automations",
+      "triggers",
+      "actions",
+      "sla",
+      "escalation",
+      "rules",
+    ],
     sections: [
       {
         id: "triggers-and-actions",
@@ -300,7 +391,8 @@ export const PLATFORM_PAGES: DocPage[] = [
         "Generate Living Spec",
         "Summarize chat/tickets/meetings",
       ],
-      outcome: "Zero external AI calls by default; full admin opt-in control when enabled.",
+      outcome:
+        "Zero external AI calls by default; full admin opt-in control when enabled.",
     },
     keywords: [
       "ai",
@@ -328,10 +420,19 @@ export const PLATFORM_PAGES: DocPage[] = [
             headers: ["Module", "AI Capability"],
             rows: [
               ["Search", "Semantic search across workspace knowledge."],
-              ["Tasks", "Story-point estimation suggestions from task context."],
-              ["Tickets", "Automated ticket triage and concise ticket summaries."],
+              [
+                "Tasks",
+                "Story-point estimation suggestions from task context.",
+              ],
+              [
+                "Tickets",
+                "Automated ticket triage and concise ticket summaries.",
+              ],
               ["Chat", "Channel catch-up digests and message translation."],
-              ["Calendar / Meetings", "Structured meeting recaps from shared notes."],
+              [
+                "Calendar / Meetings",
+                "Structured meeting recaps from shared notes.",
+              ],
               ["Docs", "Living Spec generator linked to active tasks."],
             ],
           },
