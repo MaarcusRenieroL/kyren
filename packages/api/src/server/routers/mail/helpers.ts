@@ -25,6 +25,9 @@ import {
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
+import { publishOrgEvent } from "../../event-bus";
+import { sendAutoRepliesForMessage } from "../../mail-autoresponder";
+import { deliverExternalMail } from "../../mail-external";
 import {
   permissionProcedure,
   router,
@@ -32,7 +35,23 @@ import {
 } from "../../trpc";
 
 export const uuid = z.string().uuid();
-export const folders = ["inbox", "starred", "sent", "drafts", "trash"] as const;
+export const folders = [
+  "inbox",
+  "starred",
+  "snoozed",
+  "scheduled",
+  "sent",
+  "drafts",
+  "archive",
+  "trash",
+] as const;
+
+const emailSchema = z
+  .string()
+  .trim()
+  .email()
+  .max(254)
+  .transform((value) => value.toLowerCase());
 
 /** Messages per page of a folder. */
 export const PAGE = 50;
@@ -44,9 +63,14 @@ export const draftInput = z.object({
   id: uuid.optional(),
   to: z.array(uuid).max(50).default([]),
   cc: z.array(uuid).max(50).default([]),
+  bcc: z.array(uuid).max(50).default([]),
+  externalTo: z.array(emailSchema).max(50).default([]),
+  externalCc: z.array(emailSchema).max(50).default([]),
+  externalBcc: z.array(emailSchema).max(50).default([]),
   subject: z.string().max(300).default(""),
   body: z.string().max(50_000).default(""),
   replyToId: uuid.optional(),
+  scheduledFor: z.coerce.date().nullable().optional(),
   /** Files uploaded for this message (see `files.mailRegister`). */
   fileIds: z.array(uuid).max(10).default([]),
 });
@@ -123,7 +147,7 @@ export async function writeMessage(
   send: boolean,
 ) {
   const memberId = await currentMemberId(ctx);
-  const recipientIds = [...new Set([...input.to, ...input.cc])];
+  const recipientIds = [...new Set([...input.to, ...input.cc, ...input.bcc])];
 
   if (recipientIds.length) {
     const known = await nameMap(ctx, recipientIds);
@@ -136,23 +160,48 @@ export async function writeMessage(
     }
   }
 
-  if (send && !input.to.length) {
+  const externalTo = [...new Set(input.externalTo)];
+  const externalCc = [...new Set(input.externalCc)].filter(
+    (addr) => !externalTo.includes(addr),
+  );
+  const externalBcc = [...new Set(input.externalBcc)].filter(
+    (addr) => !externalTo.includes(addr) && !externalCc.includes(addr),
+  );
+
+  const isScheduled = Boolean(!send && input.scheduledFor);
+  const needsContent = send || isScheduled;
+
+  if (
+    needsContent &&
+    !input.to.length &&
+    !input.bcc.length &&
+    !externalTo.length &&
+    !externalBcc.length
+  ) {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "Add at least one recipient.",
     });
   }
 
-  if (send && !input.subject.trim() && !input.body.trim()) {
+  if (needsContent && !input.subject.trim() && !input.body.trim()) {
     throw new TRPCError({
       code: "BAD_REQUEST",
       message: "Write a subject or a message first.",
     });
   }
 
+  if (isScheduled && input.scheduledFor!.getTime() <= Date.now()) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Pick a future date and time.",
+    });
+  }
+
   const existingId = input.id;
   const id = existingId ?? randomUUID();
   let threadId: string | undefined;
+  let parentExternalMessageId: string | null = null;
 
   if (input.replyToId) {
     const original = await visibleMessage(ctx, memberId, input.replyToId);
@@ -162,6 +211,7 @@ export async function writeMessage(
     }
 
     threadId = original.message.threadId;
+    parentExternalMessageId = original.message.externalMessageId;
   }
 
   // Only files this person uploaded for mail, in this organization.
@@ -190,12 +240,23 @@ export async function writeMessage(
   }
 
   const now = new Date();
+  const hasExternal =
+    externalTo.length > 0 || externalCc.length > 0 || externalBcc.length > 0;
+  const externalMessageId =
+    (send || isScheduled) && hasExternal ? `<${id}@kyren.mail>` : undefined;
   const values = {
     subject: input.subject.trim(),
     body: input.body,
+    externalTo,
+    externalCc,
+    externalBcc,
+    ...(externalMessageId ? { externalMessageId } : {}),
+    scheduledFor: send ? null : (input.scheduledFor ?? null),
     updatedAt: now,
     ...(send ? { sentAt: now } : {}),
   };
+
+  let finalThreadId = threadId ?? id;
 
   // Message and recipients change together or not at all.
   await ctx.db.transaction(async (tx) => {
@@ -213,7 +274,10 @@ export async function writeMessage(
             isNull(mailMessages.sentAt),
           ),
         )
-        .returning({ id: mailMessages.id });
+        .returning({
+          id: mailMessages.id,
+          threadId: mailMessages.threadId,
+        });
 
       if (!draft) {
         // Only the sender learns that their own message went out already.
@@ -237,13 +301,14 @@ export async function writeMessage(
           : new TRPCError({ code: "NOT_FOUND", message: "Draft not found." });
       }
 
+      finalThreadId = draft.threadId;
       await tx.delete(mailRecipients).where(eq(mailRecipients.messageId, id));
     } else {
       await tx.insert(mailMessages).values({
         id,
         organizationId: ctx.activeOrganization.id,
         senderMemberId: memberId,
-        threadId: threadId ?? id,
+        threadId: finalThreadId,
         ...values,
       });
     }
@@ -251,6 +316,9 @@ export async function writeMessage(
     const toIds = [...new Set(input.to)];
     const ccIds = [...new Set(input.cc)].filter(
       (value) => !toIds.includes(value),
+    );
+    const bccIds = [...new Set(input.bcc)].filter(
+      (value) => !toIds.includes(value) && !ccIds.includes(value),
     );
     const rows = [
       ...toIds.map((memberIdValue) => ({
@@ -260,6 +328,10 @@ export async function writeMessage(
       ...ccIds.map((memberIdValue) => ({
         memberId: memberIdValue,
         kind: "cc",
+      })),
+      ...bccIds.map((memberIdValue) => ({
+        memberId: memberIdValue,
+        kind: "bcc",
       })),
     ];
 
@@ -281,6 +353,54 @@ export async function writeMessage(
       );
     }
   });
+
+  if (send) {
+    if (recipientIds.length) {
+      const recipientUsers = await ctx.db
+        .select({ userId: members.userId })
+        .from(members)
+        .where(
+          and(
+            eq(members.organizationId, ctx.activeOrganization.id),
+            inArray(members.id, recipientIds),
+          ),
+        );
+      const allowedUserIds = recipientUsers
+        .map((r) => r.userId)
+        .filter((uid) => uid !== ctx.user.id);
+
+      if (allowedUserIds.length) {
+        void publishOrgEvent(ctx.activeOrganization.id, {
+          type: "mail.received",
+          messageId: id,
+          threadId: finalThreadId,
+          allowedUserIds,
+        });
+      }
+
+      await sendAutoRepliesForMessage(ctx.db, {
+        organizationId: ctx.activeOrganization.id,
+        threadId: finalThreadId,
+        senderMemberId: memberId,
+        subject: input.subject.trim(),
+        recipientMemberIds: recipientIds,
+      }).catch(() => undefined);
+    }
+
+    if (hasExternal) {
+      await deliverExternalMail(ctx.db, ctx.activeOrganization.id, {
+        to: externalTo,
+        cc: externalCc,
+        bcc: externalBcc,
+        fallbackReplyTo: ctx.user.email,
+        senderName: ctx.user.name || ctx.user.email,
+        subject: input.subject.trim(),
+        body: input.body,
+        messageIdHeader: externalMessageId,
+        inReplyTo: parentExternalMessageId ?? undefined,
+      });
+    }
+  }
 
   return { id };
 }

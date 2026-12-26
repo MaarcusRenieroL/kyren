@@ -90,13 +90,25 @@ const recordsNothing: Record<string, string> = {
   "whiteboard.presence":
     'A passing "who is looking at this board" signal, kept in memory only.',
   "tickets.reply": "A reply is part of the ticket thread, which shows it.",
-  "hr.leaveRequest": "A personal request; the decision on it is audited.",
-  "hr.leaveCancel": "Withdraws the caller's own pending request.",
   "mail.saveDraft": "A personal unsent draft.",
   "mail.send":
     "Private messages are not logged, so administrators never read them.",
   "mail.update": "Personal read, star and trash marks on your own mail.",
   "mail.purge": "Removes a message from your own mailbox only.",
+  "mail.emptyTrash": "Empties the caller's own trash folder only.",
+  "mail.createLabel": "Creates a personal label in the caller's own mailbox.",
+  "mail.deleteLabel": "Removes a personal label from the caller's own mailbox.",
+  "mail.toggleLabel":
+    "Applies or removes a personal label on the caller's own mail.",
+  "mail.saveSignature": "Updates the caller's personal email signature.",
+  "mail.cancelSchedule":
+    "Cancels the caller's own scheduled message before delivery.",
+  "mail.createTemplate":
+    "Saves a personal reply template in the caller's own mailbox.",
+  "mail.deleteTemplate":
+    "Deletes a personal reply template from the caller's own mailbox.",
+  "mail.saveAutoResponder":
+    "Updates the caller's personal out-of-office auto-responder.",
   "custodian.runSweep":
     "Rebuilds the doc mention links a doc save keeps in step; a doc save records no link event either.",
 };

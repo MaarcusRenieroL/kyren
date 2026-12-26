@@ -4,10 +4,13 @@ import {
   asc,
   desc,
   eq,
+  exists,
+  gt,
   ilike,
   inArray,
   isNotNull,
   isNull,
+  lte,
   or,
   sql,
   type SQL,
@@ -15,6 +18,8 @@ import {
 import {
   files,
   mailAttachments,
+  mailLabels,
+  mailMessageLabels,
   mailMessages,
   mailRecipients,
   members,
@@ -40,6 +45,10 @@ export const mailListProcedures = {
       z.object({
         folder: z.enum(folders),
         search: z.string().trim().max(120).optional(),
+        labelId: uuid.optional(),
+        unreadOnly: z.boolean().optional(),
+        hasAttachments: z.boolean().optional(),
+        grouped: z.boolean().optional(),
         /** The `nextCursor` of the previous page, for older messages. */
         cursor: z
           .string()
@@ -51,6 +60,7 @@ export const mailListProcedures = {
     )
     .query(async ({ ctx, input }) => {
       const memberId = await currentMemberId(ctx);
+      const now = new Date();
       // Newest first, by time then id, so messages sent in the same
       // millisecond are never skipped or repeated between pages.
       const [cursorAt, cursorId] = input.cursor?.split("|") ?? [];
@@ -60,14 +70,56 @@ export const mailListProcedures = {
           : undefined;
       const sentAt = sql`${mailMessages.sentAt}`;
       const shownAt = sql`coalesce(${mailMessages.sentAt}, ${mailMessages.updatedAt})`;
-      const escaped = input.search?.replace(/[\\%_]/g, "\\$&");
+      const escaped = input.search ? likePattern(input.search) : undefined;
       const match = escaped
         ? or(
-            ilike(mailMessages.subject, `%${escaped}%`),
-            ilike(mailMessages.body, `%${escaped}%`),
+            ilike(mailMessages.subject, escaped),
+            ilike(mailMessages.body, escaped),
+            ilike(mailMessages.externalFromEmail, escaped),
+            ilike(mailMessages.externalFromName, escaped),
+            exists(
+              ctx.db
+                .select({ one: sql`1` })
+                .from(members)
+                .innerJoin(users, eq(users.id, members.userId))
+                .where(
+                  and(
+                    eq(members.id, mailMessages.senderMemberId),
+                    or(ilike(users.name, escaped), ilike(users.email, escaped)),
+                  ),
+                ),
+            ),
           )
         : undefined;
       const org = eq(mailMessages.organizationId, ctx.activeOrganization.id);
+      const labelFilter = input.labelId
+        ? exists(
+            ctx.db
+              .select({ one: sql`1` })
+              .from(mailMessageLabels)
+              .where(
+                and(
+                  eq(mailMessageLabels.messageId, mailMessages.id),
+                  eq(mailMessageLabels.labelId, input.labelId),
+                  eq(mailMessageLabels.memberId, memberId),
+                ),
+              ),
+          )
+        : undefined;
+      const attachmentFilter = input.hasAttachments
+        ? exists(
+            ctx.db
+              .select({ one: sql`1` })
+              .from(mailAttachments)
+              .innerJoin(files, eq(files.id, mailAttachments.fileId))
+              .where(
+                and(
+                  eq(mailAttachments.messageId, mailMessages.id),
+                  isNull(files.deletedAt),
+                ),
+              ),
+          )
+        : undefined;
 
       type Item = {
         id: string;
@@ -75,19 +127,33 @@ export const mailListProcedures = {
         subject: string;
         snippet: string;
         senderId: string | null;
+        externalFrom: string | null;
+        externalTo: string[];
         toIds: string[];
         at: Date;
         unread: boolean;
         starred: boolean;
+        archived: boolean;
+        snoozedUntil: Date | null;
+        scheduledFor: Date | null;
         draft: boolean;
       };
       const items = new Map<string, Item>();
-      const wantsReceived = ["inbox", "starred", "trash"].includes(
-        input.folder,
-      );
-      const wantsSent = ["sent", "drafts", "starred", "trash"].includes(
-        input.folder,
-      );
+      const wantsReceived = [
+        "inbox",
+        "starred",
+        "snoozed",
+        "archive",
+        "trash",
+      ].includes(input.folder);
+      const wantsSent = [
+        "sent",
+        "drafts",
+        "scheduled",
+        "starred",
+        "archive",
+        "trash",
+      ].includes(input.folder);
 
       if (wantsReceived) {
         const rows = await ctx.db
@@ -101,15 +167,34 @@ export const mailListProcedures = {
             and(
               org,
               match,
+              labelFilter,
+              attachmentFilter,
               eq(mailRecipients.memberId, memberId),
               isNotNull(mailMessages.sentAt),
               isNull(mailRecipients.purgedAt),
               input.folder === "trash"
                 ? isNotNull(mailRecipients.trashedAt)
                 : isNull(mailRecipients.trashedAt),
+              input.folder === "archive"
+                ? isNotNull(mailRecipients.archivedAt)
+                : input.folder === "inbox"
+                  ? isNull(mailRecipients.archivedAt)
+                  : undefined,
+              input.folder === "inbox"
+                ? or(
+                    isNull(mailRecipients.snoozedUntil),
+                    lte(mailRecipients.snoozedUntil, now),
+                  )
+                : input.folder === "snoozed"
+                  ? and(
+                      isNotNull(mailRecipients.snoozedUntil),
+                      gt(mailRecipients.snoozedUntil, now),
+                    )
+                  : undefined,
               input.folder === "starred"
                 ? eq(mailRecipients.starred, true)
                 : undefined,
+              input.unreadOnly ? isNull(mailRecipients.readAt) : undefined,
               olderThan(sentAt),
             ),
           )
@@ -126,16 +211,23 @@ export const mailListProcedures = {
             subject: message.subject,
             snippet: snippet(message.body),
             senderId: message.senderMemberId,
+            externalFrom: message.externalFromName
+              ? `${message.externalFromName} <${message.externalFromEmail}>`
+              : message.externalFromEmail,
+            externalTo: message.externalTo,
             toIds: [],
             at: message.sentAt!,
             unread: !rec.readAt,
             starred: rec.starred,
+            archived: Boolean(rec.archivedAt),
+            snoozedUntil: rec.snoozedUntil,
+            scheduledFor: null,
             draft: false,
           });
         }
       }
 
-      if (wantsSent) {
+      if (wantsSent && !input.unreadOnly) {
         const rows = await ctx.db
           .select()
           .from(mailMessages)
@@ -143,16 +235,31 @@ export const mailListProcedures = {
             and(
               org,
               match,
+              labelFilter,
+              attachmentFilter,
               eq(mailMessages.senderMemberId, memberId),
               isNull(mailMessages.senderPurgedAt),
               input.folder === "drafts"
-                ? isNull(mailMessages.sentAt)
-                : input.folder === "trash"
-                  ? undefined
-                  : isNotNull(mailMessages.sentAt),
+                ? and(
+                    isNull(mailMessages.sentAt),
+                    isNull(mailMessages.scheduledFor),
+                  )
+                : input.folder === "scheduled"
+                  ? and(
+                      isNull(mailMessages.sentAt),
+                      isNotNull(mailMessages.scheduledFor),
+                    )
+                  : input.folder === "trash"
+                    ? undefined
+                    : isNotNull(mailMessages.sentAt),
               input.folder === "trash"
                 ? isNotNull(mailMessages.senderTrashedAt)
                 : isNull(mailMessages.senderTrashedAt),
+              input.folder === "archive"
+                ? isNotNull(mailMessages.senderArchivedAt)
+                : input.folder === "sent"
+                  ? isNull(mailMessages.senderArchivedAt)
+                  : undefined,
               input.folder === "starred"
                 ? eq(mailMessages.senderStarred, true)
                 : undefined,
@@ -173,39 +280,101 @@ export const mailListProcedures = {
             subject: message.subject,
             snippet: snippet(message.body),
             senderId: message.senderMemberId,
+            externalFrom: null,
+            externalTo: message.externalTo,
             toIds: [],
             at: message.sentAt ?? message.updatedAt,
             unread: false,
             starred: message.senderStarred,
+            archived: Boolean(message.senderArchivedAt),
+            snoozedUntil: null,
+            scheduledFor: message.scheduledFor,
             draft: !message.sentAt,
           });
         }
       }
 
-      const sorted = [...items.values()].sort(
+      let sorted = [...items.values()].sort(
         (a, b) => +b.at - +a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
       );
+      const threadCounts = new Map<string, number>();
+
+      if (input.grouped) {
+        const groupedMap = new Map<string, Item>();
+        for (const item of sorted) {
+          threadCounts.set(
+            item.threadId,
+            (threadCounts.get(item.threadId) ?? 0) + 1,
+          );
+          const existing = groupedMap.get(item.threadId);
+          if (!existing) {
+            groupedMap.set(item.threadId, { ...item });
+          } else {
+            if (item.unread) existing.unread = true;
+            if (item.starred) existing.starred = true;
+          }
+        }
+        sorted = [...groupedMap.values()];
+      }
+
       const list = sorted.slice(0, PAGE);
       const last = list[list.length - 1];
       const nextCursor =
         sorted.length > PAGE && last
           ? `${last.at.toISOString()}|${last.id}`
           : null;
-      const recipients = list.length
-        ? await ctx.db
-            .select({
-              messageId: mailRecipients.messageId,
-              memberId: mailRecipients.memberId,
-              kind: mailRecipients.kind,
-            })
-            .from(mailRecipients)
-            .where(
-              inArray(
-                mailRecipients.messageId,
-                list.map((item) => item.id),
+      const listIds = list.map((item) => item.id);
+      const [recipients, attCounts, labelRows] = listIds.length
+        ? await Promise.all([
+            ctx.db
+              .select({
+                messageId: mailRecipients.messageId,
+                memberId: mailRecipients.memberId,
+                kind: mailRecipients.kind,
+              })
+              .from(mailRecipients)
+              .where(inArray(mailRecipients.messageId, listIds)),
+            ctx.db
+              .select({ messageId: mailAttachments.messageId })
+              .from(mailAttachments)
+              .innerJoin(files, eq(files.id, mailAttachments.fileId))
+              .where(
+                and(
+                  inArray(mailAttachments.messageId, listIds),
+                  isNull(files.deletedAt),
+                ),
               ),
-            )
-        : [];
+            ctx.db
+              .select({
+                messageId: mailMessageLabels.messageId,
+                id: mailLabels.id,
+                name: mailLabels.name,
+                color: mailLabels.color,
+              })
+              .from(mailMessageLabels)
+              .innerJoin(
+                mailLabels,
+                eq(mailLabels.id, mailMessageLabels.labelId),
+              )
+              .where(
+                and(
+                  inArray(mailMessageLabels.messageId, listIds),
+                  eq(mailMessageLabels.memberId, memberId),
+                ),
+              ),
+          ])
+        : [[], [], []];
+
+      const hasAttSet = new Set(attCounts.map((r) => r.messageId));
+      const labelsByMsg = new Map<
+        string,
+        { id: string; name: string; color: string }[]
+      >();
+      for (const row of labelRows) {
+        const arr = labelsByMsg.get(row.messageId) ?? [];
+        arr.push({ id: row.id, name: row.name, color: row.color });
+        labelsByMsg.set(row.messageId, arr);
+      }
 
       for (const row of recipients) {
         if (row.kind === "to")
@@ -229,12 +398,26 @@ export const mailListProcedures = {
           threadId: item.threadId,
           subject: item.subject || "(no subject)",
           snippet: item.snippet,
-          from: item.senderId === memberId ? "Me" : label(item.senderId),
-          to: item.toIds.map(label),
+          from: item.externalFrom
+            ? item.externalFrom
+            : item.senderId === memberId
+              ? "Me"
+              : label(item.senderId),
+          to: [...item.toIds.map(label), ...item.externalTo],
           at: item.at.toISOString(),
           unread: item.unread,
           starred: item.starred,
+          archived: item.archived,
+          snoozedUntil: item.snoozedUntil
+            ? item.snoozedUntil.toISOString()
+            : null,
+          scheduledFor: item.scheduledFor
+            ? item.scheduledFor.toISOString()
+            : null,
           draft: item.draft,
+          hasAttachments: hasAttSet.has(item.id),
+          labels: labelsByMsg.get(item.id) ?? [],
+          threadCount: threadCounts.get(item.threadId) ?? 1,
         })),
         nextCursor,
       };
