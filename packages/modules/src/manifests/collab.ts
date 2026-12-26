@@ -58,7 +58,7 @@ export const collabManifests: readonly ModuleManifest[] = [
               {
                 label: "Trash",
                 href: "/docs/trash",
-                permission: "docs.view",
+                permission: "docs.restore",
                 icon: "Trash2",
               },
             ],
