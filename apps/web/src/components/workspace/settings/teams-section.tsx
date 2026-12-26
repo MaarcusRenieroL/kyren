@@ -53,48 +53,20 @@ export function TeamsSection({ permissions }: TeamsSectionProps) {
   async function loadTeams() {
     setIsLoading(true);
     try {
-      const [teamList, memberList] = await Promise.all([
+      const [teamList, memberList, rawScopeCounts] = await Promise.all([
         trpc.team.getAll.query(),
         trpc.team.getAvailableMembers.query(),
-      ]);
-      const [projectList, taskList, docList] = await Promise.all([
-        trpc.project.getProjectsByOrgId.query().catch(() => []),
-        trpc.task.getTasksByOrgId.query({}).catch(() => []),
-        trpc.docs.getAll.query({}).catch(() => []),
+        trpc.team.getScopeCounts.query().catch((): TeamScopeCounts => ({})),
       ]);
       const nextScopeCounts: TeamScopeCounts = {};
 
       for (const team of teamList) {
-        nextScopeCounts[team.id] = {
+        nextScopeCounts[team.id] = rawScopeCounts[team.id] ?? {
           projects: 0,
           archived: 0,
           tasks: 0,
           docs: 0,
         };
-      }
-
-      for (const project of projectList) {
-        if (project.teamId) {
-          const counts = nextScopeCounts[project.teamId];
-          if (counts) {
-            counts.projects += 1;
-            if (project.archivedAt) counts.archived += 1;
-          }
-        }
-      }
-
-      for (const task of taskList) {
-        if (task.teamId && task.status !== "done") {
-          const counts = nextScopeCounts[task.teamId];
-          if (counts) counts.tasks += 1;
-        }
-      }
-
-      for (const doc of docList) {
-        if (doc.teamId) {
-          const counts = nextScopeCounts[doc.teamId];
-          if (counts) counts.docs += 1;
-        }
       }
 
       setTeams(teamList);

@@ -106,7 +106,11 @@ export const InviteForm: FC<InviteFormProps> = ({ organizationName }) => {
         return;
       }
 
-      if (await sendAll(pending.map((chip) => chip.toLowerCase()))) {
+      const uniquePending = [
+        ...new Set(pending.map((chip) => chip.toLowerCase())),
+      ];
+
+      if (await sendAll(uniquePending)) {
         setChips([]);
       }
 

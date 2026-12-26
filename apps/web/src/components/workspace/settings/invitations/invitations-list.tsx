@@ -31,6 +31,9 @@ export const InvitationsList: FC<InvitationsListProps> = ({
   const canResend = usePermission("invitations.resend");
   const canCancel = usePermission("invitations.cancel");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "pending" | "expired" | "accepted"
+  >("all");
   const [clientNow, setClientNow] = useState<number | null>(initialNow ?? null);
 
   useEffect(() => {
@@ -47,6 +50,10 @@ export const InvitationsList: FC<InvitationsListProps> = ({
     (invitation) =>
       invitation.status === "pending" || invitation.status === "accepted",
   );
+  const filteredSent =
+    statusFilter === "all"
+      ? sent
+      : sent.filter((invitation) => stateOf(invitation, now) === statusFilter);
   const pendingCount = sent.filter(
     (invitation) => stateOf(invitation, now) === "pending",
   ).length;
@@ -84,18 +91,43 @@ export const InvitationsList: FC<InvitationsListProps> = ({
   return (
     <section
       aria-labelledby="sent-title"
-      className={cn("flex flex-col gap-2", !canInvite && "lg:col-span-2")}
+      className={cn(
+        "tile flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-5",
+        !canInvite && "lg:col-span-2",
+      )}
     >
-      <h2 id="sent-title" className="flex items-center gap-2 font-semibold">
-        Sent invites
-        <span className="font-mono text-xs font-normal text-ink-3">
-          {pendingCount}
-        </span>
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="sent-title" className="flex items-center gap-2 font-semibold">
+          Sent invites
+          <span className="rounded-full bg-sunken px-2 py-0.5 font-mono text-xs font-normal text-ink-2">
+            {pendingCount}
+          </span>
+        </h2>
+        {sent.length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {(["all", "pending", "expired", "accepted"] as const).map((tab) => (
+              <Button
+                key={tab}
+                type="button"
+                variant="custom"
+                onClick={() => setStatusFilter(tab)}
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs capitalize transition-colors",
+                  statusFilter === tab
+                    ? "bg-ink font-medium text-ink-inverse"
+                    : "text-ink-2 hover:bg-hover hover:text-ink",
+                )}
+              >
+                {tab}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
-      {sent.length > 0 ? (
+      {filteredSent.length > 0 ? (
         <ul className="flex flex-col">
-          {sent.map((invitation) => {
+          {filteredSent.map((invitation) => {
             const state = stateOf(invitation, now);
             const left = invitation.expiresAt
               ? Math.ceil(
@@ -154,7 +186,7 @@ export const InvitationsList: FC<InvitationsListProps> = ({
                     )}
                   >
                     {state === "accepted"
-                      ? `Joined ${shortDate(invitation.createdAt)}`
+                      ? "Accepted"
                       : state === "expired"
                         ? shortDate(invitation.expiresAt!)
                         : left === null

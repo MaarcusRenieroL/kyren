@@ -31,13 +31,18 @@ export function SettingsHeader({
     >
       <header className="flex flex-col gap-1.5">
         <span
-          className={cn("eyebrow", tone === "danger" && "text-danger-text")}
+          className={cn(
+            "eyebrow tracking-[0.08em]",
+            tone === "danger" && "text-danger-text",
+          )}
         >
           {eyebrow}
         </span>
-        <h2 className="text-[22px] leading-7 font-semibold">{title}</h2>
+        <h2 className="font-display text-2xl leading-7 font-semibold tracking-tight text-ink">
+          {title}
+        </h2>
         {description ? (
-          <p className="w-full text-[15px] leading-[22px] text-ink-2">
+          <p className="max-w-2xl text-sm leading-6 text-ink-2">
             {description}
           </p>
         ) : null}
@@ -59,8 +64,8 @@ export function SettingsTile({
   return (
     <section
       className={cn(
-        "tile divide-y divide-hairline/70 overflow-hidden",
-        tone === "danger" && "border-danger/40",
+        "tile divide-y divide-hairline/60 overflow-hidden rounded-xl border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]",
+        tone === "danger" && "border-danger/35",
         className,
       )}
     >
@@ -86,17 +91,17 @@ export function SettingsRow({
   return (
     <div
       className={cn(
-        "grid gap-2 px-[22px] py-[18px] sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-6",
+        "grid items-start gap-2.5 px-6 py-5 sm:grid-cols-[220px_minmax(0,1fr)] sm:gap-8",
         className,
       )}
     >
       <div className="flex flex-col gap-0.5">
         {htmlFor ? (
-          <Label htmlFor={htmlFor} className="text-sm font-medium">
+          <Label htmlFor={htmlFor} className="text-sm font-medium text-ink">
             {label}
           </Label>
         ) : (
-          <span className="text-sm font-medium">{label}</span>
+          <span className="text-sm font-medium text-ink">{label}</span>
         )}
         {description ? (
           <span className="text-[13px] leading-5 text-ink-3">
@@ -140,14 +145,25 @@ export function SettingsFooter({
   saveLabel?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 bg-sunken/50 px-[22px] py-3.5">
+    <div className="flex flex-wrap items-center gap-3 bg-sunken/50 px-6 py-3.5">
       <p
         className={cn(
-          "text-[13px]",
+          "flex items-center gap-2 text-[13px]",
           errors > 0 ? "text-danger-text" : "text-ink-3",
         )}
         aria-live="polite"
       >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-1.5 rounded-full",
+            errors > 0
+              ? "bg-danger"
+              : dirty
+                ? "bg-warning"
+                : "bg-hairline-strong",
+          )}
+        />
         {errors > 0
           ? `Fix ${errors} field${errors === 1 ? "" : "s"} to save`
           : dirty
@@ -160,19 +176,31 @@ export function SettingsFooter({
           variant="custom"
           type="button"
           onClick={onDiscard}
-          className="inline-flex h-(--control-h) items-center rounded-full px-4 text-sm text-ink-2 outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex h-(--control-h) items-center rounded-full px-4 text-sm text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
         >
           Discard
         </Button>
       ) : null}
-      <SaveButton saving={saving} label={saveLabel} />
+      <SaveButton
+        saving={saving}
+        disabled={!dirty || Boolean(saving) || errors > 0}
+        label={saveLabel}
+      />
     </div>
   );
 }
 
-function SaveButton({ saving, label }: { saving?: boolean; label: string }) {
+function SaveButton({
+  saving,
+  disabled,
+  label,
+}: {
+  saving?: boolean;
+  disabled?: boolean;
+  label: string;
+}) {
   return (
-    <Button type="submit" loading={saving}>
+    <Button type="submit" loading={saving} disabled={disabled}>
       {label}
     </Button>
   );

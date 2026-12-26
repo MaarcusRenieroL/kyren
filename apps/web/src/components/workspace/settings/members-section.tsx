@@ -1,6 +1,6 @@
 "use client";
 
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -22,7 +22,7 @@ import { paths } from "~/src/lib/paths";
 import { trpcResult } from "~/src/lib/trpc-result";
 import { Member } from "~/src/lib/types";
 
-import { PAGE_SIZE, type Role } from "./members/members-helpers";
+import { PAGE_SIZE, shortAgo, type Role } from "./members/members-helpers";
 import { MembersFilterBar } from "./members/members-filter-bar";
 import { MembersTable } from "./members/members-table";
 import { RemoveMemberDialog } from "./members/remove-member-dialog";
@@ -49,6 +49,10 @@ export const MembersSection: FC<Props> = ({
   const canInvite = usePermission("members.invite");
   const canTransfer = usePermission("org.ownership.transfer");
   const [members, setMembers] = useState(initialMembers);
+
+  useEffect(() => {
+    setMembers(initialMembers);
+  }, [initialMembers]);
   const [memberToRemove, setMemberToRemove] = useState<Member | null>(null);
   const [accessMember, setAccessMember] = useState<Member | null>(null);
   const [query, setQuery] = useState("");
@@ -158,6 +162,17 @@ export const MembersSection: FC<Props> = ({
     router.refresh();
   };
 
+  const ownerAdminCount = members.filter(
+    (member) => hasRole(member.role, "owner") || hasRole(member.role, "admin"),
+  ).length;
+  const activeNowCount = members.filter(
+    (member) =>
+      shortAgo(extras[member.userId]?.lastActive ?? null) === "Active now",
+  ).length;
+  const inTeamsCount = members.filter(
+    (member) => (extras[member.userId]?.teams.length ?? 0) > 0,
+  ).length;
+
   const filtersOn =
     Boolean(needle) || roleFilter !== "all" || teamFilter !== "all";
 
@@ -168,6 +183,25 @@ export const MembersSection: FC<Props> = ({
         title="Members"
         description="Everyone in this organization, their role and when they were last around."
       />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Total members", value: members.length },
+          { label: "Owners & admins", value: ownerAdminCount },
+          { label: "Active now", value: activeNowCount },
+          { label: "In teams", value: inTeamsCount },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="tile flex flex-col gap-1 rounded-xl border border-hairline bg-surface p-4"
+          >
+            <span className="eyebrow">{stat.label}</span>
+            <span className="font-mono text-2xl leading-none font-semibold text-ink tabular-nums">
+              {stat.value}
+            </span>
+          </div>
+        ))}
+      </div>
 
       {ownerCount === 1 && currentUser && hasRole(currentUser.role, "owner") ? (
         <div className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning-subtle px-4 py-3 sm:flex-row sm:items-center sm:gap-3">

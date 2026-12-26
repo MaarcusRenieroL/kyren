@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FC, useCallback, useEffect, useState } from "react";
-import { LinkIcon } from "lucide-react";
+import { ArrowRightIcon, LinkIcon, SearchIcon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { EmptyState } from "@kyren/ui/components/empty-state";
@@ -10,6 +11,7 @@ import { TintChip } from "@kyren/ui/components/tile";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { cn } from "@kyren/ui/lib/utils";
 import { Button } from "@kyren/ui/shadcn/button";
+import { Input } from "@kyren/ui/shadcn/input";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { Switch } from "@kyren/ui/shadcn/switch";
 
@@ -23,11 +25,47 @@ import {
 } from "./modules/modules-config";
 import { PlannedModules } from "./modules/planned-modules";
 
+const CATEGORY_MAP: Record<string, "core" | "collab" | "ops"> = {
+  dashboard: "core",
+  settings: "core",
+  projects: "core",
+  tasks: "core",
+  docs: "collab",
+  chat: "collab",
+  files: "collab",
+  calendar: "collab",
+  whiteboards: "collab",
+  mail: "ops",
+  tickets: "ops",
+  hr: "ops",
+  payroll: "ops",
+  admin: "ops",
+};
+
+const MODULE_HREF: Record<string, string> = {
+  projects: "/projects",
+  tasks: "/tasks",
+  docs: "/docs",
+  chat: "/chat",
+  files: "/files",
+  calendar: "/calendar",
+  whiteboards: "/whiteboards",
+  mail: "/mail",
+  tickets: "/tickets",
+  hr: "/hr",
+  payroll: "/payroll",
+  admin: "/admin",
+};
+
 export const ModulesSection: FC = () => {
   const [data, setData] = useState<ModuleList | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [warn, setWarn] = useState(false);
+  const [warnModuleId, setWarnModuleId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<"all" | "core" | "collab" | "ops">(
+    "all",
+  );
   const trpc = useTrpcClient();
   const router = useRouter();
 
@@ -49,11 +87,16 @@ export const ModulesSection: FC = () => {
     await trpc.modules.setEnabled.mutate({ moduleId: module.id, enabled });
   };
 
-  const handleToggle = async (module: ModuleRow, enabled: boolean) => {
-    const tasks = data?.modules.find((row) => row.id === "tasks");
+  const enabledDependentsOf = (moduleId: string) =>
+    data?.modules.filter(
+      (row) => row.enabled && row.dependsOn.includes(moduleId),
+    ) ?? [];
 
-    if (module.id === "projects" && !enabled && tasks?.enabled) {
-      setWarn(true);
+  const handleToggle = async (module: ModuleRow, enabled: boolean) => {
+    const dependents = !enabled ? enabledDependentsOf(module.id) : [];
+
+    if (!enabled && dependents.length > 0) {
+      setWarnModuleId(module.id);
       return;
     }
 
@@ -72,19 +115,22 @@ export const ModulesSection: FC = () => {
     }
   };
 
-  const turnOffBoth = async () => {
-    const tasks = data?.modules.find((row) => row.id === "tasks");
-    const projects = data?.modules.find((row) => row.id === "projects");
+  const turnOffWithDependents = async (target: ModuleRow) => {
+    const dependents = enabledDependentsOf(target.id);
 
-    if (!tasks || !projects) return;
+    if (!dependents.length) return;
 
-    setSavingId("projects");
+    setSavingId(target.id);
 
     try {
-      await setEnabled(tasks, false);
-      await setEnabled(projects, false);
-      toastSuccess("Tasks and Projects turned off");
-      setWarn(false);
+      for (const dep of dependents) {
+        await setEnabled(dep, false);
+      }
+      await setEnabled(target, false);
+      toastSuccess(
+        `${[...dependents.map((d) => d.name), target.name].join(" and ")} turned off`,
+      );
+      setWarnModuleId(null);
       await load();
       router.refresh();
     } catch (error) {
@@ -121,6 +167,22 @@ export const ModulesSection: FC = () => {
     );
   }
 
+  const enabledCount = data.modules.filter((m) => m.enabled).length;
+  const term = search.trim().toLowerCase();
+  const visibleModules = data.modules.filter((m) => {
+    if (category !== "all" && (CATEGORY_MAP[m.id] ?? "ops") !== category) {
+      return false;
+    }
+    if (
+      term &&
+      !m.name.toLowerCase().includes(term) &&
+      !m.description.toLowerCase().includes(term)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
   return (
     <div className="flex flex-col gap-6">
       <SettingsHeader
@@ -129,20 +191,61 @@ export const ModulesSection: FC = () => {
         description={`Turn modules on or off for everyone in your organization. Turning one off hides it but keeps its data, so you can turn it back on later.${data.canManage ? "" : " Only owners and admins can change modules."}`}
       />
 
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="rounded-full border border-hairline bg-surface px-3 py-1 font-mono text-xs text-ink-2">
+          {enabledCount} of {data.modules.length} active
+        </span>
+        <div className="flex flex-wrap gap-1">
+          {(
+            [
+              ["all", "All"],
+              ["core", "Core"],
+              ["collab", "Collaboration"],
+              ["ops", "Operations & People"],
+            ] as const
+          ).map(([id, label]) => (
+            <Button
+              key={id}
+              type="button"
+              variant="custom"
+              onClick={() => setCategory(id)}
+              className={cn(
+                "rounded-full px-3 py-1 text-xs transition-colors",
+                category === id
+                  ? "bg-ink font-medium text-ink-inverse"
+                  : "text-ink-2 hover:bg-hover hover:text-ink",
+              )}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs sm:flex-initial sm:ml-auto">
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-ink-3" />
+          <Input
+            aria-label="Filter modules"
+            placeholder="Filter modules..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="h-8 pl-8 text-xs"
+          />
+        </div>
+      </div>
+
       <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {data.modules.map((module) => {
+        {visibleModules.map((module) => {
           const Icon = getModuleIcon(module.icon);
           const isSaving = savingId === module.id;
-          const showWarn = warn && module.id === "projects";
-          const askFirst =
-            module.id === "projects" &&
-            Boolean(data.modules.find((row) => row.id === "tasks")?.enabled);
+          const dependents = enabledDependentsOf(module.id);
+          const showWarn = warnModuleId === module.id && dependents.length > 0;
+          const askFirst = dependents.length > 0;
+          const openHref = MODULE_HREF[module.id];
 
           return (
             <div key={module.id} className="contents">
               <section
                 className={cn(
-                  "tile overflow-hidden",
+                  "tile overflow-hidden transition-all hover:border-hairline-strong",
                   !module.enabled && !module.core && "opacity-80",
                 )}
               >
@@ -185,10 +288,21 @@ export const ModulesSection: FC = () => {
                   <p className="text-sm leading-5 text-ink-2">
                     {module.description}
                   </p>
-                  <p className="flex items-center gap-2 font-mono text-xs text-ink-2">
-                    <LinkIcon className="size-3.5" aria-hidden="true" />
-                    {dependencyLine[module.id] ?? "Works alone"}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 font-mono text-xs text-ink-2">
+                      <LinkIcon className="size-3.5" aria-hidden="true" />
+                      {dependencyLine[module.id] ?? "Works alone"}
+                    </p>
+                    {module.enabled && openHref ? (
+                      <Link
+                        href={openHref}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-signal hover:underline"
+                      >
+                        Open
+                        <ArrowRightIcon className="size-3" aria-hidden="true" />
+                      </Link>
+                    ) : null}
+                  </div>
                   {!module.core && module.reason && !askFirst ? (
                     <p className="rounded-sm bg-sunken px-2.5 py-1.5 text-xs text-ink-2">
                       {module.reason}
@@ -211,28 +325,29 @@ export const ModulesSection: FC = () => {
                   <div className="flex flex-col gap-3">
                     <p className="text-sm leading-5">
                       <strong className="font-semibold">
-                        Tasks needs Projects.
+                        {dependents.map((d) => d.name).join(", ")} need
+                        {dependents.length === 1 ? "s" : ""} {module.name}.
                       </strong>{" "}
                       <span className="text-ink-2">
-                        Every task belongs to a project. Turn off Tasks first,
-                        or keep Projects on.
+                        Turn off {dependents.map((d) => d.name).join(", ")}{" "}
+                        first, or keep {module.name} on.
                       </span>
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setWarn(false)}
+                        onClick={() => setWarnModuleId(null)}
                       >
-                        Keep Projects on
+                        Keep {module.name} on
                       </Button>
                       <Button
                         variant="ghost"
                         size="sm"
                         loading={isSaving}
-                        onClick={turnOffBoth}
+                        onClick={() => void turnOffWithDependents(module)}
                       >
-                        Turn off both
+                        Turn off all
                       </Button>
                     </div>
                   </div>

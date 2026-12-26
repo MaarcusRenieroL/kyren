@@ -1,6 +1,10 @@
 "use client";
 
+import Link from "next/link";
+import { UserPlusIcon } from "lucide-react";
+import { Button } from "@kyren/ui/shadcn/button";
 import { cn } from "@kyren/ui/lib/utils";
+import { paths } from "~/src/lib/paths";
 import type { Member } from "~/src/lib/types";
 
 import type { Role } from "./members-helpers";
@@ -38,7 +42,7 @@ export function MembersTable({
   return (
     <>
       {membersCount === 1 && canInvite ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong bg-surface/50 px-6 py-14 text-center">
           <p className="font-display font-semibold text-xl tracking-tight text-ink">
             Just you so far.
           </p>
@@ -46,6 +50,12 @@ export function MembersTable({
             Invite teammates by email. They&apos;ll join with the role you pick,
             and you can change it any time.
           </p>
+          <Button asChild variant="outline" className="mt-3">
+            <Link href={paths.invitationsSettings()}>
+              <UserPlusIcon className="size-4" />
+              Invite people
+            </Link>
+          </Button>
         </div>
       ) : null}
 
@@ -53,13 +63,13 @@ export function MembersTable({
         role="table"
         aria-label="Members"
         className={cn(
-          "flex flex-col",
+          "tile flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface",
           membersCount === 1 && canInvite && "hidden",
         )}
       >
         <div
           role="row"
-          className="flex h-9 items-center gap-3 border-b border-hairline px-3 font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase"
+          className="flex h-10 items-center gap-3 border-b border-hairline bg-sunken/40 px-4 font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase"
         >
           <span role="columnheader" className="min-w-0 flex-1">
             Member

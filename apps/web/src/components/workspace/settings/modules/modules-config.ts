@@ -22,7 +22,11 @@ export const dependencyLine: Record<string, string> = {
 };
 
 // Planned modules: named, dashed, never toggleable.
-export const planned: Array<{ name: string; description: string; tint: TileTint }> = [
+export const planned: Array<{
+  name: string;
+  description: string;
+  tint: TileTint;
+}> = [
   {
     name: "Files",
     description: "Store a file once and attach it anywhere.",
@@ -72,6 +76,7 @@ export type ModuleRow = {
   description: string;
   icon: string;
   core: boolean;
+  dependsOn: readonly string[];
   enabled: boolean;
   canToggle: boolean;
   reason: string | null;

@@ -15,7 +15,12 @@ import { paths } from "~/src/lib/paths";
 import { Button } from "@kyren/ui/components/shadcn/button";
 import { Card } from "@kyren/ui/components/shadcn/card";
 import { cn } from "@kyren/ui";
-import { getColorClass, sortMembers, type Team, type TeamScopeCounts } from "./teams-types";
+import {
+  getColorClass,
+  sortMembers,
+  type Team,
+  type TeamScopeCounts,
+} from "./teams-types";
 
 type TeamActionsProps = {
   teamId: string;
@@ -28,32 +33,36 @@ export function TeamActions({ teamId, onEdit, onDelete }: TeamActionsProps) {
   const canManageMembers = usePermission("teams.members.manage", { teamId });
   const canDelete = usePermission("teams.delete", { teamId });
 
+  if (!canUpdate && !canManageMembers && !canDelete) {
+    return null;
+  }
+
   return (
     <div className="-mx-1 flex flex-wrap gap-1 border-t border-hairline/70 pt-2.5">
-      <Button variant="ghost" size="sm" disabled={!canUpdate} onClick={onEdit}>
-        <Edit3Icon className="size-4" />
-        Edit
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={!canManageMembers}
-        onClick={onEdit}
-      >
-        <UserPlusIcon className="size-4" />
-        Members
-      </Button>
+      {canUpdate ? (
+        <Button variant="ghost" size="sm" onClick={onEdit}>
+          <Edit3Icon className="size-4" />
+          Edit
+        </Button>
+      ) : null}
+      {canManageMembers ? (
+        <Button variant="ghost" size="sm" onClick={onEdit}>
+          <UserPlusIcon className="size-4" />
+          Members
+        </Button>
+      ) : null}
       <span className="flex-1" />
-      <Button
-        variant="ghost"
-        size="sm"
-        className="text-danger-text"
-        disabled={!canDelete}
-        onClick={onDelete}
-      >
-        <Trash2Icon className="size-4" />
-        Delete
-      </Button>
+      {canDelete ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-danger-text"
+          onClick={onDelete}
+        >
+          <Trash2Icon className="size-4" />
+          Delete
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -69,7 +78,7 @@ export function TeamCard({ team, counts, onEdit, onDelete }: TeamCardProps) {
   const shown = sortMembers(team.members).slice(0, 4);
 
   return (
-    <Card className="gap-0 overflow-hidden rounded-xl py-0 shadow-none">
+    <Card className="gap-0 overflow-hidden rounded-xl py-0 shadow-none transition-all hover:-translate-y-0.5 hover:border-hairline-strong">
       <div className="flex items-center gap-2.5 border-b border-hairline bg-tint-teams px-4 py-3">
         <span
           aria-hidden="true"
@@ -105,40 +114,41 @@ export function TeamCard({ team, counts, onEdit, onDelete }: TeamCardProps) {
         <p className="line-clamp-2 text-sm text-ink-2">
           {team.description || "No description yet."}
         </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-2">
-          <span className="flex items-center gap-1.5">
+        <div className="grid grid-cols-3 gap-2">
+          <div className="flex items-center gap-2 rounded-lg bg-sunken/60 px-2.5 py-2 text-xs">
             <LayoutGridIcon
               aria-hidden="true"
-              className="size-3.5 text-ink-3"
+              className="size-3.5 shrink-0 text-ink-3"
             />
-            {counts?.projects ?? 0}{" "}
-            {counts?.projects === 1 ? "project" : "projects"}
-          </span>
-          <span className="flex items-center gap-1.5">
+            <span className="font-mono font-semibold text-ink">
+              {counts?.projects ?? 0}
+            </span>
+            <span className="truncate text-ink-2">
+              {counts?.projects === 1 ? "project" : "projects"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg bg-sunken/60 px-2.5 py-2 text-xs">
             <SquareCheckIcon
               aria-hidden="true"
-              className="size-3.5 text-ink-3"
+              className="size-3.5 shrink-0 text-ink-3"
             />
-            {counts?.tasks ?? 0} open tasks
-          </span>
-          <span className="flex items-center gap-1.5">
+            <span className="font-mono font-semibold text-ink">
+              {counts?.tasks ?? 0}
+            </span>
+            <span className="truncate text-ink-2">open</span>
+          </div>
+          <div className="flex items-center gap-2 rounded-lg bg-sunken/60 px-2.5 py-2 text-xs">
             <FileTextIcon
               aria-hidden="true"
-              className="size-3.5 text-ink-3"
+              className="size-3.5 shrink-0 text-ink-3"
             />
-            {counts?.docs ?? 0} docs
-          </span>
-          <span className="flex-1" />
-          <span className="text-ink-3">
-            {team.members.length}{" "}
-            {team.members.length === 1 ? "member" : "members"}
-          </span>
+            <span className="font-mono font-semibold text-ink">
+              {counts?.docs ?? 0}
+            </span>
+            <span className="truncate text-ink-2">docs</span>
+          </div>
         </div>
-        <TeamActions
-          teamId={team.id}
-          onEdit={onEdit}
-          onDelete={onDelete}
-        />
+        <TeamActions teamId={team.id} onEdit={onEdit} onDelete={onDelete} />
       </div>
     </Card>
   );

@@ -58,7 +58,7 @@ export const MembersTableRow: FC<MembersTableRowProps> = ({
   return (
     <div
       role="row"
-      className="flex min-h-[57px] items-center gap-3 border-b border-hairline/60 px-3 py-2"
+      className="flex min-h-[58px] items-center gap-3 border-b border-hairline/60 px-4 py-2 transition-colors last:border-b-0 hover:bg-hover/60"
     >
       <span role="cell" className="flex min-w-0 flex-1 items-center gap-3">
         <ActorAvatar name={member.user.name} size={32} />

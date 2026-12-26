@@ -31,17 +31,16 @@ export function TeamDetail({ teamId }: { teamId: string }) {
     let live = true;
 
     Promise.all([
-      trpc.team.getAll.query(),
+      trpc.team.getById.query({ id: teamId }),
       // Turned-off modules reject these calls; they simply show as empty.
       trpc.project.getProjectsByOrgId.query().catch(() => []),
       trpc.task.getTasksByOrgId.query({ teamId }).catch(() => []),
       trpc.docs.getAll.query({ teamId }).catch(() => []),
       trpc.team.getTeamWorkload.query({ id: teamId }).catch(() => null),
     ])
-      .then(([teams, projects, tasks, docs, workload]) => {
+      .then(([team, projects, tasks, docs, workload]) => {
         if (!live) return;
 
-        const team = teams.find((entry) => entry.id === teamId);
         if (!team) {
           setMissing(true);
           return;

@@ -9,8 +9,7 @@ export const metadata = { title: "Security" };
 export default async function SecuritySectionPage(): Promise<JSX.Element> {
   return (
     <div className="flex flex-col gap-6">
-      <SecuritySection />
-      <TwoFactorSection />
+      <SecuritySection twoFactorSlot={<TwoFactorSection />} />
       <PrivacySection />
     </div>
   );

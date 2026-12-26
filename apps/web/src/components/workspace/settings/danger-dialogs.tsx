@@ -42,8 +42,8 @@ export function DeleteOrgDialog({
         <DialogHeader>
           <DialogTitle>Delete {organizationName}?</DialogTitle>
           <DialogDescription>
-            Everyone loses access right away. We keep a backup for 7 days, so
-            you can ask support to restore it until then.
+            This permanently deletes the organization and all of its projects,
+            tasks, docs, and files. This cannot be undone.
           </DialogDescription>
         </DialogHeader>
 

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTheme } from "next-themes";
+import { EyeIcon, SunMoonIcon } from "lucide-react";
 import { useDensity } from "@kyren/ui/components/appearance";
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { TaskKey } from "@kyren/ui/components/task-key";
@@ -28,24 +29,35 @@ function ThemePreview({ mode }: { mode: ThemeChoice }) {
     <div
       className={cn(
         dark ? "dark" : "light",
-        "flex h-full flex-1 flex-col gap-1.5 bg-canvas p-2",
+        "flex h-full flex-1 overflow-hidden bg-canvas",
       )}
     >
-      <span className="h-1.5 w-8 rounded-full bg-ink" />
-      {[0, 1, 2].map((row) => (
-        <span
-          key={row}
-          className="flex h-3.5 items-center gap-1 rounded bg-surface px-1"
-        >
+      <div className="flex w-7 flex-col gap-1.5 border-r border-hairline bg-surface/80 p-1.5">
+        <span className="size-3 rounded-sm bg-signal" />
+        <span className="h-1 w-full rounded-full bg-hairline-strong" />
+        <span className="h-1 w-3/4 rounded-full bg-hairline" />
+        <span className="h-1 w-full rounded-full bg-hairline" />
+      </div>
+      <div className="flex flex-1 flex-col gap-1.5 p-2">
+        <div className="flex items-center justify-between">
+          <span className="h-1.5 w-10 rounded-full bg-ink" />
+          <span className="size-2 rounded-full bg-signal/60" />
+        </div>
+        {[0, 1, 2].map((row) => (
           <span
-            className={cn(
-              "size-1.5 rounded-full",
-              row === 0 ? "bg-signal" : "bg-status-todo",
-            )}
-          />
-          <span className="h-1 flex-1 rounded-full bg-hairline" />
-        </span>
-      ))}
+            key={row}
+            className="flex h-3.5 items-center gap-1 rounded border border-hairline/50 bg-surface px-1.5"
+          >
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                row === 0 ? "bg-signal" : "bg-status-todo",
+              )}
+            />
+            <span className="h-1 flex-1 rounded-full bg-hairline" />
+          </span>
+        ))}
+      </div>
     </div>
   );
 
@@ -198,6 +210,25 @@ export function AppearanceSection() {
       />
 
       <SettingsTile>
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-sunken/35 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2">
+              <SunMoonIcon className="size-4" aria-hidden="true" />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-ink">
+                Display preferences
+              </h3>
+              <p className="text-xs text-ink-3">
+                Changes apply immediately across your workspace.
+              </p>
+            </div>
+          </div>
+          <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[11px] text-ink-2">
+            {currentTheme} · {density}
+          </span>
+        </div>
+
         <SettingsRow
           label="Theme"
           description="Follows your system unless you choose."
@@ -262,34 +293,52 @@ export function AppearanceSection() {
         </SettingsRow>
       </SettingsTile>
 
-      <section aria-label="Preview" className="flex flex-col gap-2">
-        <p className="eyebrow">Preview</p>
-        <div className="tile overflow-hidden">
-          <p className="flex items-center gap-2 px-4 pt-3 pb-1 text-sm font-medium">
-            <StatusGlyph status="in-progress" size={14} decorative />
-            In progress
-            <span className="font-mono text-xs text-ink-3">2</span>
-          </p>
-          <ul>
-            {[
-              [
-                "in-progress",
-                "KYR-18",
-                "Fix login redirect loop on expired sessions",
-              ],
-              ["in-progress", "KYR-22", "Retry failed webhook deliveries"],
-            ].map(([status, key, title]) => (
-              <li
-                key={key}
-                className="flex h-(--row-h) items-center gap-3 border-t border-hairline/60 px-4"
-              >
-                <StatusGlyph status={status!} size={16} />
-                <TaskKey>{key}</TaskKey>
-                <span className="truncate text-sm text-ink">{title}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+      <section aria-label="Preview">
+        <SettingsTile>
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-sunken/35 px-6 py-4">
+            <div className="flex items-center gap-3">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2">
+                <EyeIcon className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-sm font-semibold text-ink">Live preview</h3>
+                <p className="text-xs text-ink-3">
+                  See how task lists adapt to your selected theme and density.
+                </p>
+              </div>
+            </div>
+            <span className="rounded-full border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[11px] text-ink-2">
+              {currentTheme} · {density}
+            </span>
+          </div>
+
+          <div>
+            <p className="flex items-center gap-2 px-6 pt-3.5 pb-1.5 text-sm font-medium text-ink">
+              <StatusGlyph status="in-progress" size={14} decorative />
+              In progress
+              <span className="font-mono text-xs text-ink-3">2</span>
+            </p>
+            <ul>
+              {[
+                [
+                  "in-progress",
+                  "KYR-18",
+                  "Fix login redirect loop on expired sessions",
+                ],
+                ["in-progress", "KYR-22", "Retry failed webhook deliveries"],
+              ].map(([status, key, title]) => (
+                <li
+                  key={key}
+                  className="flex h-(--row-h) items-center gap-3 border-t border-hairline/60 px-6"
+                >
+                  <StatusGlyph status={status!} size={16} />
+                  <TaskKey>{key}</TaskKey>
+                  <span className="truncate text-sm text-ink">{title}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </SettingsTile>
       </section>
     </div>
   );
