@@ -146,7 +146,7 @@ describe("slice 7: tickets & KB fixes", () => {
       requesterName: "Spammer",
       requesterEmail: "spam2@example.com",
     });
-    const token = (await owner.tickets.get({ id })).portalToken;
+    const token = (await owner.tickets.get({ id })).portalToken!;
 
     await owner.tickets.update({ id, status: "spam" });
 

@@ -22,7 +22,11 @@ export const ticketViews = [
   "spam",
 ] as const;
 
-export const procedure = (permission: string, audit?: string[], also?: string[]) =>
+export const procedure = (
+  permission: string,
+  audit?: string[],
+  also?: string[],
+) =>
   permissionProcedure(permission, undefined, {
     module: "tickets",
     audit,
@@ -81,7 +85,10 @@ export async function findTicket(ctx: OrganizationContext, id: string) {
   return ticket;
 }
 
-export async function assertAssignee(ctx: OrganizationContext, memberId: string) {
+export async function assertAssignee(
+  ctx: OrganizationContext,
+  memberId: string,
+) {
   const [row] = await ctx.db
     .select({ id: members.id })
     .from(members)
@@ -113,6 +120,6 @@ export const createInput = z.object({
     .nullable()
     .default(null),
   priority: z.enum(ticketPriorities).default("normal"),
-  category: z.string().trim().max(60).nullable().default(null),
+  category: z.string().trim().max(80).nullable().default(null),
   assigneeMemberId: uuid.nullable().default(null),
 });

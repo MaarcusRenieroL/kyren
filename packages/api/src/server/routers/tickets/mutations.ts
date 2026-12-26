@@ -8,7 +8,6 @@ import { mailTicketReply } from "../../ticket-mail";
 import {
   assertAssignee,
   createInput,
-  findTicket,
   procedure,
   ticketPriorities,
   ticketRef,
@@ -68,13 +67,11 @@ export const ticketMutationsProcedures = {
         id: uuid,
         status: z.enum(ticketStatuses).optional(),
         priority: z.enum(ticketPriorities).optional(),
-        category: z.string().trim().max(60).nullable().optional(),
+        category: z.string().trim().max(80).nullable().optional(),
         assigneeMemberId: uuid.nullable().optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const ticket = await findTicket(ctx, input.id);
-
       if (input.assigneeMemberId) {
         await assertAssignee(ctx, input.assigneeMemberId);
       }
@@ -82,7 +79,26 @@ export const ticketMutationsProcedures = {
       const { id, ...changes } = input;
 
       await ctx.db.transaction(async (tx) => {
-        await tx
+        const [ticket] = await tx
+          .select({ id: tickets.id })
+          .from(tickets)
+          .where(
+            and(
+              eq(tickets.id, id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!ticket) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
+
+        const [updated] = await tx
           .update(tickets)
           .set({
             ...changes,
@@ -97,18 +113,35 @@ export const ticketMutationsProcedures = {
               : {}),
             updatedAt: new Date(),
           })
-          .where(eq(tickets.id, id));
+          .where(
+            and(
+              eq(tickets.id, id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({
+            id: tickets.id,
+            number: tickets.number,
+            subject: tickets.subject,
+          });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
 
         await ctx.audit.record(tx, {
           action: "ticket.updated",
           target: {
-            id: ticket.id,
-            label: `${ticketRef(ticket.number)} ${ticket.subject}`,
+            id: updated.id,
+            label: `${ticketRef(updated.number)} ${updated.subject}`,
           },
         });
       });
 
-      return { id: ticket.id };
+      return { id };
     }),
 
   /** A reply to the requester, or an internal note. */
@@ -121,47 +154,92 @@ export const ticketMutationsProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const ticket = await findTicket(ctx, input.id);
-
-      if (ticket.status === "spam" && input.kind === "reply") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Cannot reply to a spam ticket.",
-        });
-      }
-
       const memberId = await currentMemberId(ctx);
 
-      await ctx.db.transaction(async (tx) => {
+      const ticket = await ctx.db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({
+            id: tickets.id,
+            number: tickets.number,
+            subject: tickets.subject,
+            requesterEmail: tickets.requesterEmail,
+            portalToken: tickets.portalToken,
+            status: tickets.status,
+          })
+          .from(tickets)
+          .where(
+            and(
+              eq(tickets.id, input.id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
+
+        if (locked.status === "spam" && input.kind === "reply") {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Cannot reply to a spam ticket.",
+          });
+        }
+
         await tx.insert(ticketMessages).values({
-          ticketId: ticket.id,
+          ticketId: locked.id,
           organizationId: ctx.activeOrganization.id,
           authorMemberId: memberId,
           kind: input.kind,
           body: input.body,
         });
 
-        await tx
-          .update(tickets)
-          .set({ updatedAt: new Date() })
-          .where(eq(tickets.id, ticket.id));
-
         // Answering the requester parks an open ticket until they respond.
         // The status is part of the filter, so a ticket resolved a moment ago
         // is not moved back to pending.
+        const [updated] = await tx
+          .update(tickets)
+          .set({
+            updatedAt: new Date(),
+            ...(input.kind === "reply"
+              ? {
+                  firstRespondedAt: sql`coalesce(${tickets.firstRespondedAt}, now())`,
+                }
+              : {}),
+          })
+          .where(
+            and(
+              eq(tickets.id, locked.id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({ id: tickets.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
+
         if (input.kind === "reply") {
-          // The first answer to the requester stops the response clock.
-          await tx
-            .update(tickets)
-            .set({
-              firstRespondedAt: sql`coalesce(${tickets.firstRespondedAt}, now())`,
-            })
-            .where(eq(tickets.id, ticket.id));
           await tx
             .update(tickets)
             .set({ status: "pending" })
-            .where(and(eq(tickets.id, ticket.id), eq(tickets.status, "open")));
+            .where(
+              and(
+                eq(tickets.id, locked.id),
+                eq(tickets.organizationId, ctx.activeOrganization.id),
+                eq(tickets.status, "open"),
+              ),
+            );
         }
+
+        return locked;
       });
 
       // The requester gets an agent's reply by email; internal notes never go out.
@@ -180,8 +258,15 @@ export const ticketMutationsProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
-      const ticket = await findTicket(ctx, input.id);
       let taskId: string | null = null;
+
+      const enabled = await ctx.enabledModules();
+      if (!enabled.has("tasks")) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "The tasks module is not enabled for this organization.",
+        });
+      }
 
       if (input.taskKey) {
         const viewable = await ctx.permissions.viewableProjectIds("tasks.view");
@@ -211,38 +296,93 @@ export const ticketMutationsProcedures = {
       }
 
       await ctx.db.transaction(async (tx) => {
-        await tx
+        const [locked] = await tx
+          .select({ id: tickets.id })
+          .from(tickets)
+          .where(
+            and(
+              eq(tickets.id, input.id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!locked) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
+
+        const [updated] = await tx
           .update(tickets)
           .set({ linkedTaskId: taskId, updatedAt: new Date() })
-          .where(eq(tickets.id, ticket.id));
+          .where(
+            and(
+              eq(tickets.id, locked.id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({
+            id: tickets.id,
+            number: tickets.number,
+            subject: tickets.subject,
+          });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "ticket.updated",
           target: {
-            id: ticket.id,
-            label: `${ticketRef(ticket.number)} ${ticket.subject}`,
+            id: updated.id,
+            label: `${ticketRef(updated.number)} ${updated.subject}`,
           },
         });
       });
 
-      return { id: ticket.id };
+      return { id: input.id };
     }),
 
   remove: procedure("tickets.delete", ["ticket.deleted"])
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const ticket = await findTicket(ctx, input.id);
-
       await ctx.db.transaction(async (tx) => {
-        await tx.delete(tickets).where(eq(tickets.id, ticket.id));
+        const [deleted] = await tx
+          .delete(tickets)
+          .where(
+            and(
+              eq(tickets.id, input.id),
+              eq(tickets.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({
+            id: tickets.id,
+            number: tickets.number,
+            subject: tickets.subject,
+          });
+
+        if (!deleted) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Ticket not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "ticket.deleted",
           target: {
-            id: ticket.id,
-            label: `${ticketRef(ticket.number)} ${ticket.subject}`,
+            id: deleted.id,
+            label: `${ticketRef(deleted.number)} ${deleted.subject}`,
           },
         });
       });
 
-      return { id: ticket.id };
+      return { id: input.id };
     }),
 };

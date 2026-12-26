@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "@kyren/db/drizzle";
+import { and, asc, eq, inArray, ne, sql } from "@kyren/db/drizzle";
 import { ticketMessages, tickets } from "@kyren/db/schema";
 
 import type { DbHandle } from "./access";
@@ -44,7 +44,8 @@ export async function portalView(db: DbHandle, token: string) {
         inArray(ticketMessages.kind, ["reply", "inbound"]),
       ),
     )
-    .orderBy(asc(ticketMessages.createdAt));
+    .orderBy(asc(ticketMessages.createdAt))
+    .limit(200);
 
   return {
     ref: `SUP-${ticket.number}`,
@@ -88,6 +89,7 @@ export async function portalReply(
       })
       .from(tickets)
       .where(eq(tickets.portalToken, token))
+      .for("update")
       .limit(1);
 
     if (
@@ -105,12 +107,13 @@ export async function portalReply(
       kind: "inbound",
       body,
     });
-    // A reply reopens the ticket for the team.
-    await tx
+    // A reply reopens the ticket for the team (unless concurrently marked spam).
+    const [updated] = await tx
       .update(tickets)
       .set({ status: "open", resolvedAt: null, updatedAt: new Date() })
-      .where(eq(tickets.id, ticket.id));
+      .where(and(eq(tickets.id, ticket.id), ne(tickets.status, "spam")))
+      .returning({ id: tickets.id });
 
-    return { ok: true };
+    return { ok: Boolean(updated) };
   });
 }

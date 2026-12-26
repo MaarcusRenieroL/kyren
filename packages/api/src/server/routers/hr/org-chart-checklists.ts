@@ -4,6 +4,7 @@ import { employees, hrChecklists } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { permissionProcedure } from "../../trpc";
+import { currentEmployee, findEmployee } from "./employees";
 
 const uuid = z.string().uuid();
 
@@ -12,6 +13,7 @@ export const hrOrgChartChecklistsProcedures = {
   orgChart: permissionProcedure("hr.view", undefined, {
     module: "hr",
   }).query(async ({ ctx }) => {
+    const canManage = await ctx.permissions.can("hr.manage");
     const rows = await ctx.db
       .select({
         id: employees.id,
@@ -28,16 +30,39 @@ export const hrOrgChartChecklistsProcedures = {
           ne(employees.status, "former"),
         ),
       )
-      .orderBy(asc(employees.name));
+      .orderBy(asc(employees.name))
+      .limit(500);
 
-    const ids = new Set(rows.map((r) => r.id));
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const managerOf = new Map<string, string | null>();
+
+    for (const row of rows) {
+      const candidate =
+        row.managerId && row.managerId !== row.id && byId.has(row.managerId)
+          ? row.managerId
+          : null;
+      managerOf.set(row.id, candidate);
+    }
+
+    // Break any multi-node reporting cycles deterministically.
+    for (const row of rows) {
+      const seen = new Set<string>([row.id]);
+      let cursor = managerOf.get(row.id) ?? null;
+
+      while (cursor) {
+        if (seen.has(cursor)) {
+          managerOf.set(row.id, null);
+          break;
+        }
+        seen.add(cursor);
+        cursor = managerOf.get(cursor) ?? null;
+      }
+    }
 
     return rows.map((row) => ({
       ...row,
-      managerId:
-        row.managerId && row.managerId !== row.id && ids.has(row.managerId)
-          ? row.managerId
-          : null,
+      status: canManage || row.status !== "leaving" ? row.status : "active",
+      managerId: managerOf.get(row.id) ?? null,
     }));
   }),
 
@@ -46,6 +71,17 @@ export const hrOrgChartChecklistsProcedures = {
   })
     .input(z.object({ employeeId: uuid }))
     .query(async ({ ctx, input }) => {
+      const canManage = await ctx.permissions.can("hr.manage");
+      if (!canManage) {
+        const mine = await currentEmployee(ctx);
+        if (!mine || mine.id !== input.employeeId) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "You can only view your own onboarding checklists.",
+          });
+        }
+      }
+
       return ctx.db
         .select()
         .from(hrChecklists)
@@ -55,7 +91,8 @@ export const hrOrgChartChecklistsProcedures = {
             eq(hrChecklists.employeeId, input.employeeId),
           ),
         )
-        .orderBy(asc(hrChecklists.createdAt));
+        .orderBy(asc(hrChecklists.createdAt))
+        .limit(200);
     }),
 
   checklistAdd: permissionProcedure("hr.manage", undefined, {
@@ -71,6 +108,8 @@ export const hrOrgChartChecklistsProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      await findEmployee(ctx, input.employeeId);
+
       return ctx.db.transaction(async (tx) => {
         const [item] = await tx
           .insert(hrChecklists)
@@ -123,6 +162,39 @@ export const hrOrgChartChecklistsProcedures = {
         });
 
         return updated;
+      });
+    }),
+
+  checklistRemove: permissionProcedure("hr.manage", undefined, {
+    module: "hr",
+    audit: ["hr.checklist_removed"],
+  })
+    .input(z.object({ id: uuid }))
+    .mutation(async ({ ctx, input }) => {
+      return ctx.db.transaction(async (tx) => {
+        const [deleted] = await tx
+          .delete(hrChecklists)
+          .where(
+            and(
+              eq(hrChecklists.id, input.id),
+              eq(hrChecklists.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({ id: hrChecklists.id, title: hrChecklists.title });
+
+        if (!deleted) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Checklist item not found.",
+          });
+        }
+
+        await ctx.audit.record(tx, {
+          action: "hr.checklist_removed",
+          target: { id: deleted.id, label: deleted.title },
+        });
+
+        return { id: deleted.id };
       });
     }),
 };

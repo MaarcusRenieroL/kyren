@@ -5,8 +5,8 @@ import { decryptField, encryptField } from "@kyren/utils/field-crypto";
 import { z } from "zod";
 
 import { permissionProcedure } from "../../trpc";
-
-const uuid = z.string().uuid();
+import { uuid } from "../../zod-common";
+import { currencyCode } from "./types";
 
 export const payrollBankDetailsProcedures = {
   bankDetailsGet: permissionProcedure("payroll.view", undefined, {
@@ -47,11 +47,7 @@ export const payrollBankDetailsProcedures = {
         bankName: z.string().trim().min(1).max(120),
         accountNumber: z.string().trim().min(4).max(34),
         routingCode: z.string().trim().min(2).max(24),
-        currency: z
-          .string()
-          .trim()
-          .regex(/^[A-Z]{3}$/)
-          .default("USD"),
+        currency: currencyCode.default("USD"),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -73,10 +69,24 @@ export const payrollBankDetailsProcedures = {
         });
       }
 
-      const encryptedAccountNumber = encryptField(input.accountNumber);
-      const encryptedRoutingCode = encryptField(input.routingCode);
+      let encryptedAccountNumber: string | null;
+      let encryptedRoutingCode: string | null;
+      try {
+        encryptedAccountNumber = encryptField(input.accountNumber);
+        encryptedRoutingCode = encryptField(input.routingCode);
+      } catch {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Field encryption key is not configured.",
+        });
+      }
 
-      if (!encryptedAccountNumber || !encryptedRoutingCode) {
+      if (
+        !encryptedAccountNumber ||
+        !encryptedRoutingCode ||
+        !encryptedAccountNumber.startsWith("enc:v1:") ||
+        !encryptedRoutingCode.startsWith("enc:v1:")
+      ) {
         throw new TRPCError({
           code: "PRECONDITION_FAILED",
           message: "Field encryption key is not configured.",
@@ -137,8 +147,12 @@ export const payrollBankDetailsProcedures = {
     .input(z.object({ employeeId: uuid }))
     .mutation(async ({ ctx, input }) => {
       const [row] = await ctx.db
-        .select()
+        .select({
+          details: employeeBankDetails,
+          employeeName: employees.name,
+        })
         .from(employeeBankDetails)
+        .innerJoin(employees, eq(employees.id, employeeBankDetails.employeeId))
         .where(
           and(
             eq(employeeBankDetails.organizationId, ctx.activeOrganization.id),
@@ -154,17 +168,91 @@ export const payrollBankDetailsProcedures = {
         });
       }
 
-      await ctx.audit.record(ctx.db, {
-        action: "payroll.bank_details_revealed",
-        target: { id: row.employeeId, label: row.accountHolder },
-      });
+      let accountNumber: string | null;
+      let routingCode: string | null;
+      try {
+        accountNumber = decryptField(row.details.encryptedAccountNumber);
+        routingCode = decryptField(row.details.encryptedRoutingCode);
+      } catch {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Unable to decrypt bank details with the configured key.",
+        });
+      }
 
-      return {
-        accountHolder: row.accountHolder,
-        bankName: row.bankName,
-        accountNumber: decryptField(row.encryptedAccountNumber),
-        routingCode: decryptField(row.encryptedRoutingCode),
-        currency: row.currency,
-      };
+      if (!accountNumber || !routingCode) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "Unable to decrypt bank details with the configured key.",
+        });
+      }
+
+      const revealedAccountNumber = accountNumber;
+      const revealedRoutingCode = routingCode;
+
+      return ctx.db.transaction(async (tx) => {
+        await ctx.audit.record(tx, {
+          action: "payroll.bank_details_revealed",
+          target: { id: row.details.employeeId, label: row.employeeName },
+        });
+
+        return {
+          accountHolder: row.details.accountHolder,
+          bankName: row.details.bankName,
+          accountNumber: revealedAccountNumber,
+          routingCode: revealedRoutingCode,
+          currency: row.details.currency,
+        };
+      });
+    }),
+
+  bankDetailsDelete: permissionProcedure("payroll.manage", undefined, {
+    module: "payroll",
+    fresh: true,
+    audit: ["payroll.bank_details_removed"],
+  })
+    .input(z.object({ employeeId: uuid }))
+    .mutation(async ({ ctx, input }) => {
+      return ctx.db.transaction(async (tx) => {
+        const [removed] = await tx
+          .delete(employeeBankDetails)
+          .where(
+            and(
+              eq(employeeBankDetails.organizationId, ctx.activeOrganization.id),
+              eq(employeeBankDetails.employeeId, input.employeeId),
+            ),
+          )
+          .returning({
+            employeeId: employeeBankDetails.employeeId,
+          });
+
+        if (!removed) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Bank details not found.",
+          });
+        }
+
+        const [emp] = await tx
+          .select({ name: employees.name })
+          .from(employees)
+          .where(
+            and(
+              eq(employees.id, input.employeeId),
+              eq(employees.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .limit(1);
+
+        await ctx.audit.record(tx, {
+          action: "payroll.bank_details_removed",
+          target: {
+            id: removed.employeeId,
+            label: emp?.name ?? "Employee",
+          },
+        });
+
+        return { employeeId: removed.employeeId };
+      });
     }),
 };

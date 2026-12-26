@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { alias, and, eq } from "@kyren/db/drizzle";
+import { alias, and, eq, sql } from "@kyren/db/drizzle";
 import { employees, members, payslips } from "@kyren/db/schema";
 import { z } from "zod";
 
@@ -10,8 +10,14 @@ import { employeeInput, procedure } from "./types";
 
 export const manager = alias(employees, "manager");
 
-export async function findEmployee(ctx: OrganizationContext, id: string) {
-  const [employee] = await ctx.db
+type DbReader = Pick<OrganizationContext["db"], "select">;
+
+export async function findEmployee(
+  ctx: OrganizationContext,
+  id: string,
+  reader: DbReader = ctx.db,
+) {
+  const [employee] = await reader
     .select()
     .from(employees)
     .where(
@@ -34,6 +40,7 @@ export async function assertLinks(
   ctx: OrganizationContext,
   input: { managerId: string | null; memberId: string | null },
   selfId?: string,
+  reader: DbReader = ctx.db,
 ) {
   const organizationId = ctx.activeOrganization.id;
 
@@ -45,7 +52,7 @@ export async function assertLinks(
       });
     }
 
-    await findEmployee(ctx, input.managerId);
+    await findEmployee(ctx, input.managerId, reader);
 
     if (selfId) {
       const seen = new Set<string>([selfId]);
@@ -60,7 +67,7 @@ export async function assertLinks(
         }
         seen.add(cursor);
 
-        const [mgr] = await ctx.db
+        const [mgr] = await reader
           .select({ managerId: employees.managerId })
           .from(employees)
           .where(
@@ -77,7 +84,7 @@ export async function assertLinks(
   }
 
   if (input.memberId) {
-    const [member] = await ctx.db
+    const [member] = await reader
       .select({ id: members.id })
       .from(members)
       .where(
@@ -95,7 +102,7 @@ export async function assertLinks(
       });
     }
 
-    const [taken] = await ctx.db
+    const [taken] = await reader
       .select({ id: employees.id })
       .from(employees)
       .where(
@@ -136,21 +143,22 @@ export const hrEmployeeProcedures = {
   create: procedure("hr.manage", ["employee.added"])
     .input(employeeInput)
     .mutation(async ({ ctx, input }) => {
-      if (input.memberId) {
-        const self = await currentMemberId(ctx);
+      const self = input.memberId ? await currentMemberId(ctx) : null;
 
-        if (input.memberId === self) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message:
-              "Another HR manager has to link a record to your own account.",
-          });
-        }
+      if (input.memberId && input.memberId === self) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Another HR manager has to link a record to your own account.",
+        });
       }
 
-      await assertLinks(ctx, input);
-
       return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${ctx.activeOrganization.id}, 42))`,
+        );
+        await assertLinks(ctx, input, undefined, tx);
+
         const [row] = await tx
           .insert(employees)
           .values({ ...input, organizationId: ctx.activeOrganization.id })
@@ -168,47 +176,67 @@ export const hrEmployeeProcedures = {
   update: procedure("hr.manage", ["employee.updated"])
     .input(z.object({ id: uuid, data: employeeInput }))
     .mutation(async ({ ctx, input }) => {
-      const employee = await findEmployee(ctx, input.id);
-      const linkFrom = employee.memberId ?? null;
-      const linkTo = input.data.memberId ?? null;
+      const self = await currentMemberId(ctx);
 
-      // Who a record belongs to decides whose payslips someone sees and who
-      // may approve their leave, so nobody re-points a link that involves
-      // their own account; another HR manager has to.
-      if (linkFrom !== linkTo) {
-        const self = await currentMemberId(ctx);
+      await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${ctx.activeOrganization.id}, 42))`,
+        );
 
-        if (linkFrom === self || linkTo === self) {
+        const employee = await findEmployee(ctx, input.id, tx);
+        const linkFrom = employee.memberId ?? null;
+        const linkTo = input.data.memberId ?? null;
+
+        // Who a record belongs to decides whose payslips someone sees and who
+        // may approve their leave, so nobody re-points a link that involves
+        // their own account; another HR manager has to.
+        if (linkFrom !== linkTo && (linkFrom === self || linkTo === self)) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message:
               "Another HR manager has to change which account your own record belongs to.",
           });
         }
-      }
 
-      await assertLinks(ctx, input.data, employee.id);
+        await assertLinks(ctx, input.data, employee.id, tx);
 
-      await ctx.db.transaction(async (tx) => {
-        await tx
+        const [updated] = await tx
           .update(employees)
           .set({ ...input.data, updatedAt: new Date() })
-          .where(eq(employees.id, employee.id));
+          .where(
+            and(
+              eq(employees.id, employee.id),
+              eq(employees.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({ id: employees.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Person not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "employee.updated",
-          target: { id: employee.id, label: input.data.name },
+          target: { id: updated.id, label: input.data.name },
         });
       });
 
-      return { id: employee.id };
+      return { id: input.id };
     }),
 
   remove: procedure("hr.manage", ["employee.removed"])
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const employee = await findEmployee(ctx, input.id);
-
       await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${ctx.activeOrganization.id}, 42))`,
+        );
+
+        const employee = await findEmployee(ctx, input.id, tx);
+
         // Pay history is a record the person and the books still need, so
         // someone who has been paid is marked as former instead.
         const [paid] = await tx
@@ -225,13 +253,29 @@ export const hrEmployeeProcedures = {
           });
         }
 
-        await tx.delete(employees).where(eq(employees.id, employee.id));
+        const [deleted] = await tx
+          .delete(employees)
+          .where(
+            and(
+              eq(employees.id, employee.id),
+              eq(employees.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({ id: employees.id });
+
+        if (!deleted) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Person not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "employee.removed",
-          target: { id: employee.id, label: employee.name },
+          target: { id: deleted.id, label: employee.name },
         });
       });
 
-      return { id: employee.id };
+      return { id: input.id };
     }),
 };

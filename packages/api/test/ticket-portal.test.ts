@@ -37,7 +37,7 @@ describe("customer portal", () => {
         requesterEmail: "rin@customer.example",
       })
     ).id;
-    token = (await owner.tickets.get({ id: ticketId })).portalToken;
+    token = (await owner.tickets.get({ id: ticketId })).portalToken!;
 
     const theirs = await outsider.tickets.create({
       subject: "Theirs",
@@ -45,7 +45,7 @@ describe("customer portal", () => {
       requesterEmail: "zed@customer.example",
     });
 
-    otherToken = (await outsider.tickets.get({ id: theirs.id })).portalToken;
+    otherToken = (await outsider.tickets.get({ id: theirs.id })).portalToken!;
   });
 
   beforeEach(() => {

@@ -91,7 +91,8 @@ export const kbArticlesProcedures = {
             isNull(kbArticles.deletedAt),
           ),
         )
-        .orderBy(desc(kbArticles.updatedAt), asc(kbArticles.title)),
+        .orderBy(desc(kbArticles.updatedAt), asc(kbArticles.title))
+        .limit(200),
     ),
 
   /** Articles in the trash, most recently trashed first. */

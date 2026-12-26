@@ -34,94 +34,99 @@ export const payrollRunsCreateProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const memberId = await currentMemberId(ctx);
-      const paid = await ctx.db
-        .select({
-          employeeId: employees.id,
-          name: employees.name,
-          annualSalary: compensations.annualSalary,
-          currency: compensations.currency,
-          startDate: employees.startDate,
-          endDate: employees.endDate,
-        })
-        .from(employees)
-        .innerJoin(compensations, eq(compensations.employeeId, employees.id))
-        .where(
-          and(
-            eq(employees.organizationId, ctx.activeOrganization.id),
-            or(
-              inArray(employees.status, ["active", "on_leave", "leaving"]),
-              // Someone who left during the period is still owed their
-              // final, prorated pay.
-              and(
-                eq(employees.status, "former"),
-                gte(employees.endDate, input.periodStart),
-              ),
-            ),
-          ),
-        );
-
-      if (!paid.length) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Set a salary for at least one active employee first.",
-        });
-      }
-
-      const lines = paid
-        .map((person) => ({
-          ...person,
-          base: proratedBase(
-            person.annualSalary,
-            input.periodStart,
-            input.periodEnd,
-            person.startDate,
-            person.endDate,
-          ),
-        }))
-        .filter((person) => {
-          if (person.base > 0) return true;
-          if (person.annualSalary !== 0) return false;
-          const started =
-            !person.startDate || person.startDate <= input.periodEnd;
-          const notEnded =
-            !person.endDate || person.endDate >= input.periodStart;
-
-          return started && notEnded;
-        });
-
-      // A run's total adds the lines up, which only makes sense in one
-      // currency, so each currency is paid in its own run.
-      const currencies = [
-        ...new Set(lines.map((line) => line.currency)),
-      ].sort();
-      const currency =
-        input.currency ?? (currencies.length === 1 ? currencies[0] : undefined);
-
-      if (!currency) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: lines.length
-            ? `People are paid in ${currencies.join(", ")}. Pick one currency for this run.`
-            : "Nobody with a salary was employed during that period.",
-        });
-      }
-
-      const paidLines = lines.filter((line) => line.currency === currency);
-
-      if (!paidLines.length) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `Nobody employed during that period is paid in ${currency}.`,
-        });
-      }
 
       return ctx.db
         .transaction(async (tx) => {
-          // One run is created at a time, so the overlap check below cannot
-          // be raced by a second request for a nearby period.
+          // One run is created at a time, and employee/compensation reads live
+          // inside the lock so concurrent salary/termination edits cannot race.
           await tx.execute(
             sql`select pg_advisory_xact_lock(hashtextextended(${`pay-runs:${ctx.activeOrganization.id}`}, 0))`,
           );
+
+          const paid = await tx
+            .select({
+              employeeId: employees.id,
+              name: employees.name,
+              annualSalary: compensations.annualSalary,
+              currency: compensations.currency,
+              startDate: employees.startDate,
+              endDate: employees.endDate,
+            })
+            .from(employees)
+            .innerJoin(
+              compensations,
+              eq(compensations.employeeId, employees.id),
+            )
+            .where(
+              and(
+                eq(employees.organizationId, ctx.activeOrganization.id),
+                or(
+                  inArray(employees.status, ["active", "on_leave", "leaving"]),
+                  // Someone who left during the period is still owed their
+                  // final, prorated pay.
+                  and(
+                    eq(employees.status, "former"),
+                    gte(employees.endDate, input.periodStart),
+                  ),
+                ),
+              ),
+            );
+
+          if (!paid.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Set a salary for at least one active employee first.",
+            });
+          }
+
+          const lines = paid
+            .map((person) => ({
+              ...person,
+              base: proratedBase(
+                person.annualSalary,
+                input.periodStart,
+                input.periodEnd,
+                person.startDate,
+                person.endDate,
+              ),
+            }))
+            .filter((person) => {
+              if (person.base > 0) return true;
+              if (person.annualSalary !== 0) return false;
+              const started =
+                !person.startDate || person.startDate <= input.periodEnd;
+              const notEnded =
+                !person.endDate || person.endDate >= input.periodStart;
+
+              return started && notEnded;
+            });
+
+          // A run's total adds the lines up, which only makes sense in one
+          // currency, so each currency is paid in its own run.
+          const currencies = [
+            ...new Set(lines.map((line) => line.currency)),
+          ].sort();
+          const currency =
+            input.currency ??
+            (currencies.length === 1 ? currencies[0] : undefined);
+
+          if (!currency) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: lines.length
+                ? `People are paid in ${currencies.join(", ")}. Pick one currency for this run.`
+                : "Nobody with a salary was employed during that period.",
+            });
+          }
+
+          const paidLines = lines.filter((line) => line.currency === currency);
+
+          if (!paidLines.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: `Nobody employed during that period is paid in ${currency}.`,
+            });
+          }
 
           const [overlap] = await tx
             .select({ id: payRuns.id })

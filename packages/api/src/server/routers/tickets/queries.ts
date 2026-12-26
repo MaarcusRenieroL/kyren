@@ -67,20 +67,22 @@ export const ticketQueriesProcedures = {
         }
       };
 
+      const countSelect = Object.fromEntries(
+        ticketViews.map((view) => [
+          view,
+          sql<number>`count(*) filter (where ${viewCondition(view)})::int`,
+        ]),
+      ) as Record<(typeof ticketViews)[number], SQL<number>>;
+
+      const [countsRow] = await ctx.db
+        .select(countSelect)
+        .from(tickets)
+        .where(eq(tickets.organizationId, organizationId));
+
       const counts: Record<string, number> = {};
 
       for (const view of ticketViews) {
-        const [row] = await ctx.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(tickets)
-          .where(
-            and(
-              eq(tickets.organizationId, organizationId),
-              viewCondition(view),
-            ),
-          );
-
-        counts[view] = row?.count ?? 0;
+        counts[view] = countsRow?.[view] ?? 0;
       }
 
       const conditions: SQL[] = [
@@ -188,7 +190,8 @@ export const ticketQueriesProcedures = {
         .leftJoin(members, eq(members.id, ticketMessages.authorMemberId))
         .leftJoin(users, eq(users.id, members.userId))
         .where(eq(ticketMessages.ticketId, ticket.id))
-        .orderBy(asc(ticketMessages.createdAt));
+        .orderBy(asc(ticketMessages.createdAt))
+        .limit(200);
 
       const text = [
         `Subject: ${ticket.subject}`,
@@ -232,7 +235,8 @@ export const ticketQueriesProcedures = {
         .leftJoin(members, eq(members.id, ticketMessages.authorMemberId))
         .leftJoin(users, eq(users.id, members.userId))
         .where(eq(ticketMessages.ticketId, ticket.id))
-        .orderBy(asc(ticketMessages.createdAt));
+        .orderBy(asc(ticketMessages.createdAt))
+        .limit(200);
 
       const viewable = ticket.linkedTaskId
         ? await ctx.permissions.viewableProjectIds("tasks.view")
@@ -253,6 +257,11 @@ export const ticketQueriesProcedures = {
           : [];
 
       const policies = await loadSlaPolicies(ctx);
+      const [canReply, canUpdate, canDelete] = await Promise.all([
+        ctx.permissions.can("tickets.reply"),
+        ctx.permissions.can("tickets.update"),
+        ctx.permissions.can("tickets.delete"),
+      ]);
 
       return {
         /** Whether "Summarize with AI" can work here. */
@@ -267,7 +276,7 @@ export const ticketQueriesProcedures = {
         id: ticket.id,
         ref: ticketRef(ticket.number),
         subject: ticket.subject,
-        portalToken: ticket.portalToken,
+        portalToken: canReply || canUpdate ? ticket.portalToken : null,
         description: ticket.description,
         requesterName: ticket.requesterName,
         requesterEmail: ticket.requesterEmail,
@@ -292,9 +301,9 @@ export const ticketQueriesProcedures = {
               : (author ?? "Former member"),
           createdAt: message.createdAt.toISOString(),
         })),
-        canReply: await ctx.permissions.can("tickets.reply"),
-        canUpdate: await ctx.permissions.can("tickets.update"),
-        canDelete: await ctx.permissions.can("tickets.delete"),
+        canReply,
+        canUpdate,
+        canDelete,
       };
     }),
 };

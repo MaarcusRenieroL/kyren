@@ -27,10 +27,12 @@ export const payrollSalariesProcedures = {
       .from(employees)
       .leftJoin(compensations, eq(compensations.employeeId, employees.id))
       .where(eq(employees.organizationId, ctx.activeOrganization.id))
-      .orderBy(asc(employees.name));
+      .orderBy(asc(employees.name))
+      .limit(500);
 
     return {
       canManage: await ctx.permissions.can("payroll.manage"),
+      canApprove: await ctx.permissions.can("payroll.approve"),
       people: rows,
     };
   }),

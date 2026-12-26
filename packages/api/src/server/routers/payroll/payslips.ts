@@ -3,6 +3,7 @@ import { and, desc, eq, inArray } from "@kyren/db/drizzle";
 import { employees, payRuns, payslips } from "@kyren/db/schema";
 import { z } from "zod";
 
+import { assertAnyPermission, moduleProcedure } from "../../trpc";
 import { uuid } from "../../zod-common";
 import { currentEmployee } from "../hr";
 import { procedure } from "./types";
@@ -19,11 +20,13 @@ export const payrollPayslipsProcedures = {
       .innerJoin(payRuns, eq(payRuns.id, payslips.payRunId))
       .where(
         and(
+          eq(payslips.organizationId, ctx.activeOrganization.id),
           eq(payslips.employeeId, employee.id),
           inArray(payRuns.status, ["approved", "paid"]),
         ),
       )
-      .orderBy(desc(payRuns.periodEnd));
+      .orderBy(desc(payRuns.periodEnd))
+      .limit(500);
 
     return rows.map(({ line, run }) => ({
       id: line.id,
@@ -44,9 +47,11 @@ export const payrollPayslipsProcedures = {
    * One payslip as a document: the caller's own, or anyone's for people who
    * may view payroll. Only from an approved or paid run; a draft can change.
    */
-  payslip: procedure("payroll.payslips.view", undefined, ["payroll.view"])
+  payslip: moduleProcedure("payroll")
+    .meta({ permissions: ["payroll.payslips.view", "payroll.view"] })
     .input(z.object({ id: uuid }))
     .query(async ({ ctx, input }) => {
+      await assertAnyPermission(ctx, ["payroll.payslips.view", "payroll.view"]);
       const [row] = await ctx.db
         .select({ line: payslips, run: payRuns, jobTitle: employees.jobTitle })
         .from(payslips)

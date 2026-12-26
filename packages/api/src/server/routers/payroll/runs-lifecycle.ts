@@ -4,6 +4,7 @@ import { payRuns, payslips } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
+import { permissionProcedure } from "../../trpc";
 import { uuid } from "../../zod-common";
 import {
   assertStatus,
@@ -29,7 +30,8 @@ export const payrollRunsLifecycleProcedures = {
       .leftJoin(payslips, eq(payslips.payRunId, payRuns.id))
       .where(eq(payRuns.organizationId, ctx.activeOrganization.id))
       .groupBy(payRuns.id)
-      .orderBy(desc(payRuns.periodEnd), desc(payRuns.createdAt));
+      .orderBy(desc(payRuns.periodEnd), desc(payRuns.createdAt))
+      .limit(500);
 
     return {
       canManage: await ctx.permissions.can("payroll.manage"),
@@ -119,17 +121,35 @@ export const payrollRunsLifecycleProcedures = {
 
         assertStatus({ status: locked?.status ?? "" }, "draft", "edited");
 
-        await tx
+        const [updated] = await tx
           .update(payslips)
           .set({
             bonus: input.bonus,
             bonusSetByMemberId: editor,
             ...computePay(row.line.base, input.bonus, row.run.deductionRateBps),
           })
-          .where(eq(payslips.id, row.line.id));
+          .where(
+            and(
+              eq(payslips.id, row.line.id),
+              eq(payslips.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({ id: payslips.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Payslip not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "payroll.bonus_set",
           target: { id: row.run.id, label: row.run.label },
+          metadata: {
+            payslipId: row.line.id,
+            employeeName: row.line.employeeName,
+          },
         });
       });
 
@@ -253,6 +273,61 @@ export const payrollRunsLifecycleProcedures = {
 
         await ctx.audit.record(tx, {
           action: "payroll.run_deleted",
+          target: { id: run.id, label: run.label },
+        });
+      });
+
+      return { id: run.id };
+    }),
+
+  reopenRun: permissionProcedure("payroll.approve", undefined, {
+    module: "payroll",
+    fresh: true,
+    audit: ["payroll.run_reopened"],
+  })
+    .input(z.object({ id: uuid }))
+    .mutation(async ({ ctx, input }) => {
+      const run = await findRun(ctx, input.id);
+
+      if (run.status === "paid") {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Paid pay runs can't be reopened.",
+        });
+      }
+      if (run.status === "draft") {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "Pay run is already a draft.",
+        });
+      }
+
+      await ctx.db.transaction(async (tx) => {
+        const updated = await tx
+          .update(payRuns)
+          .set({
+            status: "draft",
+            approvedAt: null,
+            approvedByMemberId: null,
+          })
+          .where(
+            and(
+              eq(payRuns.id, run.id),
+              eq(payRuns.organizationId, ctx.activeOrganization.id),
+              eq(payRuns.status, "approved"),
+            ),
+          )
+          .returning({ id: payRuns.id });
+
+        if (!updated.length) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "Only an approved pay run can be reopened.",
+          });
+        }
+
+        await ctx.audit.record(tx, {
+          action: "payroll.run_reopened",
           target: { id: run.id, label: run.label },
         });
       });

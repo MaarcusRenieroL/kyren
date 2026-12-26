@@ -5,21 +5,20 @@ import { decryptField } from "@kyren/utils/field-crypto";
 import { type OrganizationContext } from "../../trpc";
 import { countWeekdays } from "./types";
 
-function daysInYear(
+function daysInRange(
   rows: { startDate: string; endDate: string; days: number }[],
-  year: number,
+  rangeStart: string,
+  rangeEnd: string,
 ) {
-  const yearStart = `${year}-01-01`;
-  const yearEnd = `${year}-12-31`;
   let used = 0;
 
   for (const row of rows) {
-    if (row.endDate < yearStart || row.startDate > yearEnd) continue;
-    if (row.startDate >= yearStart && row.endDate <= yearEnd) {
+    if (row.endDate < rangeStart || row.startDate > rangeEnd) continue;
+    if (row.startDate >= rangeStart && row.endDate <= rangeEnd) {
       used += row.days;
     } else {
-      const from = row.startDate > yearStart ? row.startDate : yearStart;
-      const to = row.endDate < yearEnd ? row.endDate : yearEnd;
+      const from = row.startDate > rangeStart ? row.startDate : rangeStart;
+      const to = row.endDate < rangeEnd ? row.endDate : rangeEnd;
 
       used += countWeekdays(from, to);
     }
@@ -29,15 +28,20 @@ function daysInYear(
 }
 
 /**
- * Annual leave someone has used this calendar year, counting what is still
- * waiting for a decision so two requests can't both spend the same days.
- * Cross-year requests are split across calendar years by weekday count.
+ * Annual leave someone has used this calendar year (or through `throughMonth`
+ * when specified), counting what is still waiting for a decision so two
+ * requests can't both spend the same days. Cross-year requests are split
+ * across calendar years by weekday count.
  */
 export async function annualLeaveUsed(
   db: Pick<OrganizationContext["db"], "select">,
   employeeId: string,
   year: number,
+  throughMonth = 12,
 ) {
+  const rangeStart = `${year}-01-01`;
+  const lastDay = new Date(Date.UTC(year, throughMonth, 0)).getUTCDate();
+  const rangeEnd = `${year}-${String(throughMonth).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
   const rows = await db
     .select({
       startDate: leaveRequests.startDate,
@@ -50,12 +54,12 @@ export async function annualLeaveUsed(
         eq(leaveRequests.employeeId, employeeId),
         eq(leaveRequests.type, "annual"),
         inArray(leaveRequests.status, ["pending", "approved"]),
-        lte(leaveRequests.startDate, `${year}-12-31`),
-        gte(leaveRequests.endDate, `${year}-01-01`),
+        lte(leaveRequests.startDate, rangeEnd),
+        gte(leaveRequests.endDate, rangeStart),
       ),
     );
 
-  return daysInYear(rows, year);
+  return daysInRange(rows, rangeStart, rangeEnd);
 }
 
 /**
@@ -100,6 +104,8 @@ export async function annualLeaveBalance(
   year: number,
   /** The month (1–12) the balance is for; monthly accrual counts up to it. */
   month = 12,
+  /** Additional pending days per year (e.g. earlier segments of a cross-year request). */
+  extraUsedByYear?: Map<number, number>,
 ) {
   if (employee.annualLeaveDays === null) return null;
 
@@ -141,7 +147,9 @@ export async function annualLeaveBalance(
 
     for (let y = firstYear; y <= year - 1; y += 1) {
       const earnedY = earnedBy(employee, allowance, y, 12);
-      const usedY = daysInYear(priorRows, y);
+      const usedY =
+        daysInRange(priorRows, `${y}-01-01`, `${y}-12-31`) +
+        (extraUsedByYear?.get(y) ?? 0);
       const unusedOwn = Math.min(
         earnedY,
         Math.max(0, earnedY + carried - usedY),
@@ -151,7 +159,9 @@ export async function annualLeaveBalance(
     }
   }
   const earned = earnedBy(employee, allowance, year, month);
-  const used = await annualLeaveUsed(db, employee.id, year);
+  const used =
+    (await annualLeaveUsed(db, employee.id, year, month)) +
+    (extraUsedByYear?.get(year) ?? 0);
 
   return {
     year,

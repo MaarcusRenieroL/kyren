@@ -78,10 +78,15 @@ export async function mailTicketReply(
 ) {
   if (!ticket.requesterEmail) return;
 
+  const prefix = "Re: ";
+  const tag = ` [SUP-${ticket.number}]`;
+  const maxSubjectLength = Math.max(0, 200 - prefix.length - tag.length);
+  const subject = `${prefix}${ticket.subject.slice(0, maxSubjectLength)}${tag}`;
+
   await deliverOrQueue(
     {
       to: ticket.requesterEmail,
-      subject: `Re: ${ticket.subject} [SUP-${ticket.number}]`,
+      subject,
       body,
       path: `/support/${ticket.portalToken}`,
     },

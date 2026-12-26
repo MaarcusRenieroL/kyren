@@ -7,11 +7,11 @@ import { z } from "zod";
 import { currentMemberId } from "../../chat";
 import { isoDate, uuid } from "../../zod-common";
 import { currentEmployee } from "./employees";
-import { annualLeaveBalance } from "./leave-balance";
+import { annualLeaveBalance, annualLeaveUsed } from "./leave-balance";
 import { countWeekdays, leaveTypes, procedure } from "./types";
 
 export const hrLeaveMutationsProcedures = {
-  leaveRequest: procedure("hr.view", undefined, ["hr.leave.request"])
+  leaveRequest: procedure("hr.view", ["leave.requested"], ["hr.leave.request"])
     .input(
       z
         .object({
@@ -109,6 +109,7 @@ export const hrLeaveMutationsProcedures = {
         if (input.type === "annual") {
           const startYear = Number(input.startDate.slice(0, 4));
           const endYear = Number(input.endDate.slice(0, 4));
+          const pendingByYear = new Map<number, number>();
 
           for (let year = startYear; year <= endYear; year += 1) {
             const segStart =
@@ -118,17 +119,33 @@ export const hrLeaveMutationsProcedures = {
 
             if (segDays === 0) continue;
 
-            // Monthly accrual: what is earned by the month the leave starts in that year.
-            const segMonth = Number(segStart.slice(5, 7));
-            const balance = await annualLeaveBalance(
+            // Monthly accrual: what is earned by the month the leave ends in that year,
+            // plus verifying total full-year balance so future-month requests don't
+            // falsely block earlier-month requests.
+            const segEndMonth = Number(segEnd.slice(5, 7));
+            const accruedBalance = await annualLeaveBalance(
               tx,
               employee,
               year,
-              segMonth,
+              segEndMonth,
+              pendingByYear,
             );
+            const fullYearBalance =
+              segEndMonth < 12
+                ? await annualLeaveBalance(
+                    tx,
+                    employee,
+                    year,
+                    12,
+                    pendingByYear,
+                  )
+                : accruedBalance;
 
-            if (balance) {
-              const left = balance.remaining;
+            if (accruedBalance && fullYearBalance) {
+              const left = Math.min(
+                accruedBalance.remaining,
+                fullYearBalance.remaining,
+              );
 
               if (segDays > left) {
                 throw new TRPCError({
@@ -137,6 +154,38 @@ export const hrLeaveMutationsProcedures = {
                     left > 0
                       ? `You have ${left} ${left === 1 ? "day" : "days"} of annual leave left in ${year}.`
                       : `You have no annual leave left in ${year}.`,
+                });
+              }
+            }
+
+            pendingByYear.set(year, (pendingByYear.get(year) ?? 0) + segDays);
+          }
+
+          // If carry-over is enabled, ensure retroactive requests in year Y do not
+          // retroactively invalidate already-booked annual leave in year Y+1.
+          if ((employee.annualLeaveCarryOverDays ?? 0) > 0) {
+            const nextYear = endYear + 1;
+            const nextUsed = await annualLeaveUsed(
+              tx,
+              employee.id,
+              nextYear,
+              12,
+            );
+            if (nextUsed > 0) {
+              const nextBalance = await annualLeaveBalance(
+                tx,
+                employee,
+                nextYear,
+                12,
+                pendingByYear,
+              );
+              if (
+                nextBalance &&
+                nextBalance.earned + nextBalance.carried < nextUsed
+              ) {
+                throw new TRPCError({
+                  code: "BAD_REQUEST",
+                  message: `Those days were already carried over and used in ${nextYear}.`,
                 });
               }
             }
@@ -154,44 +203,69 @@ export const hrLeaveMutationsProcedures = {
           })
           .returning({ id: leaveRequests.id });
 
+        await ctx.audit.record(tx, {
+          action: "leave.requested",
+          target: { id: row!.id, label: employee.name },
+          metadata: { type: input.type, days },
+        });
+
         return { id: row!.id };
       });
     }),
 
-  leaveCancel: procedure("hr.view")
+  leaveCancel: procedure("hr.leave.request", ["leave.cancelled"])
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
       const mine = await currentEmployee(ctx);
-      const result = mine
-        ? await ctx.db
-            .update(leaveRequests)
-            .set({ status: "cancelled" })
-            .where(
-              and(
-                eq(leaveRequests.id, input.id),
-                eq(leaveRequests.employeeId, mine.id),
-                eq(leaveRequests.status, "pending"),
-              ),
-            )
-            .returning({ id: leaveRequests.id })
-        : [];
 
-      if (!result.length) {
+      if (!mine) {
         throw new TRPCError({
           code: "NOT_FOUND",
           message: "There's no pending request of yours to cancel.",
         });
       }
 
+      await ctx.db.transaction(async (tx) => {
+        const result = await tx
+          .update(leaveRequests)
+          .set({ status: "cancelled" })
+          .where(
+            and(
+              eq(leaveRequests.id, input.id),
+              eq(leaveRequests.organizationId, ctx.activeOrganization.id),
+              eq(leaveRequests.employeeId, mine.id),
+              eq(leaveRequests.status, "pending"),
+            ),
+          )
+          .returning({ id: leaveRequests.id });
+
+        if (!result.length) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "There's no pending request of yours to cancel.",
+          });
+        }
+
+        await ctx.audit.record(tx, {
+          action: "leave.cancelled",
+          target: { id: input.id, label: mine.name },
+        });
+      });
+
       return { id: input.id };
     }),
 
-  leaveDecide: procedure("hr.manage", ["leave.decided"])
+  leaveDecide: procedure("hr.view", ["leave.decided"])
     .input(z.object({ id: uuid, decision: z.enum(["approved", "rejected"]) }))
     .mutation(async ({ ctx, input }) => {
       const decider = await currentMemberId(ctx);
+      const canManage = await ctx.permissions.can("hr.manage");
       const [row] = await ctx.db
-        .select({ request: leaveRequests, name: employees.name })
+        .select({
+          request: leaveRequests,
+          name: employees.name,
+          managerId: employees.managerId,
+        })
         .from(leaveRequests)
         .innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
         .where(
@@ -209,13 +283,22 @@ export const hrLeaveMutationsProcedures = {
         });
       }
 
-      // Someone else has to decide your own leave.
       const mine = await currentEmployee(ctx);
 
+      // Someone else has to decide your own leave.
       if (mine && mine.id === row.request.employeeId) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Ask another manager to decide your own leave.",
+        });
+      }
+
+      const isDirectManager = Boolean(mine && row.managerId === mine.id);
+
+      if (!canManage && !isDirectManager) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only decide leave for your direct reports.",
         });
       }
 
@@ -231,6 +314,7 @@ export const hrLeaveMutationsProcedures = {
           .where(
             and(
               eq(leaveRequests.id, row.request.id),
+              eq(leaveRequests.organizationId, ctx.activeOrganization.id),
               eq(leaveRequests.status, "pending"),
             ),
           )

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lte, ne } from "@kyren/db/drizzle";
+import { and, asc, desc, eq, gte, inArray, lte, ne } from "@kyren/db/drizzle";
 import { employees, leaveRequests } from "@kyren/db/schema";
 import { z } from "zod";
 
@@ -57,13 +57,37 @@ export const hrLeaveQueriesProcedures = {
       }));
     }),
 
-  /** Everyone's requests for HR managers; just the caller's for everyone else. */
+  /**
+   * Everyone's requests for HR managers; direct reports + caller's own for
+   * line managers; just the caller's for everyone else.
+   */
   leaveList: procedure("hr.view").query(async ({ ctx }) => {
     const canManage = await ctx.permissions.can("hr.manage");
     const mine = await currentEmployee(ctx);
 
+    const directReports = mine
+      ? await ctx.db
+          .select({ id: employees.id })
+          .from(employees)
+          .where(
+            and(
+              eq(employees.organizationId, ctx.activeOrganization.id),
+              eq(employees.managerId, mine.id),
+              ne(employees.status, "former"),
+            ),
+          )
+          .limit(500)
+      : [];
+    const directReportIds = new Set(directReports.map((r) => r.id));
+
     if (!canManage && !mine) {
-      return { canManage, canRequest: false, balance: null, requests: [] };
+      return {
+        canManage,
+        canApproveAny: false,
+        canRequest: false,
+        balance: null,
+        requests: [],
+      };
     }
 
     // The caller's own annual leave this year, when an allowance is set.
@@ -77,6 +101,7 @@ export const hrLeaveQueriesProcedures = {
         )
       : null;
 
+    const visibleIds = mine ? [mine.id, ...directReportIds] : [];
     const rows = await ctx.db
       .select({ request: leaveRequests, name: employees.name })
       .from(leaveRequests)
@@ -84,7 +109,7 @@ export const hrLeaveQueriesProcedures = {
       .where(
         and(
           eq(leaveRequests.organizationId, ctx.activeOrganization.id),
-          canManage ? undefined : eq(leaveRequests.employeeId, mine!.id),
+          canManage ? undefined : inArray(leaveRequests.employeeId, visibleIds),
         ),
       )
       .orderBy(desc(leaveRequests.createdAt))
@@ -92,6 +117,7 @@ export const hrLeaveQueriesProcedures = {
 
     return {
       canManage,
+      canApproveAny: canManage || directReportIds.size > 0,
       canRequest:
         Boolean(mine) && (await ctx.permissions.can("hr.leave.request")),
       balance,
@@ -106,6 +132,9 @@ export const hrLeaveQueriesProcedures = {
         note: readNote(request.note),
         status: request.status,
         mine: request.employeeId === mine?.id,
+        canDecide:
+          (canManage || directReportIds.has(request.employeeId)) &&
+          request.employeeId !== mine?.id,
       })),
     };
   }),
