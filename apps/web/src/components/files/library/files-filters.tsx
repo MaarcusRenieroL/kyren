@@ -14,6 +14,7 @@ import {
 } from "@kyren/ui/shadcn/popover";
 import { emptyFileFilters, type FileFilters, type Folder } from "./types";
 import { FileDateFilter } from "./file-date-filter";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 
 export function FilesFilters({
   filters,
@@ -27,16 +28,24 @@ export function FilesFilters({
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(filters);
   const trpc = useTrpcClient();
+  const canViewMembers = usePermission("members.view");
   const [people, setPeople] = useState<
     { value: string; label: string; hint: string }[]
   >([]);
   const [peopleState, setPeopleState] = useState<
     "loading" | "ready" | "unavailable"
-  >("loading");
+  >(canViewMembers ? "loading" : "unavailable");
 
   useEffect(() => {
     if (!open) return;
+    if (!canViewMembers) {
+      setPeople([]);
+      setPeopleState("unavailable");
+      return;
+    }
+
     let active = true;
+    setPeopleState("loading");
     void trpc.member.getMembers.query().then(
       (members) => {
         if (!active) return;
@@ -58,7 +67,7 @@ export function FilesFilters({
     return () => {
       active = false;
     };
-  }, [open, trpc]);
+  }, [open, trpc, canViewMembers]);
   const activeCount = Object.values(filters).filter(Boolean).length;
   const negativeSize =
     (draft.minSize !== "" &&
@@ -115,6 +124,9 @@ export function FilesFilters({
                     : "No matching members."
               }
             />
+            {peopleState === "loading" && (
+              <p className="text-xs text-ink-3">Loading workspace members…</p>
+            )}
             {peopleState === "unavailable" && (
               <p className="text-xs text-ink-3">
                 Workspace members are unavailable.

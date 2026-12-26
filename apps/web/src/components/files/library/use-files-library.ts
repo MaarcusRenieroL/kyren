@@ -41,7 +41,12 @@ export function useFilesLibrary() {
   });
   const [view, setView] = useState<"table" | "grid">("table");
   const [uploading, setUploading] = useState(0);
+  const [loading, setLoading] = useState(true);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [savingRename, setSavingRename] = useState(false);
+  const [savingFolder, setSavingFolder] = useState(false);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [draft, setDraft] = useState("");
   const [folders, setFolders] = useState<Folder[]>([]);
   // The folder being looked at; null is the top of the library.
@@ -49,45 +54,68 @@ export function useFilesLibrary() {
   const [folderDraft, setFolderDraft] = useState<string | null>(null);
   const folder = folders.find((item) => item.id === folderId) ?? null;
 
+  const uploadingRef = useRef(false);
+  const uploadAbortRef = useRef<AbortController | null>(null);
+  const renamingRef = useRef(false);
+  const savingFolderRef = useRef(false);
+  const movingRef = useRef(false);
+  const deletingRef = useRef(false);
+
   const [revision, setRevision] = useState(0);
   const load = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
+    return () => {
+      uploadAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+
     async function fetchLibrary() {
+      setLoading(true);
       try {
+        const minBytes =
+          filters.minSize === ""
+            ? undefined
+            : Math.floor(Number(filters.minSize) * 1024 ** 2);
+        const maxBytes =
+          filters.maxSize === ""
+            ? undefined
+            : Math.ceil(Number(filters.maxSize) * 1024 ** 2);
         const [nextFiles, nextFolders, nextUsage] = await Promise.all([
-          trpc.files.library.query({
-            search: search.trim() || undefined,
-            kind,
-            uploaderId: filters.uploaderId || undefined,
-            minBytes:
-              filters.minSize === ""
-                ? undefined
-                : Math.ceil(Number(filters.minSize) * 1024 ** 2),
-            maxBytes:
-              filters.maxSize === ""
-                ? undefined
-                : Math.floor(Number(filters.maxSize) * 1024 ** 2),
-            uploadedFrom: localDateBoundary(filters.uploadedFrom),
-            uploadedBefore: localDateBoundary(filters.uploadedThrough, true),
-            sort,
-            folderId:
-              filters.folder === "all"
-                ? undefined
-                : filters.folder === "unfiled"
-                  ? null
-                  : filters.folder || folderId,
-            searchWithinFolder: Boolean(filters.folder || folderId),
-            offset: (page - 1) * pageSize,
-            limit: pageSize + 1,
-          }),
-          trpc.files.folders.query(),
-          trpc.files.usage.query().catch(() => null),
+          trpc.files.library.query(
+            {
+              search: search.trim() || undefined,
+              kind,
+              uploaderId: filters.uploaderId || undefined,
+              minBytes,
+              maxBytes,
+              uploadedFrom: localDateBoundary(filters.uploadedFrom),
+              uploadedBefore: localDateBoundary(filters.uploadedThrough, true),
+              sort,
+              folderId:
+                filters.folder === "all"
+                  ? undefined
+                  : filters.folder === "unfiled"
+                    ? null
+                    : filters.folder || folderId,
+              searchWithinFolder: Boolean(filters.folder || folderId),
+              offset: (page - 1) * pageSize,
+              limit: pageSize + 1,
+            },
+            { signal: controller.signal },
+          ),
+          trpc.files.folders.query(undefined, { signal: controller.signal }),
+          trpc.files.usage
+            .query(undefined, { signal: controller.signal })
+            .catch(() => null),
         ]);
         if (!active) return;
         if (page > 1 && nextFiles.length === 0) {
-          setPage(page - 1);
+          setPage(1);
           return;
         }
         setHasNext(nextFiles.length > pageSize);
@@ -107,54 +135,82 @@ export function useFilesLibrary() {
         setUsage(nextUsage);
         setFailed(false);
       } catch {
-        if (active) setFailed(true);
+        if (active && !controller.signal.aborted) setFailed(true);
+      } finally {
+        if (active) setLoading(false);
       }
     }
     const timer = setTimeout(() => void fetchLibrary(), search ? 200 : 0);
     return () => {
       active = false;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [trpc, search, kind, filters, sort, folderId, revision, page, pageSize]);
 
   async function upload(list: FileList | null) {
-    if (!list?.length) return;
+    if (!list?.length || uploadingRef.current) return;
 
-    for (const file of Array.from(list)) {
-      setUploading((count) => count + 1);
+    const batch = Array.from(list);
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+    uploadingRef.current = true;
+    setUploading(batch.length);
 
-      try {
-        const body = new FormData();
-        body.append("file", file);
-        body.append("library", "1");
-        // Uploaded inside a folder, it is filed there in the same step.
-        if (folderId) body.append("folderId", folderId);
-        const response = await fetch(apiPath("/api/files"), {
-          method: "POST",
-          body,
-        });
+    try {
+      for (const file of batch) {
+        if (controller.signal.aborted) break;
 
-        if (!response.ok) {
-          const data = (await response.json().catch(() => null)) as {
-            error?: string;
-          } | null;
-          throw new Error(data?.error ?? "Could not upload the file.");
+        try {
+          const body = new FormData();
+          body.append("file", file);
+          body.append("library", "1");
+          // Uploaded inside a folder, it is filed there in the same step.
+          if (folderId) body.append("folderId", folderId);
+          const response = await fetch(apiPath("/api/files"), {
+            method: "POST",
+            body,
+            signal: controller.signal,
+          });
+
+          if (!response.ok) {
+            const data = (await response.json().catch(() => null)) as {
+              error?: string;
+            } | null;
+            throw new Error(data?.error ?? "Could not upload the file.");
+          }
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            (error instanceof Error && error.name === "AbortError")
+          ) {
+            break;
+          }
+          toastError(
+            `Could not upload ${file.name}`,
+            error instanceof Error ? error.message : undefined,
+          );
+        } finally {
+          if (!controller.signal.aborted) {
+            setUploading((count) => Math.max(0, count - 1));
+          }
         }
-      } catch (error) {
-        toastError(
-          `Could not upload ${file.name}`,
-          error instanceof Error ? error.message : undefined,
-        );
-      } finally {
-        setUploading((count) => count - 1);
+      }
+    } finally {
+      uploadingRef.current = false;
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setUploading(0);
+        if (inputRef.current) inputRef.current.value = "";
+        load();
       }
     }
-
-    if (inputRef.current) inputRef.current.value = "";
-    load();
   }
 
   async function rename(file: LibraryFile) {
+    if (renamingRef.current) return;
     const name = draft.trim();
 
     if (!name || name === file.name) {
@@ -162,6 +218,8 @@ export function useFilesLibrary() {
       return;
     }
 
+    renamingRef.current = true;
+    setSavingRename(true);
     try {
       await trpc.files.rename.mutate({ id: file.id, name });
       setRenaming(null);
@@ -171,21 +229,31 @@ export function useFilesLibrary() {
         "Could not rename the file",
         error instanceof Error ? error.message : undefined,
       );
+    } finally {
+      renamingRef.current = false;
+      setSavingRename(false);
     }
   }
 
   async function saveFolder() {
+    if (savingFolderRef.current) return;
     const name = folderDraft?.trim();
-    setFolderDraft(null);
 
-    if (!name) return;
+    if (!name || (folder && name === folder.name)) {
+      setFolderDraft(null);
+      return;
+    }
 
+    savingFolderRef.current = true;
+    setSavingFolder(true);
     try {
       if (folder) {
         await trpc.files.renameFolder.mutate({ id: folder.id, name });
+        setFolderDraft(null);
         load();
       } else {
         const { id } = await trpc.files.createFolder.mutate({ name });
+        setFolderDraft(null);
         setFolderId(id);
       }
     } catch (error) {
@@ -193,28 +261,43 @@ export function useFilesLibrary() {
         "Could not save the folder",
         error instanceof Error ? error.message : undefined,
       );
+    } finally {
+      savingFolderRef.current = false;
+      setSavingFolder(false);
     }
   }
 
   async function deleteFolder() {
-    if (!folder) return;
+    if (!folder || deletingRef.current) return false;
 
+    deletingRef.current = true;
+    setDeleting(true);
     try {
       await trpc.files.deleteFolder.mutate({ id: folder.id });
       setFolderId(null);
+      setFolderDraft(null);
+      setPage(1);
       setFilters((current) =>
         current.folder === folder.id ? { ...current, folder: "" } : current,
       );
       toast.success("Folder deleted");
+      return true;
     } catch (error) {
       toastError(
         "Could not delete the folder",
         error instanceof Error ? error.message : undefined,
       );
+      return false;
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
   }
 
   async function move(file: LibraryFile, target: string) {
+    if (movingRef.current) return;
+    movingRef.current = true;
+    setMovingId(file.id);
     try {
       await trpc.files.moveFile.mutate({
         id: file.id,
@@ -226,25 +309,37 @@ export function useFilesLibrary() {
         "Could not move the file",
         error instanceof Error ? error.message : undefined,
       );
+    } finally {
+      movingRef.current = false;
+      setMovingId(null);
     }
   }
 
   async function remove(file: LibraryFile) {
+    if (deletingRef.current) return false;
+    deletingRef.current = true;
+    setDeleting(true);
     try {
       await trpc.files.remove.mutate({ id: file.id });
       toast.success("File deleted");
       load();
+      return true;
     } catch (error) {
       toastError(
         "Could not delete the file",
         error instanceof Error ? error.message : undefined,
       );
+      return false;
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
     }
   }
 
   return {
     inputRef,
     files,
+    loading,
     page,
     pageSize,
     setPageSize,
@@ -264,6 +359,10 @@ export function useFilesLibrary() {
     setView,
     uploading,
     renaming,
+    savingRename,
+    savingFolder,
+    movingId,
+    deleting,
     setRenaming,
     draft,
     setDraft,

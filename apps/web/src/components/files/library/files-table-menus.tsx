@@ -54,11 +54,13 @@ export function FilesTableMenus({
   onSort,
   columnVisibility,
   onColumnVisibility,
+  showColumns = true,
 }: {
   sort: FileSort;
   onSort: (sort: FileSort) => void;
   columnVisibility: Record<string, boolean>;
   onColumnVisibility: (column: string, visible: boolean) => void;
+  showColumns?: boolean;
 }) {
   return (
     <>
@@ -97,28 +99,30 @@ export function FilesTableMenus({
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="outline" aria-label="View columns">
-            <SlidersHorizontalIcon aria-hidden />
-            Columns
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-40">
-          {fileColumns
-            .filter(({ id }) => id !== "name")
-            .map(({ id, label }) => (
-              <DropdownMenuCheckboxItem
-                key={id}
-                checked={columnVisibility[id] !== false}
-                onCheckedChange={(visible) => onColumnVisibility(id, visible)}
-                onSelect={(event) => event.preventDefault()}
-              >
-                {label}
-              </DropdownMenuCheckboxItem>
-            ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {showColumns ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" aria-label="View columns">
+              <SlidersHorizontalIcon aria-hidden />
+              Columns
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            {fileColumns
+              .filter(({ id }) => id !== "name")
+              .map(({ id, label }) => (
+                <DropdownMenuCheckboxItem
+                  key={id}
+                  checked={columnVisibility[id] !== false}
+                  onCheckedChange={(visible) => onColumnVisibility(id, visible)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  {label}
+                </DropdownMenuCheckboxItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
     </>
   );
 }

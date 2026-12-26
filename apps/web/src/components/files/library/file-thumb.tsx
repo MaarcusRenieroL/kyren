@@ -1,8 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileIcon } from "lucide-react";
+import { apiPath } from "~/src/lib/paths";
 import type { LibraryFile } from "./types";
+
+const INLINE_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+]);
 
 export function FileThumb({
   file,
@@ -16,13 +24,19 @@ export function FileThumb({
   // A picture that can't be loaded (gone from storage) shows the plain
   // file icon instead of a broken image.
   const [failed, setFailed] = useState(false);
-  const isImage = file.mimeType.startsWith("image/") && !failed;
+
+  useEffect(() => {
+    setFailed(false);
+  }, [file.url]);
+
+  const isImage =
+    INLINE_IMAGE_TYPES.has(file.mimeType.toLowerCase()) && !failed;
 
   if (isImage) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={file.url}
+        src={apiPath(file.url)}
         alt=""
         loading="lazy"
         onError={() => setFailed(true)}

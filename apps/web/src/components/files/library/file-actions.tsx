@@ -11,11 +11,13 @@ import {
   SelectContent,
   SelectItem,
 } from "@kyren/ui/shadcn/select";
+import { apiPath } from "~/src/lib/paths";
 import type { Folder, LibraryFile } from "./types";
 
 type FileActionsProps = {
   file: LibraryFile;
   folders: Folder[];
+  busy?: boolean;
   onMove: (file: LibraryFile, target: string) => void;
   onStartRename: (file: LibraryFile) => void;
   onRemove: (file: LibraryFile) => void;
@@ -24,6 +26,7 @@ type FileActionsProps = {
 export const FileActions: FC<FileActionsProps> = ({
   file,
   folders,
+  busy = false,
   onMove,
   onStartRename,
   onRemove,
@@ -32,16 +35,17 @@ export const FileActions: FC<FileActionsProps> = ({
     <div className="flex flex-wrap items-center gap-1">
       <Button variant="ghost" size="icon-sm" asChild>
         <a
-          href={file.url}
+          href={apiPath(`${file.url}?download=1`)}
           download={file.name}
           aria-label={`Download ${file.name}`}
         >
           <DownloadIcon aria-hidden />
         </a>
       </Button>
-      {file.canManage && folders.length ? (
+      {file.canMove && folders.length ? (
         <Select
           value={file.folderId ?? "root"}
+          disabled={busy}
           onValueChange={(value) => onMove(file, value === "root" ? "" : value)}
         >
           <SelectTrigger
@@ -65,6 +69,7 @@ export const FileActions: FC<FileActionsProps> = ({
           <Button
             variant="ghost"
             size="icon-sm"
+            disabled={busy}
             aria-label={`Rename ${file.name}`}
             onClick={() => onStartRename(file)}
           >
@@ -73,6 +78,7 @@ export const FileActions: FC<FileActionsProps> = ({
           <Button
             variant="ghost"
             size="icon-sm"
+            disabled={busy}
             aria-label={`Delete ${file.name}`}
             onClick={() => onRemove(file)}
           >
@@ -87,6 +93,7 @@ export const FileActions: FC<FileActionsProps> = ({
 type FileNameProps = {
   file: LibraryFile;
   isRenaming: boolean;
+  savingRename?: boolean;
   draft: string;
   onDraftChange: (value: string) => void;
   onSaveRename: (file: LibraryFile) => void;
@@ -96,6 +103,7 @@ type FileNameProps = {
 export const FileName: FC<FileNameProps> = ({
   file,
   isRenaming,
+  savingRename = false,
   draft,
   onDraftChange,
   onSaveRename,
@@ -105,13 +113,19 @@ export const FileName: FC<FileNameProps> = ({
     return (
       <Input
         autoFocus
+        disabled={savingRename}
         maxLength={255}
         value={draft}
         aria-label="File name"
         onChange={(event) => onDraftChange(event.target.value)}
-        onBlur={() => onSaveRename(file)}
+        onBlur={() => {
+          if (!savingRename) onSaveRename(file);
+        }}
         onKeyDown={(event) => {
-          if (event.key === "Enter") onSaveRename(file);
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            onSaveRename(file);
+          }
           if (event.key === "Escape") onCancelRename();
         }}
       />
@@ -120,7 +134,7 @@ export const FileName: FC<FileNameProps> = ({
 
   return (
     <a
-      href={file.url}
+      href={apiPath(file.url)}
       target="_blank"
       rel="noreferrer"
       className="line-clamp-2 text-sm font-medium break-all text-ink hover:underline sm:line-clamp-1"

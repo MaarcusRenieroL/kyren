@@ -93,6 +93,7 @@ export function FilesLibrary() {
   const {
     inputRef,
     files,
+    loading,
     page,
     pageSize,
     setPageSize,
@@ -112,6 +113,10 @@ export function FilesLibrary() {
     setView,
     uploading,
     renaming,
+    savingRename,
+    savingFolder,
+    movingId,
+    deleting,
     setRenaming,
     draft,
     setDraft,
@@ -128,6 +133,18 @@ export function FilesLibrary() {
     move,
     remove,
   } = useFilesLibrary();
+  const lastDeletionCopy = useRef({ title: "", description: "" });
+  if (deletion === "folder" && folder?.name) {
+    lastDeletionCopy.current = {
+      title: `Delete folder “${folder.name}”?`,
+      description: "Its files stay in the library.",
+    };
+  } else if (deletion && deletion !== "folder") {
+    lastDeletionCopy.current = {
+      title: `Delete “${deletion.name}”?`,
+      description: "This permanently deletes the file.",
+    };
+  }
   const hasFilters =
     Boolean(search.trim()) ||
     kind !== "all" ||
@@ -145,6 +162,7 @@ export function FilesLibrary() {
 
   function openFolder(id: string | null) {
     setFolderId(id);
+    setFolderDraft(null);
     setFilters((current) => ({ ...current, folder: "" }));
     setSearch("");
     setPage(1);
@@ -154,15 +172,21 @@ export function FilesLibrary() {
     <div
       className="relative flex min-w-0 flex-1 flex-col gap-5"
       onDragEnter={(event) => {
-        if (!canUpload || !event.dataTransfer.types.includes("Files")) return;
+        if (
+          !canUpload ||
+          uploading > 0 ||
+          !event.dataTransfer.types.includes("Files")
+        )
+          return;
         event.preventDefault();
         dragDepth.current += 1;
         setDraggingFiles(true);
       }}
       onDragOver={(event) => {
-        if (!canUpload || !event.dataTransfer.types.includes("Files")) return;
+        if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
-        event.dataTransfer.dropEffect = "copy";
+        event.dataTransfer.dropEffect =
+          canUpload && uploading === 0 ? "copy" : "none";
       }}
       onDragLeave={() => {
         dragDepth.current = Math.max(0, dragDepth.current - 1);
@@ -173,7 +197,7 @@ export function FilesLibrary() {
         event.preventDefault();
         dragDepth.current = 0;
         setDraggingFiles(false);
-        if (canUpload) void upload(event.dataTransfer.files);
+        if (canUpload && uploading === 0) void upload(event.dataTransfer.files);
       }}
     >
       {draggingFiles ? (
@@ -263,6 +287,16 @@ export function FilesLibrary() {
           filters={filters}
           folders={folders}
           onChange={(next) => {
+            if (next.folder === "all" || next.folder === "unfiled") {
+              setFolderId(null);
+              setFolderDraft(null);
+            } else if (next.folder) {
+              setFolderId(next.folder);
+              setFolderDraft(null);
+            } else if (filters.folder) {
+              setFolderId(null);
+              setFolderDraft(null);
+            }
             setFilters(next);
             setPage(1);
           }}
@@ -316,19 +350,18 @@ export function FilesLibrary() {
               ) : null}
             </DropdownMenuContent>
           </DropdownMenu>
-          {view === "table" && (
-            <FilesTableMenus
-              sort={sort}
-              onSort={changeSort}
-              columnVisibility={columnVisibility}
-              onColumnVisibility={(column, visible) =>
-                setColumnVisibility((current) => ({
-                  ...current,
-                  [column]: visible,
-                }))
-              }
-            />
-          )}
+          <FilesTableMenus
+            sort={sort}
+            onSort={changeSort}
+            showColumns={view === "table"}
+            columnVisibility={columnVisibility}
+            onColumnVisibility={(column, visible) =>
+              setColumnVisibility((current) => ({
+                ...current,
+                [column]: visible,
+              }))
+            }
+          />
           <Button
             size="icon-sm"
             variant={view === "table" ? "secondary" : "ghost"}
@@ -352,15 +385,7 @@ export function FilesLibrary() {
 
       {folder ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setFolderId(null);
-              setFilters((current) => ({ ...current, folder: "" }));
-              setPage(1);
-            }}
-          >
+          <Button variant="ghost" size="sm" onClick={() => openFolder(null)}>
             <ArrowLeftIcon aria-hidden />
             Library
           </Button>
@@ -392,13 +417,20 @@ export function FilesLibrary() {
       {folderDraft !== null ? (
         <Input
           autoFocus
+          disabled={savingFolder}
+          maxLength={80}
           value={folderDraft}
           aria-label="Folder name"
           className="max-w-xs"
           onChange={(event) => setFolderDraft(event.target.value)}
-          onBlur={() => void saveFolder()}
+          onBlur={() => {
+            if (!savingFolder) void saveFolder();
+          }}
           onKeyDown={(event) => {
-            if (event.key === "Enter") void saveFolder();
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void saveFolder();
+            }
             if (event.key === "Escape") setFolderDraft(null);
           }}
         />
@@ -433,6 +465,7 @@ export function FilesLibrary() {
             hasFilters || !canUpload ? undefined : (
               <Button
                 variant="outline"
+                disabled={uploading > 0}
                 onClick={() => inputRef.current?.click()}
               >
                 <UploadIcon aria-hidden />
@@ -450,9 +483,13 @@ export function FilesLibrary() {
           emptyMessage={emptyMessage}
           folders={folders}
           renaming={renaming}
+          savingRename={savingRename}
+          movingId={movingId}
+          deleting={deleting}
           draft={draft}
           onDraftChange={setDraft}
           onStartRename={(file) => {
+            if (savingRename) return;
             setDraft(file.name);
             setRenaming(file.id);
           }}
@@ -466,9 +503,13 @@ export function FilesLibrary() {
           files={files}
           folders={folders}
           renaming={renaming}
+          savingRename={savingRename}
+          movingId={movingId}
+          deleting={deleting}
           draft={draft}
           onDraftChange={setDraft}
           onStartRename={(file) => {
+            if (savingRename) return;
             setDraft(file.name);
             setRenaming(file.id);
           }}
@@ -478,7 +519,7 @@ export function FilesLibrary() {
           onRemove={setDeletion}
         />
       )}
-      {files !== null && !failed && (
+      {files !== null && !failed && (files.length > 0 || page > 1) && (
         <nav
           aria-label="Files pagination"
           className="flex flex-wrap items-center justify-between gap-3"
@@ -490,6 +531,7 @@ export function FilesLibrary() {
             <span className="text-xs text-ink-2">Rows per page</span>
             <Select
               value={String(pageSize)}
+              disabled={loading}
               onValueChange={(value) => {
                 setPageSize(Number(value));
                 setPage(1);
@@ -513,8 +555,8 @@ export function FilesLibrary() {
               variant="outline"
               size="icon-sm"
               aria-label="Previous page"
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
+              disabled={page === 1 || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
             >
               <ChevronLeftIcon aria-hidden />
             </Button>
@@ -522,8 +564,8 @@ export function FilesLibrary() {
               variant="outline"
               size="icon-sm"
               aria-label="Next page"
-              disabled={!hasNext}
-              onClick={() => setPage(page + 1)}
+              disabled={!hasNext || loading}
+              onClick={() => setPage((p) => p + 1)}
             >
               <ChevronRightIcon aria-hidden />
             </Button>
@@ -533,33 +575,36 @@ export function FilesLibrary() {
       <AlertDialog
         open={deletion !== null}
         onOpenChange={(open) => {
-          if (!open) setDeletion(null);
+          if (!open && !deleting) setDeletion(null);
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {deletion === "folder"
-                ? `Delete folder “${folder?.name}”?`
-                : `Delete “${deletion?.name}”?`}
+              {lastDeletionCopy.current.title}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {deletion === "folder"
-                ? "Its files stay in the library."
-                : "This permanently deletes the file."}
+              {lastDeletionCopy.current.description}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
                 if (deletion === "folder") {
-                  setPage(1);
-                  void deleteFolder();
-                } else if (deletion) void remove(deletion);
+                  void deleteFolder().then((ok) => {
+                    if (ok) setDeletion(null);
+                  });
+                } else if (deletion) {
+                  void remove(deletion).then((ok) => {
+                    if (ok) setDeletion(null);
+                  });
+                }
               }}
             >
-              Delete
+              {deleting ? "Deleting…" : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

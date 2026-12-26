@@ -18,6 +18,9 @@ type FilesViewProps = {
   files: LibraryFile[];
   folders: Folder[];
   renaming: string | null;
+  savingRename?: boolean;
+  movingId?: string | null;
+  deleting?: boolean;
   draft: string;
   onDraftChange: (value: string) => void;
   onStartRename: (file: LibraryFile) => void;
@@ -34,10 +37,159 @@ type FilesTableProps = FilesViewProps & {
   onSort: (next: FileSort) => void;
 };
 
+type FilesTableMeta = {
+  sort: FileSort;
+  onSort: (next: FileSort) => void;
+  folders: Folder[];
+  renaming: string | null;
+  savingRename: boolean;
+  movingId: string | null;
+  deleting: boolean;
+  draft: string;
+  onDraftChange: (value: string) => void;
+  onStartRename: (file: LibraryFile) => void;
+  onSaveRename: (file: LibraryFile) => void;
+  onCancelRename: () => void;
+  onMove: (file: LibraryFile, target: string) => void;
+  onRemove: (file: LibraryFile) => void;
+};
+
+function SortableHeaderButton({
+  column,
+  label,
+  meta,
+}: {
+  column: FileSort["column"];
+  label: string;
+  meta: FilesTableMeta;
+}) {
+  const sorted = meta.sort.column === column;
+  const Icon = !sorted
+    ? ArrowUpDownIcon
+    : meta.sort.descending
+      ? ArrowDownIcon
+      : ArrowUpIcon;
+
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="-ml-2 font-semibold"
+      onClick={() =>
+        meta.onSort({
+          column,
+          descending: sorted ? !meta.sort.descending : false,
+        })
+      }
+    >
+      {label}
+      <Icon aria-hidden />
+    </Button>
+  );
+}
+
+const tableColumns: ColumnDef<LibraryFile>[] = [
+  {
+    accessorKey: "name",
+    header: ({ table }) => (
+      <SortableHeaderButton
+        column="name"
+        label="Name"
+        meta={table.options.meta as FilesTableMeta}
+      />
+    ),
+    cell: ({ row: { original: file }, table }) => {
+      const meta = table.options.meta as FilesTableMeta;
+      return (
+        <div className="flex min-w-56 max-w-96 items-center gap-3">
+          <FileThumb file={file} compact />
+          <FileName
+            file={file}
+            isRenaming={meta.renaming === file.id}
+            savingRename={meta.savingRename}
+            draft={meta.draft}
+            onDraftChange={meta.onDraftChange}
+            onSaveRename={meta.onSaveRename}
+            onCancelRename={meta.onCancelRename}
+          />
+        </div>
+      );
+    },
+  },
+  {
+    accessorKey: "mimeType",
+    header: ({ table }) => (
+      <SortableHeaderButton
+        column="mimeType"
+        label="Type"
+        meta={table.options.meta as FilesTableMeta}
+      />
+    ),
+    cell: ({ row }) => row.original.mimeType,
+  },
+  {
+    accessorKey: "size",
+    header: ({ table }) => (
+      <SortableHeaderButton
+        column="size"
+        label="Size"
+        meta={table.options.meta as FilesTableMeta}
+      />
+    ),
+    cell: ({ row }) => formatSize(row.original.size),
+  },
+  {
+    accessorKey: "uploadedBy",
+    header: ({ table }) => (
+      <SortableHeaderButton
+        column="uploadedBy"
+        label="Uploaded by"
+        meta={table.options.meta as FilesTableMeta}
+      />
+    ),
+    cell: ({ row }) => row.original.uploadedBy ?? "—",
+  },
+  {
+    accessorKey: "createdAt",
+    header: ({ table }) => (
+      <SortableHeaderButton
+        column="createdAt"
+        label="Uploaded"
+        meta={table.options.meta as FilesTableMeta}
+      />
+    ),
+    cell: ({ row }) => dateFormat.format(new Date(row.original.createdAt)),
+  },
+  {
+    id: "actions",
+    header: "Actions",
+    cell: ({ row, table }) => {
+      const meta = table.options.meta as FilesTableMeta;
+      return (
+        <FileActions
+          file={row.original}
+          folders={meta.folders}
+          busy={
+            meta.movingId === row.original.id ||
+            meta.deleting ||
+            meta.savingRename
+          }
+          onMove={meta.onMove}
+          onStartRename={meta.onStartRename}
+          onRemove={meta.onRemove}
+        />
+      );
+    },
+  },
+];
+
 export function FilesTableView({
   files,
   folders,
   renaming,
+  savingRename = false,
+  movingId = null,
+  deleting = false,
   draft,
   onDraftChange,
   onStartRename,
@@ -50,86 +202,28 @@ export function FilesTableView({
   emptyMessage,
   onSort,
 }: FilesTableProps) {
-  function sortableHeader(column: FileSort["column"], label: string) {
-    const sorted = sort.column === column;
-    const Icon = !sorted
-      ? ArrowUpDownIcon
-      : sort.descending
-        ? ArrowDownIcon
-        : ArrowUpIcon;
-
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="-ml-2 font-semibold"
-        onClick={() =>
-          onSort({ column, descending: sorted ? !sort.descending : false })
-        }
-      >
-        {label}
-        <Icon aria-hidden />
-      </Button>
-    );
-  }
-
-  const columns: ColumnDef<LibraryFile>[] = [
-    {
-      accessorKey: "name",
-      header: () => sortableHeader("name", "Name"),
-      cell: ({ row: { original: file } }) => (
-        <div className="flex min-w-56 max-w-96 items-center gap-3">
-          <FileThumb file={file} compact />
-          <FileName
-            file={file}
-            isRenaming={renaming === file.id}
-            draft={draft}
-            onDraftChange={onDraftChange}
-            onSaveRename={onSaveRename}
-            onCancelRename={onCancelRename}
-          />
-        </div>
-      ),
-    },
-    {
-      accessorKey: "mimeType",
-      header: () => sortableHeader("mimeType", "Type"),
-      cell: ({ row }) => row.original.mimeType,
-    },
-    {
-      accessorKey: "size",
-      header: () => sortableHeader("size", "Size"),
-      cell: ({ row }) => formatSize(row.original.size),
-    },
-    {
-      accessorKey: "uploadedBy",
-      header: () => sortableHeader("uploadedBy", "Uploaded by"),
-      cell: ({ row }) => row.original.uploadedBy ?? "—",
-    },
-    {
-      accessorKey: "createdAt",
-      header: () => sortableHeader("createdAt", "Uploaded"),
-      cell: ({ row }) => dateFormat.format(new Date(row.original.createdAt)),
-    },
-    {
-      id: "actions",
-      header: "Actions",
-      cell: ({ row }) => (
-        <FileActions
-          file={row.original}
-          folders={folders}
-          onMove={onMove}
-          onStartRename={onStartRename}
-          onRemove={onRemove}
-        />
-      ),
-    },
-  ];
+  const meta: FilesTableMeta = {
+    sort,
+    onSort,
+    folders,
+    renaming,
+    savingRename,
+    movingId,
+    deleting,
+    draft,
+    onDraftChange,
+    onStartRename,
+    onSaveRename,
+    onCancelRename,
+    onMove,
+    onRemove,
+  };
 
   // The library query filters and sorts before paginating.
   const table = useReactTable({
     data: files,
-    columns,
+    columns: tableColumns,
+    meta,
     state: {
       columnVisibility,
       sorting: [{ id: sort.column, desc: sort.descending }],
@@ -146,6 +240,9 @@ export const FilesGridView: FC<FilesViewProps> = ({
   files,
   folders,
   renaming,
+  savingRename = false,
+  movingId = null,
+  deleting = false,
   draft,
   onDraftChange,
   onStartRename,
@@ -168,6 +265,7 @@ export const FilesGridView: FC<FilesViewProps> = ({
             <FileName
               file={file}
               isRenaming={renaming === file.id}
+              savingRename={savingRename}
               draft={draft}
               onDraftChange={onDraftChange}
               onSaveRename={onSaveRename}
@@ -177,6 +275,7 @@ export const FilesGridView: FC<FilesViewProps> = ({
             <FileActions
               file={file}
               folders={folders}
+              busy={movingId === file.id || deleting || savingRename}
               onMove={onMove}
               onStartRename={onStartRename}
               onRemove={onRemove}
