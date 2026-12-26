@@ -22,6 +22,7 @@ import { TRPCError } from "@trpc/server";
 import { holdsAll, type ResourceContext } from "@kyren/permissions";
 
 import type { AuditContext } from "./audit";
+import { invalidatePermissionCache } from "./permissions";
 import type { PermissionContext } from "./permissions";
 
 type Database = typeof database;
@@ -96,6 +97,8 @@ export async function assignCreatorLeadRole(
         creator: true,
       },
     });
+
+    await invalidatePermissionCache(input.organizationId, input.userId);
   }
 }
 

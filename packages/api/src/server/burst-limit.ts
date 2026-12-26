@@ -1,5 +1,7 @@
 import { TRPCError } from "@trpc/server";
 
+import { redisFixedWindowLimit } from "./redis";
+
 type Bucket = { count: number; resetAt: number };
 
 const windowMs = 60_000;
@@ -61,4 +63,33 @@ export function enforceBurstLimit(
 
 export function resetBurstLimits() {
   buckets.clear();
+}
+
+/**
+ * Distributed Redis fixed-window burst limiter with automatic fallback to the
+ * in-process limiter when Redis is unavailable or in tests.
+ */
+export async function enforceBurstLimitDistributed(
+  userId: string,
+  type: "query" | "mutation" | "subscription",
+  now = Date.now(),
+): Promise<void> {
+  if (process.env.NODE_ENV !== "test") {
+    const limit = limitFor(type);
+    const key = `burst:${userId}:${type === "mutation" ? "m" : "q"}`;
+    const result = await redisFixedWindowLimit(key, limit, windowMs);
+
+    if (result !== null) {
+      if (!result.allowed) {
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `Too many requests. Try again in ${Math.ceil(result.retryAfterMs / 1000)} seconds.`,
+        });
+      }
+
+      return;
+    }
+  }
+
+  enforceBurstLimit(userId, type, now);
 }

@@ -1,5 +1,6 @@
 const SECRET_KEY = /pass|secret|token|key|authorization|cookie/i;
 const WINDOW_MS = 60_000;
+const MAX_TRACKED_ERRORS = 1_000;
 
 const lastSent = new Map<string, number>();
 
@@ -49,6 +50,21 @@ export async function reportError(
     const now = Date.now();
 
     if (now - (lastSent.get(key) ?? 0) < WINDOW_MS) return;
+
+    if (lastSent.size >= MAX_TRACKED_ERRORS) {
+      for (const [trackedKey, timestamp] of lastSent) {
+        if (now - timestamp >= WINDOW_MS) {
+          lastSent.delete(trackedKey);
+        }
+      }
+      if (lastSent.size >= MAX_TRACKED_ERRORS) {
+        const oldestKey = lastSent.keys().next().value;
+
+        if (oldestKey !== undefined) {
+          lastSent.delete(oldestKey);
+        }
+      }
+    }
 
     lastSent.set(key, now);
 

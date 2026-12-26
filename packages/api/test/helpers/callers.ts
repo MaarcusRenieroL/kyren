@@ -75,27 +75,30 @@ export async function createOrgCaller(
     headers,
   });
 
-  return appRouter.createCaller({
-    db,
-    headers,
-    permissions: createPermissionContext(db, org.id, user.id),
-    audit: options.wrapAudit ? options.wrapAudit(audit) : audit,
-    session: {
-      session: {
-        id: randomUUID(),
-        token: randomUUID(),
-        userId: user.id,
-        activeOrganizationId: org.id,
-        expiresAt: new Date(Date.now() + 60_000),
-        createdAt: new Date(Date.now() - (options.sessionAgeMs ?? 0)),
-        updatedAt: new Date(),
-      },
-      user,
-    },
-    user,
-    activeOrganization,
-    enabledModules: () => loadEnabledModules(db, org.id),
-  } as unknown as TRPCContext);
+  return appRouter.createCaller(
+    () =>
+      ({
+        db,
+        headers,
+        permissions: createPermissionContext(db, org.id, user.id),
+        audit: options.wrapAudit ? options.wrapAudit(audit) : audit,
+        session: {
+          session: {
+            id: randomUUID(),
+            token: randomUUID(),
+            userId: user.id,
+            activeOrganizationId: org.id,
+            expiresAt: new Date(Date.now() + 60_000),
+            createdAt: new Date(Date.now() - (options.sessionAgeMs ?? 0)),
+            updatedAt: new Date(),
+          },
+          user,
+        },
+        user,
+        activeOrganization,
+        enabledModules: () => loadEnabledModules(db, org.id),
+      }) as unknown as TRPCContext,
+  );
 }
 
 /** A signed-in caller who has no active organization (a brand new user). */

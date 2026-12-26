@@ -33,10 +33,11 @@ const trpc = initTRPC
     },
   });
 
-import { enforceBurstLimit } from "./burst-limit";
+import { enforceBurstLimitDistributed } from "./burst-limit";
 import { clientIp } from "./client-ip";
 import { isUniqueViolation } from "./db-errors";
 import { maintenanceState } from "./platform-policy";
+import { getRequestContext, logError, logWarn } from "./telemetry";
 
 export const router = trpc.router;
 
@@ -67,10 +68,10 @@ const auditGuard = trpc.middleware(async ({ ctx, type, meta, path, next }) => {
   return result;
 });
 
-const burstLimit = trpc.middleware(({ ctx, type, next }) => {
+const burstLimit = trpc.middleware(async ({ ctx, type, next }) => {
   const key = ctx.user?.id ?? `ip:${clientIp(ctx.headers) ?? "anon"}`;
 
-  enforceBurstLimit(key, type);
+  await enforceBurstLimitDistributed(key, type);
 
   return next();
 });
@@ -117,7 +118,47 @@ const maintenanceGuard = trpc.middleware(async ({ ctx, type, path, next }) => {
   return next();
 });
 
+const SLOW_PROCEDURE_MS = 1_000;
+
+const telemetryMiddleware = trpc.middleware(
+  async ({ ctx, path, type, next }) => {
+    const startedAt = Date.now();
+    const reqCtx = getRequestContext();
+
+    if (reqCtx) {
+      reqCtx.trpcPath = path;
+      reqCtx.organizationId =
+        ctx.activeOrganization?.id ?? reqCtx.organizationId;
+      reqCtx.userId = ctx.user?.id ?? reqCtx.userId;
+    }
+
+    const result = await next();
+    const durationMs = Date.now() - startedAt;
+
+    if (!result.ok && result.error.code === "INTERNAL_SERVER_ERROR") {
+      logError("trpc", result.error.message, {
+        path,
+        type,
+        durationMs,
+        code: result.error.code,
+      });
+    } else if (
+      durationMs >= SLOW_PROCEDURE_MS &&
+      process.env.NODE_ENV !== "test"
+    ) {
+      logWarn("trpc.slow", `Slow ${type} ${path}`, {
+        path,
+        type,
+        durationMs,
+      });
+    }
+
+    return result;
+  },
+);
+
 const baseProcedure = trpc.procedure
+  .use(telemetryMiddleware)
   .use(burstLimit)
   .use(maintenanceGuard)
   .use(conflictMapper)
@@ -278,18 +319,27 @@ export const permissionProcedure = (
  * to be a member. The procedure filters its results with
  * `ctx.permissions.viewableProjectIds`.
  */
-export const listProcedure = (permission: string, moduleId?: ModuleId) => {
+export const listProcedure = (
+  permission: string,
+  moduleId?: ModuleId,
+  options?: { audit?: string[] },
+) => {
   const base = moduleId ? moduleProcedure(moduleId) : protectedProcedure;
 
-  return base.meta({ permissions: [permission] }).use(async ({ ctx, next }) => {
-    const snapshot = await ctx.permissions.snapshot();
+  return base
+    .meta({
+      permissions: [permission],
+      ...(options?.audit ? { audit: options.audit } : {}),
+    })
+    .use(async ({ ctx, next }) => {
+      const snapshot = await ctx.permissions.snapshot();
 
-    if (!snapshot.baseRole && !snapshot.assignments.length) {
-      throw denialFor({ allowed: false, reasons: [] });
-    }
+      if (!snapshot.baseRole && !snapshot.assignments.length) {
+        throw denialFor({ allowed: false, reasons: [] });
+      }
 
-    return next({ ctx });
-  });
+      return next({ ctx });
+    });
 };
 
 export type { OrganizationContext };

@@ -7,7 +7,7 @@ import { members, organizations, users } from "@kyren/db/schema";
 import type { TRPCContext } from "../types";
 import type { ApiKeyOwner } from "./api-keys";
 import { createAuditContext } from "./audit";
-import { loadEnabledModules } from "./modules";
+import { createEnabledModulesLoader } from "./modules";
 import { createPermissionContext } from "./permissions";
 import { appRouter } from "./root";
 
@@ -35,6 +35,8 @@ export async function apiKeyCaller(owner: ApiKeyOwner, headers: Headers) {
       ),
     )
     .limit(1);
+
+  if (rows.length === 0) return null;
 
   const activeOrganization = {
     ...org,
@@ -67,6 +69,6 @@ export async function apiKeyCaller(owner: ApiKeyOwner, headers: Headers) {
     },
     user: owner.user,
     activeOrganization,
-    enabledModules: () => loadEnabledModules(db, org.id),
+    enabledModules: createEnabledModulesLoader(db, org.id),
   } as unknown as TRPCContext);
 }
