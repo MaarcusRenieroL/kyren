@@ -44,7 +44,7 @@ type ProjectToolbarProps = {
 };
 
 const chip =
-  "h-8 shrink-0 gap-1.5 rounded-xl border-hairline bg-transparent px-2.5 text-[13px] shadow-none data-[size=default]:h-8";
+  "h-9 shrink-0 gap-1.5 rounded-lg border-hairline bg-transparent px-3 text-[13px] shadow-none data-[size=default]:h-9";
 
 export const ProjectToolbar = ({
   onProjectCreated,
@@ -88,7 +88,7 @@ export const ProjectToolbar = ({
       />
 
       <div className="mt-3.5 mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative h-8 w-full sm:w-60">
+        <div className="relative h-9 w-full sm:w-64">
           <SearchIcon
             aria-hidden="true"
             className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3"
@@ -99,7 +99,7 @@ export const ProjectToolbar = ({
             onChange={(event) => onSearchQueryChange(event.target.value)}
             placeholder="Search projects"
             aria-label="Search"
-            className="h-full w-full rounded-xl border border-hairline bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-ink-3 focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/22"
+            className="h-full w-full rounded-lg border border-hairline bg-surface pr-2.5 pl-8 text-[13px] outline-none placeholder:text-ink-3 focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/22"
           />
         </div>
 
@@ -157,7 +157,7 @@ export const ProjectToolbar = ({
           aria-pressed={favoritesOnly}
           onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
           className={cn(
-            "flex h-8 items-center gap-1.5 rounded-xl border border-hairline px-2.5 text-[13px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
+            "flex h-9 items-center gap-1.5 rounded-lg border border-hairline px-3 text-[13px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
             favoritesOnly && "border-signal/40 bg-signal-subtle",
           )}
         >

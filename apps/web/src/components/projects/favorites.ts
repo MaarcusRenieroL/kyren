@@ -107,7 +107,15 @@ export function useFavorites() {
       try {
         await trpc.favorite.toggle.mutate({ type: target.type, id: target.id });
       } catch (error) {
-        publish(activeStore, current);
+        const latest = activeStore.cache ?? [];
+        const reverted = starred
+          ? latest.some((i) => i.type === target.type && i.id === target.id)
+            ? latest
+            : [...latest, { ...target, key: target.key ?? null }]
+          : latest.filter(
+              (item) => !(item.type === target.type && item.id === target.id),
+            );
+        publish(activeStore, reverted);
         toastError(error, "Could not update the star");
       }
     },

@@ -26,6 +26,8 @@ export type ProjectListProps = {
   onToggleFavorite: (id: string) => void;
   /** Heading of the non-favorite group, such as "All active projects". */
   groupLabel: string;
+  /** Active toolbar sort key; changing it resets column sort overrides. */
+  sortKey?: string;
 };
 
 export const tints = [
@@ -43,7 +45,8 @@ export function tintFor(seed: string) {
 }
 
 export function formatUpdated(updatedAt: Date) {
-  const days = Math.floor((Date.now() - updatedAt.getTime()) / 86_400_000);
+  const now = new Date();
+  const days = Math.floor((now.getTime() - updatedAt.getTime()) / 86_400_000);
 
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
@@ -51,6 +54,9 @@ export function formatUpdated(updatedAt: Date) {
   return updatedAt.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
+    ...(updatedAt.getFullYear() !== now.getFullYear()
+      ? { year: "numeric" as const }
+      : {}),
   });
 }
 

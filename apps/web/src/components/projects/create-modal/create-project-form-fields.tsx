@@ -4,10 +4,11 @@ import { Label } from "@kyren/ui/shadcn/label";
 import type { FC } from "react";
 import {
   Controller,
+  useWatch,
   type Control,
   type UseFormSetValue,
 } from "react-hook-form";
-import { Check } from "lucide-react";
+import { Check, GlobeIcon, LockIcon, UsersIcon } from "lucide-react";
 import type { CreateProjectFormValues } from "@kyren/api/types/zod-schema";
 import { Input } from "@kyren/ui/shadcn/input";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
@@ -46,6 +47,9 @@ export const CreateProjectFormFields: FC<CreateProjectFormFieldsProps> = ({
   teams,
   isLoadingTeams,
 }) => {
+  const selectedTeamId = useWatch({ control, name: "teamId" });
+  const descriptionValue = useWatch({ control, name: "description" }) ?? "";
+
   return (
     <div className="flex flex-col gap-4 px-6 pt-2 pb-5">
       <Controller
@@ -170,56 +174,120 @@ export const CreateProjectFormFields: FC<CreateProjectFormFieldsProps> = ({
               rows={2}
               {...field}
             />
-            <FieldError message={fieldState.error?.message} />
+            <div className="flex items-center justify-between gap-2">
+              <FieldError message={fieldState.error?.message} />
+              <span className="ml-auto font-mono text-[11px] text-ink-3">
+                {descriptionValue.length}/500
+              </span>
+            </div>
           </div>
         )}
       />
 
-      <Controller
-        name="teamId"
-        control={control}
-        render={({ field }) => (
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="project-team" className="text-[13px] font-medium">
-              Team
-            </Label>
-            <Select
-              value={field.value ?? "workspace"}
-              onValueChange={(value) => {
-                if (value === "") return;
-                field.onChange(value === "workspace" ? null : value);
-              }}
-              disabled={isLoadingTeams}
-            >
-              <SelectTrigger
-                id="project-team"
-                className={cn(
-                  box,
-                  "w-full justify-start gap-2.5 data-[size=default]:h-11 [&>svg:last-child]:ml-auto",
-                )}
-              >
-                <span
-                  aria-hidden="true"
-                  className="size-2.5 rounded-[3px] border border-hairline bg-tint-teams"
-                />
-                <SelectValue
-                  placeholder={
-                    isLoadingTeams ? "Loading teams..." : "Select team"
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Controller
+          name="teamId"
+          control={control}
+          render={({ field }) => (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="project-team" className="text-[13px] font-medium">
+                Team
+              </Label>
+              <Select
+                value={field.value ?? "workspace"}
+                onValueChange={(value) => {
+                  if (value === "") return;
+                  const nextTeamId = value === "workspace" ? null : value;
+                  field.onChange(nextTeamId);
+                  if (!nextTeamId) {
+                    setValue("visibility", "organization");
                   }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="workspace">Workspace level</SelectItem>
-                {teams.map((team) => (
-                  <SelectItem key={team.id} value={team.id}>
-                    {team.name}
+                }}
+                disabled={isLoadingTeams}
+              >
+                <SelectTrigger
+                  id="project-team"
+                  className={cn(
+                    box,
+                    "w-full justify-start gap-2.5 data-[size=default]:h-11 [&>svg:last-child]:ml-auto",
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="size-2.5 rounded-[3px] border border-hairline bg-tint-teams"
+                  />
+                  <SelectValue
+                    placeholder={
+                      isLoadingTeams ? "Loading teams..." : "Select team"
+                    }
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="workspace">Workspace level</SelectItem>
+                  {teams.map((team) => (
+                    <SelectItem key={team.id} value={team.id}>
+                      {team.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        />
+
+        <Controller
+          name="visibility"
+          control={control}
+          render={({ field }) => (
+            <div className="flex flex-col gap-1.5">
+              <Label
+                htmlFor="project-visibility"
+                className="text-[13px] font-medium"
+              >
+                Visibility
+              </Label>
+              <Select
+                value={field.value ?? "organization"}
+                onValueChange={(value) =>
+                  value &&
+                  field.onChange(value as "organization" | "team" | "private")
+                }
+              >
+                <SelectTrigger
+                  id="project-visibility"
+                  aria-label="Visibility"
+                  className={cn(
+                    box,
+                    "w-full justify-start gap-2 data-[size=default]:h-11 [&>svg:last-child]:ml-auto",
+                  )}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="organization">
+                    <span className="inline-flex items-center gap-2">
+                      <GlobeIcon className="size-3.5 text-ink-3" />
+                      Organization
+                    </span>
                   </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
-      />
+                  <SelectItem value="team" disabled={!selectedTeamId}>
+                    <span className="inline-flex items-center gap-2">
+                      <UsersIcon className="size-3.5 text-ink-3" />
+                      Team only
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="private">
+                    <span className="inline-flex items-center gap-2">
+                      <LockIcon className="size-3.5 text-ink-3" />
+                      Private
+                    </span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        />
+      </div>
     </div>
   );
 };

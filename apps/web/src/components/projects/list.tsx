@@ -1,6 +1,8 @@
 "use client";
 
+import { FolderKanbanIcon } from "lucide-react";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import {
   type ProjectListItem,
   type ProjectListProps,
@@ -8,7 +10,7 @@ import {
 } from "./list/types";
 import { StatusPill } from "./list/status-pill";
 import { Tile } from "./list/project-tile";
-import { Row } from "./list/project-row";
+import { ProjectsDataTable } from "./list/projects-data-table";
 
 export type { ProjectListItem };
 export { projectHealth, StatusPill };
@@ -21,7 +23,10 @@ export const ProjectList = ({
   favoriteIds,
   onToggleFavorite,
   groupLabel,
+  sortKey,
 }: ProjectListProps) => {
+  const canCreate = usePermission("projects.create");
+
   if (isLoading) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -41,8 +46,11 @@ export const ProjectList = ({
 
   if (projects.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-hairline-strong px-6 py-16 text-center">
-        <p className="font-display font-semibold text-xl tracking-tight text-balance text-ink">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-hairline-strong bg-surface/50 px-6 py-16 text-center">
+        <span className="flex size-11 items-center justify-center rounded-xl border border-hairline bg-sunken text-ink-2">
+          <FolderKanbanIcon className="size-5" aria-hidden="true" />
+        </span>
+        <p className="font-display text-xl font-semibold tracking-tight text-balance text-ink">
           {hasFilters ? "No projects match these filters." : "No projects yet."}
         </p>
         <p className="max-w-[460px] text-[15px] text-ink-2">
@@ -50,7 +58,7 @@ export const ProjectList = ({
             ? "Try a different name, team or the Favorites filter."
             : "A project groups tasks and docs under one key, like KYR. Tasks you create inside it are numbered KYR-1, KYR-2 and so on."}
         </p>
-        {hasFilters ? null : (
+        {hasFilters || !canCreate ? null : (
           <p className="text-[13px] text-ink-3">Use New project above.</p>
         )}
       </div>
@@ -61,37 +69,33 @@ export const ProjectList = ({
     favoriteIds.includes(project.id),
   );
   const rest = projects.filter((project) => !favoriteIds.includes(project.id));
-  const render = (items: ProjectListItem[]) =>
-    view === "list" ? (
-      <ul aria-label="Projects" className="flex flex-col">
-        {items.map((project) => (
-          <Row
-            key={project.id}
-            project={project}
-            favorite={favoriteIds.includes(project.id)}
-            onToggleFavorite={onToggleFavorite}
-          />
-        ))}
-      </ul>
-    ) : (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {items.map((project) => (
-          <Tile
-            key={project.id}
-            project={project}
-            favorite={favoriteIds.includes(project.id)}
-            onToggleFavorite={onToggleFavorite}
-          />
-        ))}
-      </div>
+
+  if (view === "list") {
+    return (
+      <ProjectsDataTable
+        projects={[...favorites, ...rest]}
+        favoriteIds={favoriteIds}
+        onToggleFavorite={onToggleFavorite}
+        sortKey={sortKey}
+      />
     );
+  }
 
   return (
     <div className="flex flex-col gap-7">
       {favorites.length > 0 ? (
         <section aria-label="Favorites" className="flex flex-col gap-3">
           <h2 className="eyebrow">Favorites</h2>
-          {render(favorites)}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {favorites.map((project) => (
+              <Tile
+                key={project.id}
+                project={project}
+                favorite
+                onToggleFavorite={onToggleFavorite}
+              />
+            ))}
+          </div>
         </section>
       ) : null}
       {rest.length > 0 ? (
@@ -99,7 +103,16 @@ export const ProjectList = ({
           {favorites.length > 0 ? (
             <h2 className="eyebrow">{groupLabel}</h2>
           ) : null}
-          {render(rest)}
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {rest.map((project) => (
+              <Tile
+                key={project.id}
+                project={project}
+                favorite={false}
+                onToggleFavorite={onToggleFavorite}
+              />
+            ))}
+          </div>
         </section>
       ) : null}
     </div>

@@ -144,7 +144,7 @@ export default function ProjectsPage() {
     <div
       role="radiogroup"
       aria-label="Layout"
-      className="flex gap-0.5 rounded-xl border border-hairline bg-surface p-[3px]"
+      className="flex h-9 items-center gap-0.5 rounded-lg border border-hairline bg-surface p-0.5"
       onKeyDown={(event) => {
         const options = ["grid", "list"] as const;
         const currentIndex = options.indexOf(view);
@@ -185,7 +185,7 @@ export default function ProjectsPage() {
           tabIndex={view === value ? 0 : -1}
           onClick={() => chooseView(value)}
           className={cn(
-            "flex h-[26px] items-center gap-1.5 rounded-[9px] px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
             view === value
               ? "bg-ink text-ink-inverse"
               : "text-ink-2 hover:text-ink",
@@ -246,6 +246,7 @@ export default function ProjectsPage() {
                 ? "Archived projects"
                 : "All projects"
           }
+          sortKey={sortBy}
         />
       )}
     </section>

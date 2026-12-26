@@ -76,6 +76,9 @@ const CreateProjectModalInner = ({
           onKeyDown={(event) => {
             if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
               event.preventDefault();
+              if (isSubmitting || isChecking || visibleAvailability !== true) {
+                return;
+              }
               void submit();
             }
           }}

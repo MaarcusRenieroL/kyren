@@ -10,6 +10,7 @@ import {
 } from "@kyren/api/types/zod-schema";
 import { useSlugAvailability } from "@kyren/ui/hooks/use-slug-availability";
 import { toastError, toastSuccess } from "@kyren/ui/index";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import type { TeamOption } from "./types";
 
 type UseCreateProjectFormParams = {
@@ -28,6 +29,7 @@ export function useCreateProjectForm({
   const [isLoadingTeams, setIsLoadingTeams] = useState(false);
 
   const trpc = useTrpcClient();
+  const canViewTeams = usePermission("teams.view");
 
   const checkProjectSlug = useCallback(
     async (slugToCheck: string) => {
@@ -47,6 +49,7 @@ export function useCreateProjectForm({
       slug: "",
       description: "",
       teamId: null,
+      visibility: "organization",
     },
     mode: "onTouched",
   });
@@ -67,7 +70,7 @@ export function useCreateProjectForm({
   });
 
   useEffect(() => {
-    if (!open) {
+    if (!open || !canViewTeams) {
       return;
     }
 
@@ -98,10 +101,17 @@ export function useCreateProjectForm({
     return () => {
       cancelled = true;
     };
-  }, [open, trpc]);
+  }, [open, canViewTeams, trpc]);
+
+  useEffect(() => {
+    if (!open) {
+      reset();
+      setSlugEdited(false);
+    }
+  }, [open, reset]);
 
   const onSubmit = async (formValues: CreateProjectFormValues) => {
-    if (visibleAvailability !== true) {
+    if (isSubmitting || visibleAvailability !== true) {
       return;
     }
 
@@ -111,6 +121,7 @@ export function useCreateProjectForm({
         slug: formValues.slug,
         description: formValues.description,
         teamId: formValues.teamId ?? null,
+        visibility: formValues.visibility ?? "organization",
       });
 
       toastSuccess("Success", "Project created successfully");
