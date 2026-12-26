@@ -24,6 +24,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from "lucide-react";
+import { SiteContainer } from "../shell/site-layout";
 import { SiteShell } from "../shell/site-shell";
 import { DocsBlocks } from "./docs-blocks";
 import { DocsMediaStage } from "./docs-media-stage";
@@ -43,7 +44,6 @@ export function DocsArticlePage({ slug }: { slug: string }) {
   const [feedbackNote, setFeedbackNote] = useState("");
   const [noteSubmitted, setNoteSubmitted] = useState(false);
   const [showAllRoutes, setShowAllRoutes] = useState(false);
-  const [readProgress, setReadProgress] = useState(0);
 
   useEffect(() => {
     setShowAllRoutes(false);
@@ -57,27 +57,6 @@ export function DocsArticlePage({ slug }: { slug: string }) {
     } catch {
       setFeedback(null);
     }
-  }, [slug]);
-
-  useEffect(() => {
-    const updateProgress = () => {
-      const doc = document.documentElement;
-      const total = doc.scrollHeight - window.innerHeight;
-      if (total <= 0) {
-        setReadProgress(0);
-        return;
-      }
-      setReadProgress(
-        Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100))),
-      );
-    };
-    updateProgress();
-    window.addEventListener("scroll", updateProgress, { passive: true });
-    window.addEventListener("resize", updateProgress);
-    return () => {
-      window.removeEventListener("scroll", updateProgress);
-      window.removeEventListener("resize", updateProgress);
-    };
   }, [slug]);
 
   if (!page) return null;
@@ -115,20 +94,10 @@ export function DocsArticlePage({ slug }: { slug: string }) {
 
   return (
     <SiteShell activeRoute="docs" showClose={false}>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2px] bg-transparent"
-      >
-        <div
-          className="h-full bg-[var(--accent)] transition-[width] duration-150 ease-out motion-reduce:transition-none"
-          style={{ width: `${readProgress}%` }}
-        />
-      </div>
-
       <DocsSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
 
       <div className="border-b border-[var(--line)] bg-[var(--bg)] xl:hidden">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-2 px-5 py-2.5 sm:px-8">
+        <SiteContainer className="flex items-center justify-between gap-2 py-2.5">
           <div className="flex items-center gap-2 lg:hidden">
             <Button
               type="button"
@@ -154,11 +123,11 @@ export function DocsArticlePage({ slug }: { slug: string }) {
           <div className="ml-auto">
             <DocsMobileToc sections={page.sections} />
           </div>
-        </div>
+        </SiteContainer>
       </div>
 
       <div className="bg-[var(--bg)] py-10 sm:py-14">
-        <div className="mx-auto grid max-w-[1360px] gap-10 px-5 sm:px-8 lg:grid-cols-[260px_minmax(0,1fr)] lg:px-10 xl:grid-cols-[260px_minmax(0,1fr)_220px]">
+        <SiteContainer className="grid gap-8 lg:grid-cols-[236px_minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)_200px]">
           <DocsSidebar
             activeSlug={page.slug}
             onOpenSearch={() => setSearchOpen(true)}
@@ -252,7 +221,7 @@ export function DocsArticlePage({ slug }: { slug: string }) {
             {page.atAGlance ? (
               <section
                 aria-label="Summary at a glance"
-                className="relative my-6 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--tile)] p-5 sm:p-6"
+                className="k-bento-card relative my-6 overflow-hidden rounded-2xl p-5 sm:p-6"
               >
                 <div
                   aria-hidden="true"
@@ -400,7 +369,7 @@ export function DocsArticlePage({ slug }: { slug: string }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow)]"
+                      className="group k-bento-card rounded-xl p-4 no-underline hover:-translate-y-0.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)]">
@@ -527,7 +496,7 @@ export function DocsArticlePage({ slug }: { slug: string }) {
           </article>
 
           <DocsToc sections={page.sections} />
-        </div>
+        </SiteContainer>
       </div>
     </SiteShell>
   );

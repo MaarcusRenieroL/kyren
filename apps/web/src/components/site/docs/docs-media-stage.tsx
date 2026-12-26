@@ -173,7 +173,7 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
 
   return (
     <div
-      className={`my-8 rounded-2xl border border-[var(--line)] bg-[var(--tile)] p-4 sm:p-5 ${
+      className={`k-bento-card my-8 rounded-2xl p-4 sm:p-5 ${
         expanded ? "ring-1 ring-[var(--accent-border)]" : ""
       }`}
     >
@@ -280,10 +280,13 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
                 type="button"
                 onClick={togglePlay}
                 aria-label="Play walkthrough video"
-                className="absolute inset-0 flex items-center justify-center bg-ink/25 transition-colors hover:bg-ink/35"
+                className="absolute inset-0 flex items-center justify-center bg-scrim transition-opacity hover:opacity-95"
               >
-                <span className="flex size-14 items-center justify-center rounded-full bg-ink/85 text-ink-inverse shadow-lg backdrop-blur-xs">
-                  <Play className="ml-0.5 size-6" aria-hidden="true" />
+                <span className="flex size-14 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--nav-bg)] text-[var(--ink)] shadow-lg backdrop-blur-md transition-transform duration-150 hover:scale-105">
+                  <Play
+                    className="ml-0.5 size-6 text-[var(--accent)]"
+                    aria-hidden="true"
+                  />
                 </span>
               </button>
             ) : null}
