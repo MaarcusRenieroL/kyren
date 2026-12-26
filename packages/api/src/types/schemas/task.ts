@@ -74,6 +74,40 @@ export const getTasksSchema = z.object({
   offset: z.number().int().min(0).optional(),
 });
 
+export const listTasksSchema = z.object({
+  projectId: z.string().uuid().optional(),
+  projectSlug: z.string().trim().min(1).max(80).optional(),
+  teamId: z.string().uuid().optional().nullable(),
+  teamFilter: z
+    .union([z.enum(["all", "workspace"]), z.string().uuid()])
+    .optional(),
+  status: taskStatusSchema.optional(),
+  priority: taskPrioritySchema.optional(),
+  assigneeUserId: z
+    .union([z.enum(["all", "unassigned"]), z.string().uuid()])
+    .optional(),
+  search: z.string().trim().max(120).optional(),
+  sort: z
+    .enum(["created", "due", "priority", "key", "title"])
+    .optional()
+    .default("created"),
+  limit: z.number().int().min(1).max(500).optional().default(100),
+  offset: z.number().int().min(0).optional().default(0),
+});
+
+export const bulkUpdateTasksSchema = z.object({
+  keys: z.array(z.string().trim().min(1).max(40)).min(1).max(100),
+  status: taskStatusSchema.optional(),
+  priority: taskPrioritySchema.optional(),
+  assignedToMemberId: z.string().uuid().optional().nullable(),
+  estimatePoints: z.number().int().min(0).max(100).optional().nullable(),
+  dueAt: dueDate,
+});
+
+export const bulkDeleteTasksSchema = z.object({
+  keys: z.array(z.string().trim().min(1).max(40)).min(1).max(100),
+});
+
 export const getTaskByKeySchema = z.object({
   key: z.string(),
 });
@@ -93,7 +127,7 @@ export const updateTaskByKeySchema = z.object({
   parentTaskId: z.string().uuid().optional().nullable(),
   assignedToMemberId: z.string().uuid().optional().nullable(),
   estimatePoints: z.number().int().min(0).max(100).optional().nullable(),
-  timeSpentMinutes: z.number().int().min(0).optional(),
+  timeSpentMinutes: z.number().int().min(0).max(1_000_000).optional(),
   dueAt: dueDate,
 });
 

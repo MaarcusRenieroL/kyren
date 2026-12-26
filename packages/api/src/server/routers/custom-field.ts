@@ -1,10 +1,15 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, isNull, sql } from "@kyren/db/drizzle";
-import { customFields, customFieldValues, tasks } from "@kyren/db/schema";
+import { and, asc, eq, isNull, ne, sql } from "@kyren/db/drizzle";
+import {
+  customFields,
+  customFieldValues,
+  projects,
+  tasks,
+} from "@kyren/db/schema";
 import { z } from "zod";
 
 import { taskByKey } from "../resources";
-import { permissionProcedure, router } from "../trpc";
+import { listProcedure, permissionProcedure, router } from "../trpc";
 import { isoDate, uuid } from "../zod-common";
 import { recordTaskChanges } from "./task-helpers";
 
@@ -50,9 +55,7 @@ function checkValue(
 
 export const customFieldRouter = router({
   /** The fields tasks carry, in the order they were arranged. */
-  list: permissionProcedure("tasks.view", undefined, {
-    module: "tasks",
-  }).query(({ ctx }) =>
+  list: listProcedure("tasks.view", "tasks").query(({ ctx }) =>
     ctx.db
       .select({
         id: customFields.id,
@@ -62,7 +65,8 @@ export const customFieldRouter = router({
       })
       .from(customFields)
       .where(eq(customFields.organizationId, ctx.activeOrganization.id))
-      .orderBy(asc(customFields.position), asc(customFields.createdAt)),
+      .orderBy(asc(customFields.position), asc(customFields.createdAt))
+      .limit(500),
   ),
 
   create: admin(["customfield.created"])
@@ -111,12 +115,19 @@ export const customFieldRouter = router({
           })
           .returning({ id: customFields.id });
 
+        if (!created) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not create custom field.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "customfield.created",
-          target: { id: created!.id, label: input.name },
+          target: { id: created.id, label: input.name },
         });
 
-        return { id: created!.id };
+        return { id: created.id };
       });
     }),
 
@@ -160,6 +171,10 @@ export const customFieldRouter = router({
       const [task] = await ctx.db
         .select({ id: tasks.id })
         .from(tasks)
+        .innerJoin(
+          projects,
+          and(eq(projects.id, tasks.projectId), isNull(projects.deletedAt)),
+        )
         .where(
           and(
             eq(tasks.key, input.key),
@@ -216,6 +231,14 @@ export const customFieldRouter = router({
             teamId: tasks.teamId,
           })
           .from(tasks)
+          .innerJoin(
+            projects,
+            and(
+              eq(projects.id, tasks.projectId),
+              isNull(projects.deletedAt),
+              ne(projects.status, "archived"),
+            ),
+          )
           .where(
             and(
               eq(tasks.key, input.key),

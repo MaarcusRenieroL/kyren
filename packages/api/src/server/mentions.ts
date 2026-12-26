@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull, notInArray } from "@kyren/db/drizzle";
-import { tasks, workLinks } from "@kyren/db/schema";
+import { projects, tasks, workLinks } from "@kyren/db/schema";
 
 import type { DbHandle } from "./access";
 
@@ -30,21 +30,31 @@ export async function syncMentions(
     text: string | null | undefined;
     via: "content" | "description" | "comment" | "chat";
     mode: "replace" | "append";
+    allowedProjectIds?: string[];
   },
 ) {
   const keys = taskKeysIn(input.text);
-  const named = keys.length
-    ? await tx
-        .select({ id: tasks.id })
-        .from(tasks)
-        .where(
-          and(
-            eq(tasks.organizationId, input.organizationId),
-            inArray(tasks.key, keys),
-            isNull(tasks.deletedAt),
-          ),
-        )
-    : [];
+  const named =
+    keys.length &&
+    (!input.allowedProjectIds || input.allowedProjectIds.length > 0)
+      ? await tx
+          .select({ id: tasks.id })
+          .from(tasks)
+          .innerJoin(
+            projects,
+            and(eq(projects.id, tasks.projectId), isNull(projects.deletedAt)),
+          )
+          .where(
+            and(
+              eq(tasks.organizationId, input.organizationId),
+              inArray(tasks.key, keys),
+              isNull(tasks.deletedAt),
+              input.allowedProjectIds
+                ? inArray(tasks.projectId, input.allowedProjectIds)
+                : undefined,
+            ),
+          )
+      : [];
   // A task's own key in its own text is not a link.
   const targetIds = named
     .map((row) => row.id)

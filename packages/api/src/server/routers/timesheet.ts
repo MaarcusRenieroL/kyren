@@ -8,10 +8,12 @@ import {
   inArray,
   isNull,
   lt,
+  ne,
   sql,
 } from "@kyren/db/drizzle";
 import {
   members,
+  projects,
   runningTimers,
   taskTimeLogs,
   tasks,
@@ -22,7 +24,7 @@ import { z } from "zod";
 import type { DbHandle } from "../access";
 import { safeTimeZone, zonedDay, zonedDayStart } from "../../time-zone";
 import { taskByKey } from "../resources";
-import { permissionProcedure, router } from "../trpc";
+import { listProcedure, permissionProcedure, router } from "../trpc";
 import { isoDate } from "../zod-common";
 import { addTimeLog } from "./task-helpers";
 
@@ -30,8 +32,7 @@ const MAX_ENTRY_MINUTES = 24 * 60;
 const MAX_RANGE_DAYS = 93;
 const DAY = 86_400_000;
 
-const viewer = () =>
-  permissionProcedure("tasks.view", undefined, { module: "tasks" });
+const viewer = () => listProcedure("tasks.view", "tasks");
 // Running a timer logs time, so it needs what logging time by hand needs.
 const onTask = () =>
   permissionProcedure("tasks.update_own", taskByKey("key"), {
@@ -79,10 +80,14 @@ export const timesheetRouter = router({
         startedAt: runningTimers.startedAt,
         taskKey: tasks.key,
         taskName: tasks.name,
+        projectId: tasks.projectId,
+        projectStatus: projects.status,
         taskDeletedAt: tasks.deletedAt,
+        projectDeletedAt: projects.deletedAt,
       })
       .from(runningTimers)
       .leftJoin(tasks, eq(tasks.id, runningTimers.taskId))
+      .leftJoin(projects, eq(projects.id, tasks.projectId))
       .where(
         and(
           eq(runningTimers.organizationId, ctx.activeOrganization.id),
@@ -93,7 +98,18 @@ export const timesheetRouter = router({
 
     if (!row) return null;
 
-    if (!row.taskKey || row.taskDeletedAt !== null) {
+    const viewable =
+      row.projectId !== null
+        ? await ctx.permissions.viewableProjectIds("tasks.view")
+        : [];
+    if (
+      !row.taskKey ||
+      !row.projectId ||
+      row.taskDeletedAt !== null ||
+      row.projectDeletedAt !== null ||
+      row.projectStatus === "archived" ||
+      !viewable.includes(row.projectId)
+    ) {
       await ctx.db
         .delete(runningTimers)
         .where(eq(runningTimers.id, row.timerId));
@@ -115,11 +131,24 @@ export const timesheetRouter = router({
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${`timer:${ctx.user.id}`}, 0))`,
         );
-        await finish(tx, ctx.activeOrganization.id, ctx.user.id);
+        await finish(
+          tx,
+          ctx.activeOrganization.id,
+          ctx.user.id,
+          ctx.permissions,
+        );
 
         const [task] = await tx
           .select({ id: tasks.id })
           .from(tasks)
+          .innerJoin(
+            projects,
+            and(
+              eq(projects.id, tasks.projectId),
+              isNull(projects.deletedAt),
+              ne(projects.status, "archived"),
+            ),
+          )
           .where(
             and(
               eq(tasks.key, input.key),
@@ -148,13 +177,27 @@ export const timesheetRouter = router({
 
   /** Stops the timer and logs the time on its task. Null when none was running. */
   stop: viewer().mutation(async ({ ctx }) => {
-    return ctx.db.transaction(async (tx) => {
+    const result = await ctx.db.transaction(async (tx) => {
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtextextended(${`timer:${ctx.user.id}`}, 0))`,
       );
 
-      return finish(tx, ctx.activeOrganization.id, ctx.user.id);
+      return finish(
+        tx,
+        ctx.activeOrganization.id,
+        ctx.user.id,
+        ctx.permissions,
+      );
     });
+
+    if (result === "orphaned") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Cannot log time for a deleted or archived task.",
+      });
+    }
+
+    return result;
   }),
 
   /** The person's own time logs in a range, newest first. */
@@ -219,15 +262,17 @@ export const timesheetRouter = router({
       );
       const people = await ctx.db
         .select({
-          name: users.name,
+          name: sql<string>`coalesce(${users.name}, 'Former member')`,
           minutes: sql<number>`sum(${taskTimeLogs.durationMinutes})::int`,
         })
         .from(taskTimeLogs)
-        .innerJoin(members, eq(members.id, taskTimeLogs.memberId))
-        .innerJoin(users, eq(users.id, members.userId))
-        .where(base)
+        .innerJoin(tasks, eq(tasks.id, taskTimeLogs.taskId))
+        .innerJoin(projects, eq(projects.id, tasks.projectId))
+        .leftJoin(members, eq(members.id, taskTimeLogs.memberId))
+        .leftJoin(users, eq(users.id, members.userId))
+        .where(and(base, isNull(tasks.deletedAt), isNull(projects.deletedAt)))
         .groupBy(users.id, users.name)
-        .orderBy(asc(users.name));
+        .orderBy(asc(sql`coalesce(${users.name}, 'Former member')`));
       const byTask = await ctx.db
         .select({
           key: tasks.key,
@@ -236,6 +281,7 @@ export const timesheetRouter = router({
         })
         .from(taskTimeLogs)
         .innerJoin(tasks, eq(tasks.id, taskTimeLogs.taskId))
+        .innerJoin(projects, eq(projects.id, tasks.projectId))
         .where(
           and(
             base,
@@ -245,6 +291,7 @@ export const timesheetRouter = router({
               ? inArray(tasks.projectId, visibleProjects)
               : sql`false`,
             isNull(tasks.deletedAt),
+            isNull(projects.deletedAt),
           ),
         )
         .groupBy(tasks.id, tasks.key, tasks.name)
@@ -260,7 +307,26 @@ export const timesheetRouter = router({
 });
 
 /** Turns a person's running timer into a time log. At least a minute, at most a day. */
-async function finish(tx: DbHandle, organizationId: string, userId: string) {
+async function finish(
+  tx: DbHandle,
+  organizationId: string,
+  userId: string,
+  permissions: {
+    check: (
+      key: string,
+      resource?: {
+        projectId?: string;
+        teamId?: string;
+        project?: {
+          id: string;
+          teamId: string | null;
+          visibility: "organization" | "team" | "private";
+        };
+        ownerUserId?: string | null;
+      },
+    ) => Promise<{ allowed: boolean }>;
+  },
+) {
   const [timer] = await tx
     .select()
     .from(runningTimers)
@@ -275,8 +341,24 @@ async function finish(tx: DbHandle, organizationId: string, userId: string) {
   if (!timer) return null;
 
   const [task] = await tx
-    .select({ id: tasks.id })
+    .select({
+      id: tasks.id,
+      projectId: tasks.projectId,
+      teamId: tasks.teamId,
+      projectTeamId: projects.teamId,
+      projectVisibility: projects.visibility,
+      createdByUserId: members.userId,
+    })
     .from(tasks)
+    .innerJoin(
+      projects,
+      and(
+        eq(projects.id, tasks.projectId),
+        isNull(projects.deletedAt),
+        ne(projects.status, "archived"),
+      ),
+    )
+    .leftJoin(members, eq(members.id, tasks.createdByMemberId))
     .where(
       and(
         eq(tasks.id, timer.taskId),
@@ -286,14 +368,25 @@ async function finish(tx: DbHandle, organizationId: string, userId: string) {
     )
     .limit(1);
 
+  await tx.delete(runningTimers).where(eq(runningTimers.id, timer.id));
+
   if (!task) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Cannot log time on a deleted task.",
-    });
+    return "orphaned" as const;
   }
 
-  await tx.delete(runningTimers).where(eq(runningTimers.id, timer.id));
+  const canLog = await permissions.check("tasks.update_own", {
+    projectId: task.projectId,
+    teamId: task.teamId ?? undefined,
+    project: {
+      id: task.projectId,
+      teamId: task.projectTeamId,
+      visibility: task.projectVisibility,
+    },
+    ownerUserId: task.createdByUserId,
+  });
+  if (!canLog.allowed) {
+    return "orphaned" as const;
+  }
 
   const [member] = await tx
     .select({ id: members.id })

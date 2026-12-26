@@ -4,6 +4,7 @@ import {
   asc,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
   ne,
@@ -46,7 +47,11 @@ const bad = (message: string) =>
 const projectInput = z.object({ projectId: uuid });
 
 /** The project must belong to the organization; the permission check alone does not prove that. */
-async function ownProject(ctx: OrganizationContext, projectId: string) {
+async function ownProject(
+  ctx: OrganizationContext,
+  projectId: string,
+  { allowArchived = false }: { allowArchived?: boolean } = {},
+) {
   const [project] = await ctx.db
     .select({ id: projects.id, status: projects.status })
     .from(projects)
@@ -63,7 +68,7 @@ async function ownProject(ctx: OrganizationContext, projectId: string) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
   }
 
-  if (project.status === "archived") {
+  if (!allowArchived && project.status === "archived") {
     throw bad("This project is archived. Restore it to make changes.");
   }
 }
@@ -100,7 +105,7 @@ export const sprintLifecycleProcedures = {
   list: view()
     .input(projectInput)
     .query(async ({ ctx, input }) => {
-      await ownProject(ctx, input.projectId);
+      await ownProject(ctx, input.projectId, { allowArchived: true });
 
       const rows = await ctx.db
         .select({
@@ -218,10 +223,16 @@ export const sprintLifecycleProcedures = {
           throw bad(`${active.name} is still running. Complete it first.`);
         }
 
-        await tx
+        const [started] = await tx
           .update(sprints)
           .set({ status: "active" })
-          .where(eq(sprints.id, sprint.id));
+          .where(and(eq(sprints.id, sprint.id), eq(sprints.status, "planned")))
+          .returning({ id: sprints.id });
+
+        if (!started) {
+          throw bad("Only a planned sprint can be started.");
+        }
+
         await ctx.audit.record(tx, {
           action: "sprint.started",
           target: { id: sprint.id, label: sprint.name },
@@ -247,6 +258,20 @@ export const sprintLifecycleProcedures = {
       }
 
       return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`sprints:${input.projectId}`}, 0))`,
+        );
+
+        const [lockedSprint] = await tx
+          .select({ status: sprints.status })
+          .from(sprints)
+          .where(eq(sprints.id, sprint.id))
+          .for("update");
+
+        if (!lockedSprint || lockedSprint.status !== "active") {
+          throw bad("Only a running sprint can be completed.");
+        }
+
         let destination: string | null = null;
 
         if (input.unfinished === "next") {
@@ -257,6 +282,7 @@ export const sprintLifecycleProcedures = {
               and(
                 eq(sprints.projectId, input.projectId),
                 eq(sprints.status, "planned"),
+                gte(sprints.startsOn, sprint.startsOn),
               ),
             )
             .orderBy(asc(sprints.startsOn))
@@ -278,6 +304,21 @@ export const sprintLifecycleProcedures = {
           .where(and(eq(tasks.sprintId, sprint.id), isNull(tasks.deletedAt)));
 
         const now = new Date();
+        const [completedRow] = await tx
+          .update(sprints)
+          .set({
+            status: "completed",
+            completedAt: now,
+            committedPoints: totals?.committed ?? 0,
+            completedPoints: totals?.completed ?? 0,
+          })
+          .where(and(eq(sprints.id, sprint.id), eq(sprints.status, "active")))
+          .returning({ id: sprints.id });
+
+        if (!completedRow) {
+          throw bad("Only a running sprint can be completed.");
+        }
+
         await tx
           .update(tasks)
           .set({ sprintId: destination, updatedAt: now })
@@ -288,17 +329,59 @@ export const sprintLifecycleProcedures = {
               isNull(tasks.deletedAt),
             ),
           );
-        await tx
-          .update(sprints)
-          .set({
-            status: "completed",
-            completedAt: now,
-            committedPoints: totals?.committed ?? 0,
-            completedPoints: totals?.completed ?? 0,
-          })
-          .where(eq(sprints.id, sprint.id));
         await ctx.audit.record(tx, {
           action: "sprint.completed",
+          target: { id: sprint.id, label: sprint.name },
+          projectId: input.projectId,
+        });
+
+        return { ok: true };
+      });
+    }),
+
+  /** Removes a planned sprint, returning its tasks to the backlog. */
+  remove: manage(["sprint.deleted"])
+    .input(projectInput.extend({ id: uuid }))
+    .mutation(async ({ ctx, input }) => {
+      await ownProject(ctx, input.projectId);
+      const sprint = await sprintOf(ctx, input.projectId, input.id);
+
+      if (sprint.status !== "planned") {
+        throw bad("Only planned sprints can be removed.");
+      }
+
+      return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`sprints:${input.projectId}`}, 0))`,
+        );
+
+        await tx
+          .update(tasks)
+          .set({ sprintId: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(tasks.sprintId, sprint.id),
+              eq(tasks.projectId, input.projectId),
+            ),
+          );
+
+        const [deleted] = await tx
+          .delete(sprints)
+          .where(
+            and(
+              eq(sprints.id, sprint.id),
+              eq(sprints.projectId, input.projectId),
+              eq(sprints.status, "planned"),
+            ),
+          )
+          .returning({ id: sprints.id });
+
+        if (!deleted) {
+          throw bad("Only planned sprints can be removed.");
+        }
+
+        await ctx.audit.record(tx, {
+          action: "sprint.deleted",
           target: { id: sprint.id, label: sprint.name },
           projectId: input.projectId,
         });

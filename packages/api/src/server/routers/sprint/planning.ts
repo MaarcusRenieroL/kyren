@@ -46,7 +46,11 @@ const bad = (message: string) =>
 const projectInput = z.object({ projectId: uuid });
 
 /** The project must belong to the organization; the permission check alone does not prove that. */
-async function ownProject(ctx: OrganizationContext, projectId: string) {
+async function ownProject(
+  ctx: OrganizationContext,
+  projectId: string,
+  { allowArchived = false }: { allowArchived?: boolean } = {},
+) {
   const [project] = await ctx.db
     .select({ id: projects.id, status: projects.status })
     .from(projects)
@@ -63,7 +67,7 @@ async function ownProject(ctx: OrganizationContext, projectId: string) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
   }
 
-  if (project.status === "archived") {
+  if (!allowArchived && project.status === "archived") {
     throw bad("This project is archived. Restore it to make changes.");
   }
 }
@@ -72,8 +76,9 @@ async function sprintOf(
   ctx: OrganizationContext,
   projectId: string,
   id: string,
+  { allowArchived = false }: { allowArchived?: boolean } = {},
 ) {
-  await ownProject(ctx, projectId);
+  await ownProject(ctx, projectId, { allowArchived });
 
   const [sprint] = await ctx.db
     .select()
@@ -116,6 +121,40 @@ export const sprintPlanningProcedures = {
       }
 
       return ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`sprints:${input.projectId}`}, 0))`,
+        );
+
+        const freshTarget = input.sprintId
+          ? await tx
+              .select({
+                id: sprints.id,
+                name: sprints.name,
+                status: sprints.status,
+              })
+              .from(sprints)
+              .where(
+                and(
+                  eq(sprints.id, input.sprintId),
+                  eq(sprints.projectId, input.projectId),
+                  eq(sprints.organizationId, ctx.activeOrganization.id),
+                ),
+              )
+              .limit(1)
+              .then(([r]) => r)
+          : null;
+
+        if (input.sprintId && !freshTarget) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Sprint not found.",
+          });
+        }
+
+        if (freshTarget?.status === "completed") {
+          throw bad("That sprint is already completed.");
+        }
+
         const found = await tx
           .select({
             id: tasks.id,
@@ -125,6 +164,7 @@ export const sprintPlanningProcedures = {
             teamId: tasks.teamId,
             sprintId: tasks.sprintId,
             sprintName: sprints.name,
+            sprintStatus: sprints.status,
           })
           .from(tasks)
           .leftJoin(sprints, eq(sprints.id, tasks.sprintId))
@@ -140,6 +180,10 @@ export const sprintPlanningProcedures = {
 
         if (found.length !== new Set(input.keys).size) {
           throw bad("Some of those tasks are not in this project.");
+        }
+
+        if (found.some((t) => t.sprintStatus === "completed")) {
+          throw bad("Tasks in a completed sprint cannot be moved.");
         }
 
         const changing = found.filter((t) => t.sprintId !== input.sprintId);
@@ -184,7 +228,9 @@ export const sprintPlanningProcedures = {
       }),
     )
     .query(async ({ ctx, input }) => {
-      const sprint = await sprintOf(ctx, input.projectId, input.id);
+      const sprint = await sprintOf(ctx, input.projectId, input.id, {
+        allowArchived: true,
+      });
       const zone = safeTimeZone(input.timeZone);
       const rows = await ctx.db
         .select({
@@ -200,12 +246,16 @@ export const sprintPlanningProcedures = {
       const total = rows.reduce((sum, r) => sum + weight(r), 0);
       const length =
         (Date.parse(sprint.endsOn) - Date.parse(sprint.startsOn)) / DAY + 1;
+      const endReference =
+        sprint.status === "completed" && sprint.completedAt
+          ? sprint.completedAt
+          : new Date();
       const lastDay = Math.min(
         length,
         Math.max(
           1,
           Math.floor(
-            (Date.parse(zonedDay(new Date(), zone)) -
+            (Date.parse(zonedDay(endReference, zone)) -
               Date.parse(sprint.startsOn)) /
               DAY,
           ) + 1,
@@ -221,8 +271,7 @@ export const sprintPlanningProcedures = {
           .filter(
             (r) =>
               r.status === "done" &&
-              r.completedAt &&
-              r.completedAt.getTime() < cutoff,
+              (!r.completedAt || r.completedAt.getTime() < cutoff),
           )
           .reduce((sum, r) => sum + weight(r), 0);
         const ideal = length > 1 ? total * (1 - i / (length - 1)) : total;
@@ -241,7 +290,7 @@ export const sprintPlanningProcedures = {
   velocity: view()
     .input(projectInput)
     .query(async ({ ctx, input }) => {
-      await ownProject(ctx, input.projectId);
+      await ownProject(ctx, input.projectId, { allowArchived: true });
 
       const rows = await ctx.db
         .select({

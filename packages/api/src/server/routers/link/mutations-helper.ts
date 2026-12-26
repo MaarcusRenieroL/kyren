@@ -1,11 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, or, sql, type SQL } from "@kyren/db/drizzle";
-import {
-  docs,
-  members,
-  tasks,
-  workLinks,
-} from "@kyren/db/schema";
+import { docs, members, tasks, workLinks } from "@kyren/db/schema";
 import { z } from "zod";
 import { docById, loadProjectById, taskByKey } from "../../resources";
 import { denialFor, type OrganizationContext } from "../../trpc";
@@ -61,8 +56,14 @@ export async function blocksReach(
       from ${workLinks}
       join reach on ${workLinks.sourceType} = reach.type
         and ${workLinks.sourceId} = reach.id
+      left join ${tasks} src_t
+        on ${workLinks.sourceType} = 'task' and src_t.id = ${workLinks.sourceId}
+      left join ${tasks} tgt_t
+        on ${workLinks.targetType} = 'task' and tgt_t.id = ${workLinks.targetId}
       where ${workLinks.organizationId} = ${ctx.activeOrganization.id}
         and ${workLinks.kind} = 'blocks'
+        and (${workLinks.sourceType} <> 'task' or src_t."deletedAt" is null)
+        and (${workLinks.targetType} <> 'task' or tgt_t."deletedAt" is null)
     )
     select 1 from reach where type = ${goal.type} and id = ${goal.id}::uuid
     limit 1
@@ -135,14 +136,24 @@ export async function insertLink(
   }
 
   return ctx.db.transaction(async (tx) => {
-    if (kind === "blocks") {
-      // Two opposite links made at once would each pass the check above, so
-      // check again while holding the organization's link lock.
-      await tx.execute(
-        sql`select pg_advisory_xact_lock(hashtextextended(${`links:${ctx.activeOrganization.id}`}, 0))`,
-      );
+    // Serialize link creation per organization so neither opposite "blocks"
+    // nor opposite "relates" links race past the check above.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`links:${ctx.activeOrganization.id}`}, 0))`,
+    );
 
+    if (kind === "blocks") {
       if (await blocksReach(ctx, tx, to, from)) throw loop();
+    } else {
+      const [dup] = await tx
+        .select({ id: workLinks.id })
+        .from(workLinks)
+        .where(and(...filters, or(pair(from, to), pair(to, from))))
+        .limit(1);
+      if (dup) {
+        ctx.audit.skipped(audit.action);
+        return { id: dup.id, created: false };
+      }
     }
 
     const [row] = await tx

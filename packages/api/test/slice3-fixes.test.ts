@@ -203,7 +203,7 @@ describe("Slice 3 backend fixes (#104-#134)", () => {
 
     await expect(
       owner.sprint.list({ projectId: proj.id }),
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    ).resolves.toHaveLength(1);
   });
 
   it("#114-#117: task pagination, depth > 50 error, and changed fields tracking", async () => {

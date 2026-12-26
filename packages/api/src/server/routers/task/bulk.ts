@@ -238,7 +238,7 @@ export const taskBulkProcedures = {
       const succeeded: string[] = [];
       const failed: { key: string; reason: string }[] = [];
       const affectedProjects = new Set<string>();
-      let anyAudited = false;
+      const anyAudited = false;
 
       for (const key of uniqueKeys) {
         const entry = byKey.get(key);
