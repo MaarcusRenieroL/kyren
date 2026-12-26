@@ -4,8 +4,8 @@ import { OverviewBoard } from "~/src/components/workspace/overview/overview-boar
 import { DashboardTabs } from "~/src/components/workspace/dashboard-tabs";
 import { TodayView } from "~/src/features/today/today-view";
 import { getDashboardContext } from "~/src/lib/dashboard-context";
-import { getRecentActivity, getRecentWork } from "~/src/lib/dashboard-data";
-import { getOverviewData } from "~/src/lib/overview-data";
+import { getRecentWork } from "~/src/lib/dashboard-data";
+import { loadWorkspaceOverview } from "~/src/lib/overview-data";
 import { getStarterProgress } from "~/src/lib/starter-progress";
 import { getTodayData } from "~/src/lib/today-data";
 import { getViewerTimeZone } from "~/src/lib/viewer-time-zone";
@@ -18,7 +18,7 @@ export default async function DashboardPage({
   searchParams,
 }: DashboardPageProps): Promise<JSX.Element> {
   const resolvedParams = searchParams ? await searchParams : {};
-  const { organization, session, enabledModules, snapshot, can } =
+  const { organization, session, enabledModules, projectList, snapshot, can } =
     await getDashboardContext();
   const isAdmin =
     snapshot.baseRole === "owner" || snapshot.baseRole === "admin";
@@ -28,21 +28,14 @@ export default async function DashboardPage({
   const timeZone = await getViewerTimeZone();
 
   if (activeTab === "workspace") {
-    const [activity, overview, starter] = await Promise.all([
-      getRecentActivity({
-        organizationId: organization.id,
-        userId: session.user.id,
-        enabledModules: modules,
-        timeZone,
-      }),
-      getOverviewData({
-        organizationId: organization.id,
-        enabledModules: modules,
-        timeZone,
-        snapshot,
-      }),
-      getStarterProgress(organization.id),
-    ]);
+    const { activity, overview, starter } = await loadWorkspaceOverview({
+      organizationId: organization.id,
+      userId: session.user.id,
+      enabledModules: modules,
+      timeZone,
+      snapshot,
+      projectRows: projectList,
+    });
 
     return (
       <>
@@ -53,6 +46,7 @@ export default async function DashboardPage({
           canSeeAudit={can("audit_logs.view")}
           starter={starter}
           organizationId={organization.id}
+          enabledModules={enabledModules}
         />
       </>
     );
@@ -65,12 +59,14 @@ export default async function DashboardPage({
       enabledModules: modules,
       snapshot,
       timeZone,
+      projectRows: projectList,
     }),
     getRecentWork({
       organizationId: organization.id,
       enabledModules: modules,
       snapshot,
       timeZone,
+      projectRows: projectList,
     }),
     getStarterProgress(organization.id),
   ]);
@@ -85,6 +81,7 @@ export default async function DashboardPage({
         links={recent.links}
         starter={starter}
         organizationId={organization.id}
+        enabledModules={enabledModules}
       />
     </>
   );

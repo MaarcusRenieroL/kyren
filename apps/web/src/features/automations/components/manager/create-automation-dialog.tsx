@@ -3,7 +3,7 @@
 import { Button } from "@kyren/ui/shadcn/button";
 import { Label } from "@kyren/ui/shadcn/label";
 import { Input } from "@kyren/ui/shadcn/input";
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { PlusIcon, WorkflowIcon } from "lucide-react";
 import {
   Dialog,
@@ -15,15 +15,23 @@ import {
 
 import { AutomationActionForm } from "./automation-action-form";
 import { AutomationTriggerForm } from "./automation-trigger-form";
-import type { ActionType, TriggerEvent } from "./automation-types";
+import {
+  COMPATIBLE_ACTIONS,
+  type ActionType,
+  type AutomationRule,
+  type TriggerEvent,
+} from "./automation-types";
 
 type CreateAutomationDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editingRule?: AutomationRule | null;
+  canCreate?: boolean;
   canRunEverywhere: boolean;
   channels: Array<{ id: string; name: string }>;
   projectOptions: Array<{ id: string; name: string }>;
   onSubmit: (params: {
+    id?: string;
     name: string;
     description: string | null;
     triggerEvent: TriggerEvent;
@@ -37,6 +45,8 @@ type CreateAutomationDialogProps = {
 export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
   open,
   onOpenChange,
+  editingRule,
+  canCreate = true,
   canRunEverywhere,
   channels,
   projectOptions,
@@ -44,6 +54,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
 }) => {
   const [name, setName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
+  const [projectError, setProjectError] = useState<string | null>(null);
   const [description, setDescription] = useState("");
   const [triggerEvent, setTriggerEvent] = useState<TriggerEvent>(
     "task.subtasks_all_done",
@@ -58,6 +69,69 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
   const [priority, setPriority] = useState("high");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    setNameError(null);
+    setProjectError(null);
+    if (editingRule) {
+      setName(editingRule.name);
+      setDescription(editingRule.description ?? "");
+      setTriggerEvent(editingRule.triggerEvent as TriggerEvent);
+      setActionType(editingRule.actionType as ActionType);
+      setProjectId(editingRule.projectId ?? "");
+      setToStatus(
+        typeof editingRule.triggerConfig?.toStatus === "string"
+          ? editingRule.triggerConfig.toStatus
+          : "in-progress",
+      );
+      setContains(
+        typeof editingRule.triggerConfig?.contains === "string"
+          ? editingRule.triggerConfig.contains
+          : "",
+      );
+      setTriggerChannelId(
+        typeof editingRule.triggerConfig?.channelId === "string"
+          ? editingRule.triggerConfig.channelId
+          : "",
+      );
+      setPostChannelId(
+        typeof editingRule.actionConfig?.channelId === "string"
+          ? editingRule.actionConfig.channelId
+          : "",
+      );
+      setTargetStatus(
+        typeof editingRule.actionConfig?.targetStatus === "string"
+          ? editingRule.actionConfig.targetStatus
+          : "review",
+      );
+      setPriority(
+        typeof editingRule.actionConfig?.priority === "string"
+          ? editingRule.actionConfig.priority
+          : "high",
+      );
+    } else {
+      setName("");
+      setDescription("");
+      setTriggerEvent("task.subtasks_all_done");
+      setActionType("update_status");
+      setProjectId("");
+      setToStatus("in-progress");
+      setContains("");
+      setTriggerChannelId("");
+      setPostChannelId("");
+      setTargetStatus("review");
+      setPriority("high");
+    }
+  }, [open, editingRule]);
+
+  const handleTriggerChange = (next: TriggerEvent) => {
+    setTriggerEvent(next);
+    const allowed = COMPATIBLE_ACTIONS[next];
+    if (!allowed.includes(actionType)) {
+      setActionType(allowed[0]!);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -66,6 +140,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
     }
 
     if (!projectId && (!canRunEverywhere || actionType === "create_task")) {
+      setProjectError("Pick a project for this rule.");
       return;
     }
 
@@ -91,6 +166,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
               : {};
 
       await onSubmit({
+        id: editingRule?.id,
         name: name.trim(),
         description: description.trim() || null,
         triggerEvent,
@@ -110,21 +186,23 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogTrigger asChild>
-        <Button
-          variant="custom"
-          type="button"
-          className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-3 py-2 text-xs font-semibold text-ink-inverse hover:bg-ink/90 transition-all cursor-pointer"
-        >
-          <PlusIcon className="size-3.5" />
-          <span>New automation</span>
-        </Button>
-      </DialogTrigger>
+      {canCreate ? (
+        <DialogTrigger asChild>
+          <Button
+            variant="custom"
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-3 py-2 text-xs font-semibold text-ink-inverse hover:bg-ink/90 transition-all cursor-pointer"
+          >
+            <PlusIcon className="size-3.5" />
+            <span>New automation</span>
+          </Button>
+        </DialogTrigger>
+      ) : null}
       <DialogContent className="max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base font-semibold text-ink">
             <WorkflowIcon className="size-4 text-signal" />
-            New automation rule
+            {editingRule ? "Edit automation rule" : "New automation rule"}
           </DialogTitle>
         </DialogHeader>
 
@@ -180,7 +258,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
 
           <AutomationTriggerForm
             triggerEvent={triggerEvent}
-            setTriggerEvent={setTriggerEvent}
+            setTriggerEvent={handleTriggerChange}
             contains={contains}
             setContains={setContains}
             triggerChannelId={triggerChannelId}
@@ -197,7 +275,11 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
             postChannelId={postChannelId}
             setPostChannelId={setPostChannelId}
             projectId={projectId}
-            setProjectId={setProjectId}
+            setProjectId={(id) => {
+              setProjectId(id);
+              setProjectError(null);
+            }}
+            projectError={projectError}
             canRunEverywhere={canRunEverywhere}
             channels={channels}
             projectOptions={projectOptions}
@@ -222,7 +304,7 @@ export const CreateAutomationDialog: FC<CreateAutomationDialogProps> = ({
               disabled={isSubmitting}
               className="h-9 rounded-xl bg-ink px-4 text-xs font-semibold text-ink-inverse hover:bg-ink/90 cursor-pointer"
             >
-              Create rule
+              {editingRule ? "Save changes" : "Create rule"}
             </Button>
           </div>
         </form>

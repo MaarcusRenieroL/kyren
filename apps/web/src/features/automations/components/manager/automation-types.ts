@@ -46,3 +46,32 @@ export const ACTION_LABELS: Record<string, string> = {
   post_to_channel: "Post to a Chat Channel",
   create_task: "Create a Task from the Message",
 };
+
+export const COMPATIBLE_ACTIONS: Record<TriggerEvent, ActionType[]> = {
+  "task.status_changed": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.subtasks_all_done": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.blockers_resolved": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.created": [
+    "update_status",
+    "assign_actor",
+    "set_priority",
+    "post_to_channel",
+  ],
+  "task.due_date_approaching": ["set_priority"],
+  "chat.message_contains": ["post_to_channel", "create_task"],
+};

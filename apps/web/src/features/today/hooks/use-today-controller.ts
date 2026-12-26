@@ -1,14 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError } from "@kyren/ui/index";
 import { type PulseItem } from "@kyren/ui/components/team-pulse";
-import { rankTasks } from "@kyren/utils";
+import { isFocusable, rankTasks } from "@kyren/utils";
 import type { TodayData, TodayTask } from "~/src/lib/today-data";
 import { everyWhileVisible } from "~/src/lib/poll";
-import { dayMs, shortAgo, startOfToday } from "../today-helpers";
+import { useRealtimeEvent } from "~/src/lib/use-realtime";
+import { dayMs, shortAgo } from "../today-helpers";
 
 export interface UseTodayControllerProps {
   data: TodayData;
@@ -29,16 +30,48 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     date: string;
   } | null>(null);
 
+  const finishTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const realtimeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     const now = new Date();
     const hour = now.getHours();
-    const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-    const date = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }).replace(",", "").toUpperCase();
+    const hello =
+      hour < 12
+        ? "Good morning"
+        : hour < 18
+          ? "Good afternoon"
+          : "Good evening";
+    const date = now
+      .toLocaleDateString("en-GB", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })
+      .replace(",", "")
+      .toUpperCase();
     setGreeting({ hello, date });
   }, []);
 
   useEffect(() => {
-    return everyWhileVisible(() => router.refresh(), 30_000);
+    const timers = finishTimersRef.current;
+
+    return () => {
+      for (const id of timers) clearTimeout(id);
+      if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current);
+    };
+  }, []);
+
+  useRealtimeEvent(["task.updated"], () => {
+    if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current);
+    realtimeTimerRef.current = setTimeout(() => {
+      realtimeTimerRef.current = null;
+      router.refresh();
+    }, 500);
+  });
+
+  useEffect(() => {
+    return everyWhileVisible(() => router.refresh(), 120_000);
   }, [router]);
 
   useEffect(() => {
@@ -49,21 +82,26 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     }
   }, [data.tasks, data.doneToday, data.timer, celebrating]);
 
-  const ranked = useMemo(() => rankTasks(tasks), [tasks]);
+  const ranked = useMemo(
+    () => rankTasks(tasks, new Date(), data.todayStartMs),
+    [tasks, data.todayStartMs],
+  );
   const focus = ranked[0] ?? null;
   const task = focus?.task ?? null;
   const next = ranked.slice(1, 4);
-  const today = startOfToday();
+  const today = data.todayStartMs;
 
   const dueToday = tasks.filter(
     (item) =>
+      isFocusable(item) &&
       item.dueAt &&
       new Date(item.dueAt).getTime() < today + dayMs &&
       new Date(item.dueAt).getTime() >= today,
   ).length;
 
   const overdue = tasks.filter(
-    (item) => item.dueAt && new Date(item.dueAt).getTime() < today,
+    (item) =>
+      isFocusable(item) && item.dueAt && new Date(item.dueAt).getTime() < today,
   ).length;
 
   const counts = [
@@ -77,12 +115,15 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     done +
     tasks.filter(
       (item) =>
-        item.key === task?.key ||
-        item.status === "in-progress" ||
-        (item.dueAt && new Date(item.dueAt).getTime() < today + dayMs),
+        isFocusable(item) &&
+        (item.key === task?.key ||
+          item.status === "in-progress" ||
+          (item.dueAt && new Date(item.dueAt).getTime() < today + dayMs)),
     ).length;
 
   const running = Boolean(task && timer?.taskKey === task.key);
+  const otherRunningTimer =
+    timer && (!task || timer.taskKey !== task.key) ? timer : null;
   const inProgress = tasks.filter(
     (item) => item.status === "in-progress",
   ).length;
@@ -130,7 +171,7 @@ export function useTodayController({ data }: UseTodayControllerProps) {
   );
 
   const start = useCallback(async () => {
-    if (!task || busy || running) return;
+    if (!task || !task.canUpdate || busy || running) return;
     setBusy(true);
     const previous = { tasks, timer };
     setTasks((current) =>
@@ -138,7 +179,12 @@ export function useTodayController({ data }: UseTodayControllerProps) {
         item.key === task.key ? { ...item, status: "in-progress" } : item,
       ),
     );
-    setTimer({ taskKey: task.key, startedAt: new Date().toISOString() });
+    setTimer({
+      taskKey: task.key,
+      taskName: task.name,
+      taskHref: task.href,
+      startedAt: new Date().toISOString(),
+    });
 
     try {
       if (task.status !== "in-progress") {
@@ -170,7 +216,7 @@ export function useTodayController({ data }: UseTodayControllerProps) {
   }, [task, busy, running, tasks, timer, announce, setStatus, trpc]);
 
   const pause = useCallback(async () => {
-    if (!task || busy || !running) return;
+    if (!task || !task.canUpdate || busy || !running) return;
     setBusy(true);
     const previous = timer;
     setTimer(null);
@@ -187,8 +233,27 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     }
   }, [task, busy, running, timer, trpc]);
 
+  const stopOtherTimer = useCallback(async () => {
+    if (!otherRunningTimer || busy) return;
+    setBusy(true);
+    const previous = timer;
+    setTimer(null);
+    try {
+      await trpc.timesheet.stop.mutate();
+      router.refresh();
+    } catch {
+      setTimer(previous);
+      toastError(
+        "Could not pause the timer",
+        "Your change was not saved. Try again in a moment.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }, [otherRunningTimer, busy, timer, trpc, router]);
+
   const finish = useCallback(async () => {
-    if (!task || busy || celebrating) return;
+    if (!task || !task.canUpdate || busy || celebrating) return;
     setBusy(true);
     setCelebrating(task.key);
     const reduced = window.matchMedia(
@@ -206,6 +271,9 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     } catch {
       setCelebrating(null);
       setBusy(false);
+      if (logged) {
+        router.refresh();
+      }
       toastError(
         "Could not mark the task done",
         logged
@@ -216,8 +284,11 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     }
 
     announce("finished", task);
-    setTimeout(() => setDone((count) => count + 1), reduced ? 0 : 380);
-    setTimeout(
+    const t1 = setTimeout(
+      () => setDone((count) => count + 1),
+      reduced ? 0 : 380,
+    );
+    const t2 = setTimeout(
       () => {
         setTasks((current) => current.filter((item) => item.key !== task.key));
         setCelebrating(null);
@@ -226,6 +297,7 @@ export function useTodayController({ data }: UseTodayControllerProps) {
       },
       reduced ? 0 : 900,
     );
+    finishTimersRef.current.push(t1, t2);
   }, [task, busy, celebrating, running, announce, setStatus, router, trpc]);
 
   useEffect(() => {
@@ -241,13 +313,14 @@ export function useTodayController({ data }: UseTodayControllerProps) {
       ) {
         return;
       }
+      if (!task?.canUpdate) return;
       if (event.key.toLowerCase() === "s") void (running ? pause() : start());
       if (event.key.toLowerCase() === "d") void finish();
     };
 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [running, start, pause, finish]);
+  }, [task?.canUpdate, running, start, pause, finish]);
 
   const pullNext = async () => {
     const item = data.unassignedNext;
@@ -277,6 +350,7 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     done,
     timer,
     running,
+    otherRunningTimer,
     busy,
     celebrating,
     planned,
@@ -285,6 +359,7 @@ export function useTodayController({ data }: UseTodayControllerProps) {
     fresh,
     start,
     pause,
+    stopOtherTimer,
     finish,
     pullNext,
   };

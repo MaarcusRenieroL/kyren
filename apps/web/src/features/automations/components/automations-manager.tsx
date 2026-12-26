@@ -1,5 +1,15 @@
 "use client";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kyren/ui/shadcn/alert-dialog";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { FC, useEffect, useState } from "react";
@@ -8,7 +18,10 @@ import { ClockIcon, ZapIcon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 
-import { usePermission } from "~/src/components/permissions/permission-provider";
+import {
+  usePermission,
+  useReachable,
+} from "~/src/components/permissions/permission-provider";
 import { AutomationRuleCard } from "./manager/automation-rule-card";
 import type {
   ActionType,
@@ -21,9 +34,17 @@ import { CreateAutomationDialog } from "./manager/create-automation-dialog";
 export const AutomationsManager: FC = () => {
   const trpc = useTrpcClient();
   const canRunEverywhere = usePermission("org.settings.update");
+  const canCreateRules = useReachable("tasks.create");
+  const canUpdateRules = useReachable("tasks.update_any");
+  const canDeleteRules = useReachable("tasks.delete_any");
   const [rules, setRules] = useState<AutomationRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingRule, setEditingRule] = useState<AutomationRule | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [channels, setChannels] = useState<Array<{ id: string; name: string }>>(
     [],
   );
@@ -97,13 +118,7 @@ export const AutomationsManager: FC = () => {
     }
   };
 
-  const handleDelete = async (id: string, ruleName: string) => {
-    if (
-      !window.confirm(`Delete the rule "${ruleName}"? This cannot be undone.`)
-    ) {
-      return;
-    }
-
+  const handleDeleteConfirm = async (id: string, ruleName: string) => {
     setRules((prev) => prev.filter((r) => r.id !== id));
     try {
       await trpc.automation.delete.mutate({ id });
@@ -152,7 +167,8 @@ export const AutomationsManager: FC = () => {
     }
   };
 
-  const handleCreateRule = async (params: {
+  const handleSaveRule = async (params: {
+    id?: string;
     name: string;
     description: string | null;
     triggerEvent: TriggerEvent;
@@ -162,15 +178,29 @@ export const AutomationsManager: FC = () => {
     projectId: string | null;
   }) => {
     try {
-      await trpc.automation.create.mutate(params);
-      toastSuccess(`Created automation "${params.name}"`);
+      if (params.id) {
+        await trpc.automation.update.mutate({
+          id: params.id,
+          name: params.name,
+          description: params.description,
+          triggerEvent: params.triggerEvent,
+          triggerConfig: params.triggerConfig,
+          actionType: params.actionType,
+          actionConfig: params.actionConfig,
+          projectId: params.projectId,
+        });
+        toastSuccess(`Updated automation "${params.name}"`);
+      } else {
+        await trpc.automation.create.mutate(params);
+        toastSuccess(`Created automation "${params.name}"`);
+      }
       void fetchRules();
     } catch (error) {
       toastError(
         "Error",
         error instanceof Error && error.message
           ? error.message
-          : "Failed to create automation rule",
+          : "Failed to save automation rule",
       );
       throw error;
     }
@@ -209,11 +239,16 @@ export const AutomationsManager: FC = () => {
 
           <CreateAutomationDialog
             open={createOpen}
-            onOpenChange={setCreateOpen}
+            onOpenChange={(open) => {
+              setCreateOpen(open);
+              if (!open) setEditingRule(null);
+            }}
+            editingRule={editingRule}
+            canCreate={canCreateRules}
             canRunEverywhere={canRunEverywhere}
             channels={channels}
             projectOptions={projectOptions}
-            onSubmit={handleCreateRule}
+            onSubmit={handleSaveRule}
           />
         </div>
       </div>
@@ -231,16 +266,59 @@ export const AutomationsManager: FC = () => {
         />
       ) : (
         <div className="flex flex-col gap-3">
-          {rules.map((rule) => (
-            <AutomationRuleCard
-              key={rule.id}
-              rule={rule}
-              onToggle={handleToggle}
-              onDelete={handleDelete}
-            />
-          ))}
+          {rules.map((rule) => {
+            const orgWideBlocked = rule.projectId === null && !canRunEverywhere;
+            return (
+              <AutomationRuleCard
+                key={rule.id}
+                rule={rule}
+                canToggle={canUpdateRules && !orgWideBlocked}
+                canEdit={canCreateRules && !orgWideBlocked}
+                canDelete={canDeleteRules && !orgWideBlocked}
+                onToggle={handleToggle}
+                onEdit={(target) => {
+                  setEditingRule(target);
+                  setCreateOpen(true);
+                }}
+                onDelete={(id, name) => setPendingDelete({ id, name })}
+              />
+            );
+          })}
         </div>
       )}
+
+      <AlertDialog
+        open={Boolean(pendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete automation rule?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete
+                ? `Delete the rule "${pendingDelete.name}"? This cannot be undone.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault();
+                if (!pendingDelete) return;
+                const target = pendingDelete;
+                setPendingDelete(null);
+                void handleDeleteConfirm(target.id, target.name);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

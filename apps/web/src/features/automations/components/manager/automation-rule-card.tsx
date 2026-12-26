@@ -2,7 +2,7 @@
 
 import { Button } from "@kyren/ui/shadcn/button";
 import { FC } from "react";
-import { PowerIcon, Trash2Icon, WorkflowIcon } from "lucide-react";
+import { PencilIcon, PowerIcon, Trash2Icon, WorkflowIcon } from "lucide-react";
 import { cn } from "@kyren/ui/lib/utils";
 
 import {
@@ -13,13 +13,21 @@ import {
 
 type AutomationRuleCardProps = {
   rule: AutomationRule;
+  canToggle?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
   onToggle: (rule: AutomationRule) => void;
+  onEdit?: (rule: AutomationRule) => void;
   onDelete: (id: string, name: string) => void;
 };
 
 export const AutomationRuleCard: FC<AutomationRuleCardProps> = ({
   rule,
+  canToggle = true,
+  canEdit = true,
+  canDelete = true,
   onToggle,
+  onEdit,
   onDelete,
 }) => {
   return (
@@ -47,7 +55,11 @@ export const AutomationRuleCard: FC<AutomationRuleCardProps> = ({
               {rule.name}
             </span>
             {rule.enabled ? (
-              <span className="rounded-md bg-success-subtle border border-success/30 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-success-text">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-success/30 bg-success-subtle px-1.5 py-0.5 font-mono text-[10px] font-semibold text-success-text">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-success"
+                />
                 ACTIVE
               </span>
             ) : (
@@ -62,13 +74,15 @@ export const AutomationRuleCard: FC<AutomationRuleCardProps> = ({
           ) : null}
 
           {/* Trigger -> Action logic badge */}
-          <div className="flex flex-wrap items-center gap-1.5 mt-2 text-[11px] font-mono text-ink-2">
-            <span className="rounded bg-sunken border border-hairline px-1.5 py-0.5">
-              WHEN: {TRIGGER_LABELS[rule.triggerEvent] ?? rule.triggerEvent}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+            <span className="inline-flex items-center gap-1 rounded-md border border-signal/25 bg-signal/10 px-2 py-0.5 text-signal">
+              <span className="font-semibold">IF</span>{" "}
+              {TRIGGER_LABELS[rule.triggerEvent] ?? rule.triggerEvent}
             </span>
             <span className="text-ink-3">→</span>
-            <span className="rounded bg-sunken border border-hairline px-1.5 py-0.5">
-              THEN: {ACTION_LABELS[rule.actionType] ?? rule.actionType}
+            <span className="inline-flex items-center gap-1 rounded-md border border-hairline bg-sunken px-2 py-0.5 text-ink">
+              <span className="font-semibold text-ink-2">THEN</span>{" "}
+              {ACTION_LABELS[rule.actionType] ?? rule.actionType}
             </span>
           </div>
         </div>
@@ -86,33 +100,50 @@ export const AutomationRuleCard: FC<AutomationRuleCardProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="custom"
-            type="button"
-            onClick={() => onToggle(rule)}
-            aria-pressed={rule.enabled}
-            aria-label={`Run ${rule.name}`}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors",
-              rule.enabled
-                ? "border-success/30 bg-success-subtle text-success-text"
-                : "border-hairline bg-surface text-ink-3 hover:text-ink",
-            )}
-          >
-            <PowerIcon className="size-3" />
-            <span>{rule.enabled ? "Enabled" : "Paused"}</span>
-          </Button>
+          {canToggle ? (
+            <Button
+              variant="custom"
+              type="button"
+              onClick={() => onToggle(rule)}
+              aria-pressed={rule.enabled}
+              aria-label={`Run ${rule.name}`}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors",
+                rule.enabled
+                  ? "border-success/30 bg-success-subtle text-success-text"
+                  : "border-hairline bg-surface text-ink-3 hover:text-ink",
+              )}
+            >
+              <PowerIcon className="size-3" />
+              <span>{rule.enabled ? "Enabled" : "Paused"}</span>
+            </Button>
+          ) : null}
 
-          <Button
-            variant="custom"
-            type="button"
-            onClick={() => onDelete(rule.id, rule.name)}
-            aria-label={`Delete ${rule.name}`}
-            className="p-1.5 rounded-lg text-ink-3 hover:text-danger-text hover:bg-danger-subtle transition-colors cursor-pointer"
-            title="Delete rule"
-          >
-            <Trash2Icon className="size-4" />
-          </Button>
+          {canEdit && onEdit ? (
+            <Button
+              variant="custom"
+              type="button"
+              onClick={() => onEdit(rule)}
+              aria-label={`Edit ${rule.name}`}
+              className="p-1.5 rounded-lg text-ink-3 hover:text-ink hover:bg-hover transition-colors cursor-pointer"
+              title="Edit rule"
+            >
+              <PencilIcon className="size-4" />
+            </Button>
+          ) : null}
+
+          {canDelete ? (
+            <Button
+              variant="custom"
+              type="button"
+              onClick={() => onDelete(rule.id, rule.name)}
+              aria-label={`Delete ${rule.name}`}
+              className="p-1.5 rounded-lg text-ink-3 hover:text-danger-text hover:bg-danger-subtle transition-colors cursor-pointer"
+              title="Delete rule"
+            >
+              <Trash2Icon className="size-4" />
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

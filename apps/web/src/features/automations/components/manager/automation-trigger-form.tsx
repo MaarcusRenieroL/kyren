@@ -88,10 +88,11 @@ export function AutomationTriggerForm({
             value={toStatus}
             onChange={(e) => setToStatus(e.target.value)}
           >
+            <option value="backlog">Backlog</option>
+            <option value="todo">To Do</option>
             <option value="in-progress">In Progress</option>
             <option value="review">Review</option>
             <option value="done">Done</option>
-            <option value="todo">To Do</option>
           </NativeSelect>
         </div>
       ) : null}

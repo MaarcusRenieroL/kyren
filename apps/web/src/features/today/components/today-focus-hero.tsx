@@ -18,16 +18,18 @@ type TodayFocusHeroProps = {
     reason: Parameters<typeof describeFocusReason>[0];
   } | null;
   running: boolean;
-  timer: { taskKey: string; startedAt: string } | null;
+  timer: TodayData["timer"];
+  otherRunningTimer: TodayData["timer"];
   busy: boolean;
   celebrating: string | null;
   done: number;
   data: TodayData;
   canAssign: boolean;
   canCreateTask: boolean;
-  links: { tasks?: string };
+  links: { tasks?: string; docs?: string; projects?: string };
   onStart: () => void;
   onPause: () => void;
+  onStopOtherTimer: () => void;
   onFinish: () => void;
   onPullNext: () => void;
   onRefresh: () => void;
@@ -38,6 +40,7 @@ export function TodayFocusHero({
   focus,
   running,
   timer,
+  otherRunningTimer,
   busy,
   celebrating,
   done,
@@ -47,6 +50,7 @@ export function TodayFocusHero({
   links,
   onStart,
   onPause,
+  onStopOtherTimer,
   onFinish,
   onPullNext,
   onRefresh,
@@ -54,20 +58,88 @@ export function TodayFocusHero({
   const reason = focus ? describeFocusReason(focus.reason) : null;
   const due = task ? dueLabel(task.dueAt) : null;
   const priorityBars =
-    task?.priority === "high" ? 3 : task?.priority === "low" ? 1 : 2;
+    task?.priority === "urgent"
+      ? 4
+      : task?.priority === "high"
+        ? 3
+        : task?.priority === "low"
+          ? 1
+          : 2;
   const startedMs =
     running && timer ? new Date(timer.startedAt).getTime() : null;
+  const canUpdateTask = Boolean(task?.canUpdate);
 
   return (
     <section
       data-testid="focus-tile"
-      className="tile tile-hero relative col-span-2 flex min-h-[340px] flex-col gap-[18px] overflow-hidden p-[22px] lg:col-span-8 lg:row-span-2 lg:min-h-[400px] lg:px-8 lg:py-7"
+      className={cn(
+        "tile tile-hero relative col-span-2 flex min-h-[340px] flex-col gap-[18px] overflow-hidden p-[22px] lg:min-h-[400px] lg:px-8 lg:py-7",
+        data.tasksEnabled ? "lg:col-span-8 lg:row-span-2" : "lg:col-span-12",
+      )}
     >
       <div
         aria-hidden="true"
         className="halo absolute -top-[220px] -right-[180px] size-[560px]"
       />
-      {task ? (
+      {otherRunningTimer ? (
+        <div className="relative flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-sunken/70 px-3.5 py-2 text-xs">
+          <span className="flex items-center gap-2 text-ink-2">
+            <StatusGlyph status="in-progress" size={10} decorative />
+            <span>
+              Timer running on{" "}
+              <Link
+                href={otherRunningTimer.taskHref}
+                className="font-mono font-semibold text-ink hover:underline"
+              >
+                {otherRunningTimer.taskKey}
+              </Link>{" "}
+              — {otherRunningTimer.taskName}
+            </span>
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onStopOtherTimer}
+            disabled={busy}
+            className="h-7 px-2.5 text-xs"
+          >
+            Pause timer
+          </Button>
+        </div>
+      ) : null}
+      {!data.tasksEnabled ? (
+        <div className="relative flex flex-1 flex-col gap-[18px]">
+          <span className="eyebrow">Home</span>
+          <div className="flex-1" />
+          <h2 className="font-display font-semibold text-2xl tracking-tight text-ink sm:text-3xl">
+            Your workspace home.
+          </h2>
+          <p className="max-w-[520px] text-[15px] leading-[22px] text-ink-2">
+            Jump back into your recent docs and projects below, or open any
+            enabled module from the sidebar.
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            {links.docs ? (
+              <Link
+                href={links.docs}
+                className="flex items-center gap-1.5 text-[15px] text-signal hover:underline"
+              >
+                Open Docs
+                <ArrowRightIcon className="size-3.5" />
+              </Link>
+            ) : null}
+            {links.projects ? (
+              <Link
+                href={links.projects}
+                className="flex items-center gap-1.5 text-[15px] text-signal hover:underline"
+              >
+                Open Projects
+                <ArrowRightIcon className="size-3.5" />
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      ) : task ? (
         <div
           key={task.key}
           className="relative flex flex-1 flex-col gap-[18px] motion-safe:animate-fade-up"
@@ -168,10 +240,9 @@ export function TodayFocusHero({
                     <StatusGlyph status="in-progress" size={10} decorative />
                     <span suppressHydrationWarning>
                       Running since{" "}
-                      {new Date(startedMs).toLocaleTimeString("en-GB", {
+                      {new Date(startedMs).toLocaleTimeString(undefined, {
                         hour: "numeric",
                         minute: "2-digit",
-                        hour12: false,
                       })}
                     </span>
                   </>
@@ -192,7 +263,12 @@ export function TodayFocusHero({
               <Button
                 variant="outline"
                 onClick={running ? onPause : onFinish}
-                disabled={busy}
+                disabled={busy || !canUpdateTask}
+                title={
+                  canUpdateTask
+                    ? undefined
+                    : "You don't have permission to update this task"
+                }
                 className="h-11 border-hairline bg-transparent px-3.5 text-sm"
               >
                 {running ? "Pause" : "Mark done"}
@@ -201,7 +277,12 @@ export function TodayFocusHero({
               <Button
                 onClick={running ? onFinish : onStart}
                 loading={running && busy && celebrating === task.key}
-                disabled={busy}
+                disabled={busy || !canUpdateTask}
+                title={
+                  canUpdateTask
+                    ? undefined
+                    : "You don't have permission to update this task"
+                }
                 className="h-11 px-4 text-sm font-semibold"
               >
                 {running

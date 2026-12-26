@@ -14,9 +14,10 @@ export type TodayViewProps = {
   firstName: string;
   data: TodayData;
   recentWork: DashboardWorkItem[];
-  links: { tasks?: string };
+  links: { tasks?: string; docs?: string; projects?: string };
   starter: StarterProgress;
   organizationId: string;
+  enabledModules: readonly string[];
 };
 
 export function TodayView({
@@ -26,6 +27,7 @@ export function TodayView({
   links,
   starter,
   organizationId,
+  enabledModules,
 }: TodayViewProps) {
   const canAssign = useReachable("tasks.assign");
   const canCreateTask = useReachable("tasks.create");
@@ -41,6 +43,7 @@ export function TodayView({
     done,
     timer,
     running,
+    otherRunningTimer,
     busy,
     celebrating,
     planned,
@@ -49,6 +52,7 @@ export function TodayView({
     fresh,
     start,
     pause,
+    stopOtherTimer,
     finish,
     pullNext,
   } = useTodayController({ data });
@@ -58,7 +62,7 @@ export function TodayView({
       <header className="flex flex-col gap-2">
         <p className="eyebrow" suppressHydrationWarning>
           {greeting ? `${greeting.date} · ` : ""}
-          {counts}
+          {data.tasksEnabled ? counts : "Workspace home"}
         </p>
         <h1 className="font-display font-semibold text-[1.75rem] leading-8 tracking-tight sm:text-[length:var(--title-size)] sm:leading-9">
           {greeting?.hello ?? "Welcome back"},{" "}
@@ -70,6 +74,7 @@ export function TodayView({
         className="mt-5"
         progress={starter}
         organizationId={organizationId}
+        enabledModules={enabledModules}
       />
 
       <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-12">
@@ -78,6 +83,7 @@ export function TodayView({
           focus={focus}
           running={running}
           timer={timer}
+          otherRunningTimer={otherRunningTimer}
           busy={busy}
           celebrating={celebrating}
           done={done}
@@ -87,18 +93,21 @@ export function TodayView({
           links={links}
           onStart={start}
           onPause={pause}
+          onStopOtherTimer={stopOtherTimer}
           onFinish={finish}
           onPullNext={pullNext}
           onRefresh={() => router.refresh()}
         />
 
-        <TodayDayStats
-          done={done}
-          planned={planned}
-          inProgress={inProgress}
-          next={next}
-          links={links}
-        />
+        {data.tasksEnabled ? (
+          <TodayDayStats
+            done={done}
+            planned={planned}
+            inProgress={inProgress}
+            next={next}
+            links={links}
+          />
+        ) : null}
 
         <TodayPulseAndHistory
           pulse={pulse}
