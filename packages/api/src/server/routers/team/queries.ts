@@ -1,8 +1,27 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq, inArray, isNull } from "@kyren/db/drizzle";
-import { members, teamMembers, teams, users } from "@kyren/db/schema";
+import {
+  and,
+  asc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "@kyren/db/drizzle";
+import {
+  docs,
+  members,
+  projects,
+  tasks,
+  teamMembers,
+  teams,
+  users,
+} from "@kyren/db/schema";
 
 import { getTeamByIdSchema } from "../../../types/zod-schema";
+import { visibleDocsCondition } from "../../access";
+import { loadEnabledModules } from "../../modules";
 import {
   denialFor,
   listProcedure,
@@ -143,6 +162,104 @@ export const teamQueriesProcedures = {
         members: memberships,
       };
     }),
+
+  getScopeCounts: listProcedure("teams.view").query(async ({ ctx }) => {
+    const { activeOrganization, db } = ctx;
+    const enabled = await loadEnabledModules(db, activeOrganization.id);
+    const [visibleProjectIds, visibleTaskProjectIds, docsCondition] =
+      await Promise.all([
+        enabled.has("projects")
+          ? ctx.permissions.viewableProjectIds("projects.view")
+          : Promise.resolve([]),
+        enabled.has("tasks")
+          ? ctx.permissions.viewableProjectIds("tasks.view")
+          : Promise.resolve([]),
+        enabled.has("docs")
+          ? visibleDocsCondition(ctx.permissions, "docs.view")
+          : Promise.resolve(null),
+      ]);
+
+    const [projectRows, taskRows, docRows] = await Promise.all([
+      visibleProjectIds.length
+        ? db
+            .select({
+              teamId: projects.teamId,
+              total: sql<number>`count(*)::int`,
+              archived: sql<number>`count(*) filter (where ${projects.archivedAt} is not null)::int`,
+            })
+            .from(projects)
+            .where(
+              and(
+                eq(projects.organizationId, activeOrganization.id),
+                inArray(projects.id, visibleProjectIds),
+                isNotNull(projects.teamId),
+                isNull(projects.deletedAt),
+              ),
+            )
+            .groupBy(projects.teamId)
+        : Promise.resolve([]),
+      visibleTaskProjectIds.length
+        ? db
+            .select({
+              teamId: tasks.teamId,
+              total: sql<number>`count(*)::int`,
+            })
+            .from(tasks)
+            .where(
+              and(
+                eq(tasks.organizationId, activeOrganization.id),
+                inArray(tasks.projectId, visibleTaskProjectIds),
+                isNotNull(tasks.teamId),
+                ne(tasks.status, "done"),
+                isNull(tasks.deletedAt),
+                isNull(tasks.archivedAt),
+              ),
+            )
+            .groupBy(tasks.teamId)
+        : Promise.resolve([]),
+      docsCondition
+        ? db
+            .select({
+              teamId: docs.teamId,
+              total: sql<number>`count(*)::int`,
+            })
+            .from(docs)
+            .where(
+              and(
+                eq(docs.organizationId, activeOrganization.id),
+                docsCondition,
+                isNotNull(docs.teamId),
+                isNull(docs.deletedAt),
+              ),
+            )
+            .groupBy(docs.teamId)
+        : Promise.resolve([]),
+    ]);
+
+    const counts: Record<
+      string,
+      { projects: number; archived: number; tasks: number; docs: number }
+    > = {};
+    const ensure = (teamId: string) =>
+      (counts[teamId] ??= { projects: 0, archived: 0, tasks: 0, docs: 0 });
+
+    for (const row of projectRows) {
+      if (!row.teamId) continue;
+      const entry = ensure(row.teamId);
+      entry.projects = row.total;
+      entry.archived = row.archived;
+    }
+    for (const row of taskRows) {
+      if (!row.teamId) continue;
+      ensure(row.teamId).tasks = row.total;
+    }
+    for (const row of docRows) {
+      if (!row.teamId) continue;
+      ensure(row.teamId).docs = row.total;
+    }
+
+    return counts;
+  }),
 
   // The people a team can be given: needed to view teams, or by a team lead
   // who adds people to their own team.

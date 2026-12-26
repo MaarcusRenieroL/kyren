@@ -1,6 +1,11 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, isNull, ne } from "@kyren/db/drizzle";
-import { teams } from "@kyren/db/schema";
+import { and, eq, isNull, ne, or } from "@kyren/db/drizzle";
+import {
+  permissionOverrides,
+  projects,
+  roleAssignments,
+  teams,
+} from "@kyren/db/schema";
 import { buildChanges } from "@kyren/audit";
 
 import {
@@ -9,6 +14,7 @@ import {
   updateTeamSchema,
 } from "../../../types/zod-schema";
 import { permissionProcedure } from "../../trpc";
+import { invalidatePermissionCache } from "../../permissions";
 import { assignCreatorLeadRole } from "../../access";
 import { teamById } from "../../resources";
 import {
@@ -95,6 +101,8 @@ export const teamMutationsProcedures = {
 
         return team;
       });
+
+      await invalidatePermissionCache(activeOrganization.id);
 
       return created;
     }),
@@ -194,7 +202,18 @@ export const teamMutationsProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { activeOrganization, db } = ctx;
 
-      return db.transaction(async (tx) => {
+      const deleted = await db.transaction(async (tx) => {
+        await tx
+          .update(projects)
+          .set({ visibility: "private", teamId: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(projects.organizationId, activeOrganization.id),
+              eq(projects.teamId, input.id),
+              eq(projects.visibility, "team"),
+            ),
+          );
+
         const [team] = await tx
           .delete(teams)
           .where(
@@ -212,6 +231,34 @@ export const teamMutationsProcedures = {
           });
         }
 
+        await tx
+          .delete(roleAssignments)
+          .where(
+            and(
+              eq(roleAssignments.organizationId, activeOrganization.id),
+              or(
+                and(
+                  eq(roleAssignments.principalType, "team"),
+                  eq(roleAssignments.principalId, team.id),
+                ),
+                and(
+                  eq(roleAssignments.scopeType, "team"),
+                  eq(roleAssignments.scopeId, team.id),
+                ),
+              ),
+            ),
+          );
+
+        await tx
+          .delete(permissionOverrides)
+          .where(
+            and(
+              eq(permissionOverrides.organizationId, activeOrganization.id),
+              eq(permissionOverrides.scopeType, "team"),
+              eq(permissionOverrides.scopeId, team.id),
+            ),
+          );
+
         await ctx.audit.record(tx, {
           action: "team.deleted",
           target: { id: team.id, label: team.name },
@@ -220,5 +267,9 @@ export const teamMutationsProcedures = {
 
         return { id: team.id };
       });
+
+      await invalidatePermissionCache(activeOrganization.id);
+
+      return deleted;
     }),
 };

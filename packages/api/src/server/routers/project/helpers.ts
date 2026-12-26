@@ -8,7 +8,12 @@ export const createTaskKeyPrefixBase = (slug: string) => {
       ? parts.map((part) => part[0]).join("")
       : parts[0]?.slice(0, 6);
 
-  return (prefix ?? "task").replace(/[^a-z0-9]/gi, "").toUpperCase() || "TASK";
+  return (
+    (prefix ?? "task")
+      .replace(/[^a-z0-9]/gi, "")
+      .toUpperCase()
+      .slice(0, 10) || "TASK"
+  );
 };
 
 export const createUniqueTaskKeyPrefix = async ({

@@ -2,10 +2,13 @@ import { TRPCError } from "@trpc/server";
 import { buildChanges } from "@kyren/audit";
 import { and, asc, eq, inArray, isNull } from "@kyren/db/drizzle";
 import {
+  chatChannels,
+  chatFeedRules,
   docs,
   projects,
   roleAssignments,
   roles,
+  runningTimers,
   tasks,
   teams,
   users,
@@ -13,6 +16,7 @@ import {
 import { z } from "zod";
 
 import { getProjectBySlugSchema } from "../../../types/zod-schema";
+import { invalidatePermissionCache } from "../../permissions";
 import { projectBySlug } from "../../resources";
 import { permissionProcedure } from "../../trpc";
 
@@ -28,8 +32,10 @@ export const projectAccessProcedures = {
           id: projects.id,
           visibility: projects.visibility,
           teamId: projects.teamId,
+          teamName: teams.name,
         })
         .from(projects)
+        .leftJoin(teams, eq(teams.id, projects.teamId))
         .where(
           and(
             eq(projects.slug, input.slug),
@@ -102,6 +108,7 @@ export const projectAccessProcedures = {
         projectId: project.id,
         visibility: project.visibility,
         teamId: project.teamId,
+        teamName: project.teamName ?? null,
         availableRoles: projectRoles,
         assignments: assignments.map((assignment) => ({
           ...assignment,
@@ -192,11 +199,70 @@ export const projectAccessProcedures = {
           await tx
             .update(tasks)
             .set({ teamId: input.teamId })
-            .where(eq(tasks.projectId, existing.id));
+            .where(
+              and(
+                eq(tasks.projectId, existing.id),
+                eq(tasks.organizationId, activeOrganization.id),
+              ),
+            );
           await tx
             .update(docs)
             .set({ teamId: input.teamId })
-            .where(eq(docs.projectId, existing.id));
+            .where(
+              and(
+                eq(docs.projectId, existing.id),
+                eq(docs.organizationId, activeOrganization.id),
+              ),
+            );
+        }
+
+        if (input.visibility !== "organization") {
+          const publicFeeds = await tx
+            .select({ id: chatFeedRules.id })
+            .from(chatFeedRules)
+            .innerJoin(
+              chatChannels,
+              eq(chatChannels.id, chatFeedRules.channelId),
+            )
+            .where(
+              and(
+                eq(chatChannels.organizationId, activeOrganization.id),
+                eq(chatChannels.linkType, "project"),
+                eq(chatChannels.linkId, existing.id),
+                eq(chatChannels.visibility, "public"),
+                eq(chatFeedRules.enabled, true),
+              ),
+            );
+          if (publicFeeds.length) {
+            await tx
+              .update(chatFeedRules)
+              .set({ enabled: false })
+              .where(
+                inArray(
+                  chatFeedRules.id,
+                  publicFeeds.map((f) => f.id),
+                ),
+              );
+          }
+
+          // Clear running timers on restricted projects so former viewers cannot log time later.
+          const projectTaskIds = tx
+            .select({ id: tasks.id })
+            .from(tasks)
+            .where(
+              and(
+                eq(tasks.projectId, existing.id),
+                eq(tasks.organizationId, activeOrganization.id),
+              ),
+            );
+          await tx
+            .delete(runningTimers)
+            .where(
+              and(
+                eq(runningTimers.organizationId, activeOrganization.id),
+                inArray(runningTimers.taskId, projectTaskIds),
+              ),
+            );
         }
 
         await ctx.audit.record(tx, {
@@ -217,6 +283,8 @@ export const projectAccessProcedures = {
           },
         });
       });
+
+      await invalidatePermissionCache(activeOrganization.id);
 
       return { projectId: existing.id };
     }),

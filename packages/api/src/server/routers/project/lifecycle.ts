@@ -1,9 +1,13 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, inArray, isNull, or } from "@kyren/db/drizzle";
 import {
+  chatChannels,
   docs,
+  favorites,
+  permissionOverrides,
   projects,
   roleAssignments,
+  runningTimers,
   tasks,
   workLinks,
 } from "@kyren/db/schema";
@@ -12,6 +16,7 @@ import {
   archiveProjectBySlugSchema,
   deleteProjectBySlugSchema,
 } from "../../../types/zod-schema";
+import { invalidatePermissionCache } from "../../permissions";
 import { projectBySlug } from "../../resources";
 import { permissionProcedure } from "../../trpc";
 
@@ -71,6 +76,25 @@ export const projectLifecycleProcedures = {
           .returning();
 
         if (row) {
+          if (nextStatus === "archived") {
+            const projectTaskIds = tx
+              .select({ id: tasks.id })
+              .from(tasks)
+              .where(
+                and(
+                  eq(tasks.projectId, row.id),
+                  eq(tasks.organizationId, activeOrganization.id),
+                ),
+              );
+            await tx
+              .delete(runningTimers)
+              .where(
+                and(
+                  eq(runningTimers.organizationId, activeOrganization.id),
+                  inArray(runningTimers.taskId, projectTaskIds),
+                ),
+              );
+          }
           await ctx.audit.record(tx, {
             action:
               nextStatus === "archived"
@@ -193,36 +217,89 @@ export const projectLifecycleProcedures = {
             ),
           );
 
+        await tx
+          .delete(permissionOverrides)
+          .where(
+            and(
+              eq(permissionOverrides.organizationId, activeOrganization.id),
+              eq(permissionOverrides.scopeType, "project"),
+              eq(permissionOverrides.scopeId, existingProject.id),
+            ),
+          );
+
+        const favoriteConditions = [
+          and(
+            eq(favorites.targetType, "project"),
+            eq(favorites.targetId, existingProject.id),
+          ),
+          ...(docIds.length
+            ? [
+                and(
+                  eq(favorites.targetType, "doc"),
+                  inArray(favorites.targetId, docIds),
+                ),
+              ]
+            : []),
+          ...(taskIds.length
+            ? [
+                and(
+                  eq(favorites.targetType, "task"),
+                  inArray(favorites.targetId, taskIds),
+                ),
+              ]
+            : []),
+        ];
+
+        await tx
+          .delete(favorites)
+          .where(
+            and(
+              eq(favorites.organizationId, activeOrganization.id),
+              or(...favoriteConditions),
+            ),
+          );
+
+        await tx
+          .update(chatChannels)
+          .set({ archivedAt: new Date(), linkType: null, linkId: null })
+          .where(
+            and(
+              eq(chatChannels.organizationId, activeOrganization.id),
+              eq(chatChannels.linkType, "project"),
+              eq(chatChannels.linkId, existingProject.id),
+            ),
+          );
+
         const [row] = await tx
           .delete(projects)
           .where(
             and(
-              eq(projects.slug, slug),
+              eq(projects.id, existingProject.id),
               eq(projects.organizationId, activeOrganization.id),
             ),
           )
           .returning();
 
-        if (row) {
-          // The event outlives the project: it keeps the project id and name.
-          await ctx.audit.record(tx, {
-            action: "project.deleted",
-            target: { id: row.id, label: row.name },
-            projectId: row.id,
-            teamId: row.teamId,
-            metadata: { slug: row.slug },
+        if (!row) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found",
           });
         }
+
+        // The event outlives the project: it keeps the project id and name.
+        await ctx.audit.record(tx, {
+          action: "project.deleted",
+          target: { id: row.id, label: row.name },
+          projectId: row.id,
+          teamId: row.teamId,
+          metadata: { slug: row.slug },
+        });
 
         return row;
       });
 
-      if (!deletedProject) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Failed to update project",
-        });
-      }
+      await invalidatePermissionCache(activeOrganization.id);
 
       return deletedProject;
     }),

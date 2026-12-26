@@ -15,6 +15,7 @@ import {
   projects,
   roleAssignments,
   tasks,
+  teamMembers,
   teams,
   users,
 } from "@kyren/db/schema";
@@ -63,10 +64,12 @@ export const projectQueriesProcedures = {
         )
         .orderBy(asc(projects.name));
 
-      // Task progress per project, only for projects whose tasks the caller can see.
-      const taskProjectIds = new Set(
-        await ctx.permissions.viewableProjectIds("tasks.view"),
-      );
+      // Task progress per project, only when Tasks is enabled and caller can see them.
+      const enabled = await ctx.enabledModules();
+      const tasksEnabled = enabled.has("tasks");
+      const taskProjectIds = tasksEnabled
+        ? new Set(await ctx.permissions.viewableProjectIds("tasks.view"))
+        : new Set<string>();
       const countable = projectList
         .map((project) => project.id)
         .filter((id) => taskProjectIds.has(id));
@@ -123,7 +126,6 @@ export const projectQueriesProcedures = {
             )
             .groupBy(tasks.projectId, users.id, users.name)
             .orderBy(desc(sql`max(${tasks.updatedAt})`))
-            .limit(200)
         : [];
       const contributors = new Map<string, string[]>();
 
@@ -180,6 +182,7 @@ export const projectQueriesProcedures = {
           updatedAt: projects.updatedAt,
           status: projects.status,
           taskKeyPrefix: projects.taskKeyPrefix,
+          createdById: projects.createdById,
           owner: users.name,
         })
         .from(projects)
@@ -202,37 +205,80 @@ export const projectQueriesProcedures = {
       }
 
       // Counts only cover what the caller may see inside the project.
+      const enabled = await ctx.enabledModules();
       const access = (await loadProjectBySlug(ctx, slug)) ?? null;
-      const canSeeTasks = await ctx.permissions.can("tasks.view", {
-        project: access,
-      });
-      const canSeeDocs = await ctx.permissions.can("docs.view", {
-        project: access,
-      });
+      const canSeeTasks =
+        enabled.has("tasks") &&
+        (await ctx.permissions.can("tasks.view", {
+          project: access,
+        }));
+      const canSeeDocs =
+        enabled.has("docs") &&
+        (await ctx.permissions.can("docs.view", {
+          project: access,
+        }));
+      const canSeeChat =
+        enabled.has("chat") &&
+        (await ctx.permissions.can("chat.view", {
+          project: access,
+        }));
 
-      // The organization's headcount is for people who may see members;
-      // everyone else sees the people with a role on this project.
-      const [memberCount] = (await ctx.permissions.can("members.view"))
-        ? await db
-            .select({ count: count() })
-            .from(members)
-            .where(eq(members.organizationId, activeOrganization.id))
-        : await db
-            .select({
-              count:
-                sql<number>`count(distinct ${roleAssignments.principalId})`.mapWith(
-                  Number,
-                ),
-            })
-            .from(roleAssignments)
-            .where(
-              and(
-                eq(roleAssignments.organizationId, activeOrganization.id),
-                eq(roleAssignments.scopeType, "project"),
-                eq(roleAssignments.scopeId, project.id),
-                eq(roleAssignments.principalType, "user"),
-              ),
-            );
+      // The organization's headcount is for org-wide projects when the caller
+      // may see members; private/team projects count their own scoped members.
+      let totalMembers = 0;
+      if (
+        project.visibility === "organization" &&
+        (await ctx.permissions.can("members.view"))
+      ) {
+        const [orgMembers] = await db
+          .select({ count: count() })
+          .from(members)
+          .where(eq(members.organizationId, activeOrganization.id));
+        totalMembers = orgMembers?.count ?? 0;
+      } else if (project.visibility === "team" && project.teamId) {
+        const [teamCount] = await db
+          .select({
+            count: sql<number>`count(distinct ${teamMembers.memberId})`.mapWith(
+              Number,
+            ),
+          })
+          .from(teamMembers)
+          .where(eq(teamMembers.teamId, project.teamId));
+        totalMembers = teamCount?.count ?? 0;
+      } else {
+        const projectAssignments = await db
+          .select({
+            principalType: roleAssignments.principalType,
+            principalId: roleAssignments.principalId,
+          })
+          .from(roleAssignments)
+          .where(
+            and(
+              eq(roleAssignments.organizationId, activeOrganization.id),
+              eq(roleAssignments.scopeType, "project"),
+              eq(roleAssignments.scopeId, project.id),
+            ),
+          );
+        const directUserIds = projectAssignments
+          .filter((a) => a.principalType === "user")
+          .map((a) => a.principalId);
+        const assignedTeamIds = projectAssignments
+          .filter((a) => a.principalType === "team")
+          .map((a) => a.principalId);
+
+        const memberUserIds = new Set<string>(directUserIds);
+        if (assignedTeamIds.length) {
+          const teamUserRows = await db
+            .select({ userId: members.userId })
+            .from(teamMembers)
+            .innerJoin(members, eq(members.id, teamMembers.memberId))
+            .where(inArray(teamMembers.teamId, assignedTeamIds));
+          for (const row of teamUserRows) {
+            memberUserIds.add(row.userId);
+          }
+        }
+        totalMembers = memberUserIds.size;
+      }
 
       const [taskCounts] = canSeeTasks
         ? await db
@@ -249,6 +295,7 @@ export const projectQueriesProcedures = {
                 eq(projects.slug, slug),
                 eq(tasks.organizationId, activeOrganization.id),
                 isNull(tasks.deletedAt),
+                isNull(tasks.archivedAt),
               ),
             )
         : [];
@@ -273,7 +320,12 @@ export const projectQueriesProcedures = {
         openTasks: taskCounts?.open ?? 0,
         totalTasks: taskCounts?.total ?? 0,
         totalDocs: docCount?.total ?? 0,
-        totalMembers: memberCount?.count ?? 0,
+        totalMembers,
+        capabilities: {
+          tasks: canSeeTasks,
+          docs: canSeeDocs,
+          chat: canSeeChat,
+        },
       };
     }),
 };

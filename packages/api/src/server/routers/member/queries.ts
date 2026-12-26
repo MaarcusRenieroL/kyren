@@ -1,23 +1,11 @@
 import { TRPCError } from "@trpc/server";
-import { auth } from "@kyren/auth";
-import { and, asc, desc, eq, gte, lte } from "@kyren/db/drizzle";
-import {
-  activityEvents,
-  employees,
-  leaveRequests,
-  members,
-  roles,
-  users,
-} from "@kyren/db/schema";
+import { and, asc, eq } from "@kyren/db/drizzle";
+import { members, users } from "@kyren/db/schema";
 import { z } from "zod";
 
-import { assertHoldsAll } from "../../access";
 import { awayUntilByMember } from "../../away";
-import { callAuth } from "../../auth-calls";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import { permissionProcedure } from "../../trpc";
 import { isoDate } from "../../zod-common";
-
-const memberIdSchema = z.object({ memberId: z.string().uuid() });
 
 async function loadTargetMember(
   ctx: {
@@ -55,32 +43,6 @@ async function userLabel(
     .limit(1);
 
   return row ? row.name || row.email : null;
-}
-
-const isOwner = (role: string) =>
-  role
-    .split(",")
-    .map((part) => part.trim())
-    .includes("owner");
-
-/** When the target is an admin, only an owner may act on them. */
-async function assertOwnerForAdmin(
-  ctx: OrganizationContext,
-  targetRole: string,
-  message: string,
-) {
-  const isAdmin = targetRole
-    .split(",")
-    .map((part) => part.trim())
-    .includes("admin");
-
-  if (!isAdmin) return;
-
-  const caller = await ctx.permissions.snapshot();
-
-  if (!caller.baseRole || !isOwner(caller.baseRole)) {
-    throw new TRPCError({ code: "FORBIDDEN", message });
-  }
 }
 
 export const memberQueriesProcedures = {

@@ -1,6 +1,12 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq } from "@kyren/db/drizzle";
-import { projectMilestones, projectStatusUpdates } from "@kyren/db/schema";
+import { and, desc, eq, isNull } from "@kyren/db/drizzle";
+import {
+  members,
+  projectMilestones,
+  projectStatusUpdates,
+  projects,
+  users,
+} from "@kyren/db/schema";
 import { z } from "zod";
 
 import { currentMemberId } from "../../chat";
@@ -9,12 +15,40 @@ import { permissionProcedure } from "../../trpc";
 
 const uuid = z.string().uuid();
 
+async function assertActiveProject(
+  ctx: {
+    db: typeof import("@kyren/db").db;
+    activeOrganization: { id: string };
+  },
+  projectId: string,
+) {
+  const [project] = await ctx.db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.id, projectId),
+        eq(projects.organizationId, ctx.activeOrganization.id),
+        isNull(projects.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!project) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Project not found.",
+    });
+  }
+}
+
 export const projectMilestonesProcedures = {
   milestonesList: permissionProcedure("projects.view", projectFromInput, {
     module: "projects",
   })
     .input(z.object({ projectId: uuid }))
     .query(async ({ ctx, input }) => {
+      await assertActiveProject(ctx, input.projectId);
       return ctx.db
         .select()
         .from(projectMilestones)
@@ -40,6 +74,7 @@ export const projectMilestonesProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      await assertActiveProject(ctx, input.projectId);
       const memberId = await currentMemberId(ctx);
 
       return ctx.db.transaction(async (tx) => {
@@ -79,6 +114,7 @@ export const projectMilestonesProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      await assertActiveProject(ctx, input.projectId);
       return ctx.db.transaction(async (tx) => {
         const [updated] = await tx
           .update(projectMilestones)
@@ -120,6 +156,7 @@ export const projectMilestonesProcedures = {
   })
     .input(z.object({ projectId: uuid, id: uuid }))
     .mutation(async ({ ctx, input }) => {
+      await assertActiveProject(ctx, input.projectId);
       return ctx.db.transaction(async (tx) => {
         const [deleted] = await tx
           .delete(projectMilestones)
@@ -154,9 +191,21 @@ export const projectMilestonesProcedures = {
   })
     .input(z.object({ projectId: uuid }))
     .query(async ({ ctx, input }) => {
-      return ctx.db
-        .select()
+      await assertActiveProject(ctx, input.projectId);
+      const rows = await ctx.db
+        .select({
+          id: projectStatusUpdates.id,
+          organizationId: projectStatusUpdates.organizationId,
+          projectId: projectStatusUpdates.projectId,
+          health: projectStatusUpdates.health,
+          body: projectStatusUpdates.body,
+          authorMemberId: projectStatusUpdates.authorMemberId,
+          authorName: users.name,
+          createdAt: projectStatusUpdates.createdAt,
+        })
         .from(projectStatusUpdates)
+        .leftJoin(members, eq(members.id, projectStatusUpdates.authorMemberId))
+        .leftJoin(users, eq(users.id, members.userId))
         .where(
           and(
             eq(projectStatusUpdates.organizationId, ctx.activeOrganization.id),
@@ -165,6 +214,11 @@ export const projectMilestonesProcedures = {
         )
         .orderBy(desc(projectStatusUpdates.createdAt))
         .limit(50);
+
+      return rows.map((row) => ({
+        ...row,
+        authorName: row.authorName ?? "Unknown",
+      }));
     }),
 
   statusUpdateCreate: permissionProcedure("projects.update", projectFromInput, {
@@ -179,6 +233,7 @@ export const projectMilestonesProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      await assertActiveProject(ctx, input.projectId);
       const memberId = await currentMemberId(ctx);
 
       return ctx.db.transaction(async (tx) => {

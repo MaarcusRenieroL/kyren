@@ -26,6 +26,14 @@ export const projectDependenciesProcedures = {
       const { db, activeOrganization } = ctx;
       const { slug } = input;
 
+      const enabled = await ctx.enabledModules();
+      if (!enabled.has("tasks")) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "The Tasks module is disabled for this workspace.",
+        });
+      }
+
       // The graph is made of tasks, so it needs the right to see them.
       if (
         !(await ctx.permissions.can("tasks.view", {
@@ -224,9 +232,12 @@ export const projectDependenciesProcedures = {
         const blocksCount = (outgoing.get(t.id) ?? []).filter(
           (cid) => taskMap.get(cid)?.status !== "done",
         ).length;
-        const blockedByCount = (incoming.get(t.id) ?? []).filter(
-          (bid) => taskMap.get(bid)?.status !== "done",
-        ).length;
+        const blockedByCount =
+          t.status === "done"
+            ? 0
+            : (incoming.get(t.id) ?? []).filter(
+                (bid) => taskMap.get(bid)?.status !== "done",
+              ).length;
         const isBottleneck = t.status !== "done" && blocksCount >= 2;
         if (isBottleneck) bottlenecks.push(t.key);
 

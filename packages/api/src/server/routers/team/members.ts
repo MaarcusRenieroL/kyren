@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { and, eq, inArray } from "@kyren/db/drizzle";
 import {
   members,
@@ -10,8 +11,10 @@ import {
 
 import { updateTeamMembersSchema } from "../../../types/zod-schema";
 import { permissionProcedure } from "../../trpc";
+import { invalidatePermissionCache } from "../../permissions";
 import { assertHoldsAll } from "../../access";
 import { loadProjectById, teamById } from "../../resources";
+import { baseRank, rankOf } from "../permissions/types";
 import { assertTeamInOrganization, replaceTeamMembers } from "./helpers";
 
 export const teamMembersProcedures = {
@@ -32,7 +35,7 @@ export const teamMembersProcedures = {
         teamId: input.teamId,
       });
 
-      return db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const before = new Set(
           (
             await tx
@@ -41,6 +44,65 @@ export const teamMembersProcedures = {
               .where(eq(teamMembers.teamId, input.teamId))
           ).map((row) => row.memberId),
         );
+
+        const nextSet = new Set(input.memberIds);
+        const removedIds = [...before].filter((id) => !nextSet.has(id));
+
+        if (removedIds.length) {
+          const caller = await ctx.permissions.snapshot();
+          const callerRank = rankOf(caller.baseRole);
+
+          if (callerRank < baseRank.owner) {
+            const removedRows = await tx
+              .select({ role: members.role, userId: members.userId })
+              .from(members)
+              .where(
+                and(
+                  eq(members.organizationId, activeOrganization.id),
+                  inArray(members.id, removedIds),
+                ),
+              );
+
+            const removesOwner = removedRows.some(
+              (row) =>
+                row.userId !== ctx.user.id &&
+                rankOf(row.role) >= baseRank.owner,
+            );
+            if (removesOwner) {
+              throw new TRPCError({
+                code: "FORBIDDEN",
+                message: "You cannot remove an owner from this team.",
+              });
+            }
+
+            const removesAdmin = removedRows.some(
+              (row) =>
+                row.userId !== ctx.user.id &&
+                rankOf(row.role) >= baseRank.admin,
+            );
+            if (removesAdmin) {
+              const [teamGrant] = await tx
+                .select({ id: roleAssignments.id })
+                .from(roleAssignments)
+                .where(
+                  and(
+                    eq(roleAssignments.organizationId, activeOrganization.id),
+                    eq(roleAssignments.principalType, "team"),
+                    eq(roleAssignments.principalId, input.teamId),
+                  ),
+                )
+                .limit(1);
+
+              if (teamGrant) {
+                throw new TRPCError({
+                  code: "FORBIDDEN",
+                  message:
+                    "Only an owner can remove an admin from a team that carries role assignments.",
+                });
+              }
+            }
+          }
+        }
 
         // Joining a team brings the roles assigned to it. Adding someone
         // hands those out, so the caller must hold them all, in each scope.
@@ -137,5 +199,9 @@ export const teamMembersProcedures = {
 
         return { memberIds };
       });
+
+      await invalidatePermissionCache(activeOrganization.id);
+
+      return result;
     }),
 };

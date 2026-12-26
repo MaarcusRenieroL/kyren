@@ -8,6 +8,7 @@ import {
 } from "../../../types/zod-schema";
 import { assignCreatorLeadRole } from "../../access";
 import { createProjectChannel } from "../../chat-events";
+import { invalidatePermissionCache } from "../../permissions";
 import { permissionProcedure } from "../../trpc";
 import { createUniqueTaskKeyPrefix } from "./helpers";
 
@@ -20,6 +21,7 @@ export const projectCreateProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { name, slug, description } = input;
       const { db, user, activeOrganization } = ctx;
+      const visibility = input.visibility ?? "organization";
       let teamId = input.teamId ?? null;
 
       if (teamId) {
@@ -44,62 +46,92 @@ export const projectCreateProcedures = {
         teamId = team.id;
       }
 
-      const project = await db.transaction(async (tx) => {
-        const taskKeyPrefix = await createUniqueTaskKeyPrefix({
-          db: tx,
-          organizationId: activeOrganization.id,
-          slug,
+      if (visibility === "team" && !teamId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Choose the team that can see this project.",
         });
+      }
 
-        const [created] = await tx
-          .insert(projects)
-          .values({
-            name,
-            slug,
-            taskKeyPrefix,
-            description: description || null,
-            teamId,
+      let project;
+      try {
+        project = await db.transaction(async (tx) => {
+          const taskKeyPrefix = await createUniqueTaskKeyPrefix({
+            db: tx,
             organizationId: activeOrganization.id,
-            createdById: user.id,
-            status: "active",
-          })
-          .returning();
+            slug,
+          });
 
-        if (!created) {
+          const [created] = await tx
+            .insert(projects)
+            .values({
+              name,
+              slug,
+              taskKeyPrefix,
+              description: description || null,
+              teamId,
+              visibility,
+              organizationId: activeOrganization.id,
+              createdById: user.id,
+              status: "active",
+            })
+            .returning();
+
+          if (!created) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "Failed to create project",
+            });
+          }
+
+          await ctx.audit.record(tx, {
+            action: "project.created",
+            target: { id: created.id, label: created.name },
+            projectId: created.id,
+            teamId: created.teamId,
+            metadata: { slug: created.slug },
+          });
+
+          // Whoever creates a project leads it.
+          await assignCreatorLeadRole(tx, ctx.audit, {
+            organizationId: activeOrganization.id,
+            userId: user.id,
+            systemKey: "project_lead",
+            scopeType: "project",
+            scopeId: created.id,
+            scopeName: created.name,
+          });
+
+          return created;
+        });
+      } catch (err) {
+        const code =
+          typeof err === "object" && err !== null
+            ? ((err as { code?: unknown }).code ??
+              (err as { cause?: { code?: unknown } }).cause?.code)
+            : undefined;
+        if (code === "23505") {
           throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "Failed to create project",
+            code: "CONFLICT",
+            message: "A project with this slug already exists.",
           });
         }
+        throw err;
+      }
 
-        await ctx.audit.record(tx, {
-          action: "project.created",
-          target: { id: created.id, label: created.name },
-          projectId: created.id,
-          teamId: created.teamId,
-          metadata: { slug: created.slug },
-        });
-
-        // Whoever creates a project leads it.
-        await assignCreatorLeadRole(tx, ctx.audit, {
-          organizationId: activeOrganization.id,
-          userId: user.id,
-          systemKey: "project_lead",
-          scopeType: "project",
-          scopeId: created.id,
-          scopeName: created.name,
-        });
-
-        return created;
-      });
+      await invalidatePermissionCache(activeOrganization.id);
 
       // A project starts with somewhere to talk, when chat is on.
       if ((await ctx.enabledModules()).has("chat")) {
-        await createProjectChannel(db, {
-          organizationId: activeOrganization.id,
-          userId: user.id,
-          project: { id: project.id, slug: project.slug, name: project.name },
-        });
+        try {
+          await createProjectChannel(db, {
+            organizationId: activeOrganization.id,
+            userId: user.id,
+            project: { id: project.id, slug: project.slug, name: project.name },
+          });
+        } catch (err) {
+          console.error("Failed to create initial project channel:", err);
+        }
       }
 
       return project;

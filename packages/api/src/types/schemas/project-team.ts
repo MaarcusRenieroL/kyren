@@ -34,6 +34,7 @@ export const createProjectSchema = z.object({
     .optional()
     .or(z.literal("")),
   teamId: z.string().uuid().optional().nullable(),
+  visibility: z.enum(["organization", "team", "private"]).optional(),
 });
 
 export const checkSlugSchema = z.object({
@@ -71,6 +72,7 @@ export const updateProjectBySlugSchema = z.object({
     .optional()
     .or(z.literal("")),
   teamId: z.string().uuid().optional().nullable(),
+  visibility: z.enum(["organization", "team", "private"]).optional(),
 });
 
 export const archiveProjectBySlugSchema = z.object({
