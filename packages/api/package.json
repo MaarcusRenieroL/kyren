@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./react": "./src/react/index.ts",
+    "./redis": "./src/server/redis.ts",
     "./server": "./src/server/index.ts",
     "./types/zod-schema": "./src/types/zod-schema.ts",
     "./time-zone": "./src/time-zone.ts"

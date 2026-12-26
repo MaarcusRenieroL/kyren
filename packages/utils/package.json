@@ -4,7 +4,9 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
-    "./field-crypto": "./src/field-crypto.ts"
+    "./env-schema": "./src/env-schema.ts",
+    "./field-crypto": "./src/field-crypto.ts",
+    "./sanitize": "./src/sanitize.ts"
   },
   "scripts": {
     "check-types": "tsc --noEmit",
