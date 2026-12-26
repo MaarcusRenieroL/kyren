@@ -166,20 +166,22 @@ export function DocHeader({
             <HistoryIcon className="size-3.5 text-signal" />
             <span className="hidden sm:inline">History</span>
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-pressed={commentsOpen}
-            aria-label={commentsOpen ? "Hide comments" : "Show comments"}
-            className={cn(
-              "h-8 gap-1.5 border-hairline px-2.5 text-[13px]",
-              commentsOpen ? "border-ink bg-hover" : "bg-transparent",
-            )}
-            onClick={() => setCommentsOpen((isOpen) => !isOpen)}
-          >
-            <MessageSquareIcon className="size-4" />
-            {commentCount ?? ""}
-          </Button>
+          {!splitCanvas ? (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-pressed={commentsOpen}
+              aria-label={commentsOpen ? "Hide comments" : "Show comments"}
+              className={cn(
+                "h-8 gap-1.5 border-hairline px-2.5 text-[13px]",
+                commentsOpen ? "border-ink bg-hover" : "bg-transparent",
+              )}
+              onClick={() => setCommentsOpen((isOpen) => !isOpen)}
+            >
+              <MessageSquareIcon className="size-4" />
+              {commentCount ?? ""}
+            </Button>
+          ) : null}
           <Button
             size="sm"
             className="h-8 px-3 text-[13px] font-semibold"
@@ -200,13 +202,15 @@ export function DocHeader({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem
-                className="gap-2"
-                onClick={() => setCommentsOpen((isOpen) => !isOpen)}
-              >
-                <MessageSquareIcon className="size-4" />
-                {commentsOpen ? "Hide comments" : "Show comments"}
-              </DropdownMenuItem>
+              {!splitCanvas ? (
+                <DropdownMenuItem
+                  className="gap-2"
+                  onClick={() => setCommentsOpen((isOpen) => !isOpen)}
+                >
+                  <MessageSquareIcon className="size-4" />
+                  {commentsOpen ? "Hide comments" : "Show comments"}
+                </DropdownMenuItem>
+              ) : null}
               {canCreateTask ? (
                 <DropdownMenuItem
                   className="gap-2"

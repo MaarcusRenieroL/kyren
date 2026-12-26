@@ -56,9 +56,18 @@ export function CommentsPanel({
     null,
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [isMobileDrawer, setIsMobileDrawer] = useState(false);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const mq = window.matchMedia("(max-width: 1279px)");
+    const update = () => setIsMobileDrawer(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !isMobileDrawer) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !pendingDeleteId) {
         onClose();
@@ -66,7 +75,7 @@ export function CommentsPanel({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose, pendingDeleteId]);
+  }, [isOpen, isMobileDrawer, onClose, pendingDeleteId]);
 
   async function fetchComments() {
     setComments(openOnly(await trpc.docs.getComments.query({ docId })));
@@ -189,8 +198,8 @@ export function CommentsPanel({
         onClick={onClose}
       />
       <aside
-        role="dialog"
-        aria-modal="true"
+        role={isMobileDrawer ? "dialog" : undefined}
+        aria-modal={isMobileDrawer ? "true" : undefined}
         aria-label="Comments"
         className="fixed inset-y-0 right-0 z-40 w-full max-w-sm overflow-y-auto bg-surface shadow-xl xl:static xl:z-auto xl:max-w-none xl:overflow-visible xl:rounded-[20px] xl:border xl:border-hairline xl:shadow-none"
       >

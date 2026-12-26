@@ -41,6 +41,14 @@ function inlineMarkdown(node: Node): string {
     return `*${children}*`;
   }
 
+  if (tag === "s" || tag === "del" || tag === "strike") {
+    return `~~${children}~~`;
+  }
+
+  if (tag === "br") {
+    return "  \n";
+  }
+
   if (tag === "a") {
     const href = node.getAttribute("href") ?? "";
 
@@ -54,6 +62,58 @@ function inlineMarkdown(node: Node): string {
 
 function blockInlineMarkdown(node: Element) {
   return Array.from(node.childNodes).map(inlineMarkdown).join("").trim();
+}
+
+function listMarkdown(listEl: Element, indent = ""): string {
+  const tag = listEl.tagName.toLowerCase();
+  const isTaskList =
+    tag === "ul" && listEl.getAttribute("data-type") === "taskList";
+  const items = Array.from(listEl.children).filter(
+    (el) => el.tagName.toLowerCase() === "li",
+  );
+  const lines: string[] = [];
+
+  items.forEach((item, index) => {
+    const contentSource = isTaskList
+      ? (item.querySelector(":scope > div") ?? item)
+      : item;
+    const inlineParts: string[] = [];
+    const nestedLists: Element[] = [];
+
+    for (const child of Array.from(contentSource.childNodes)) {
+      if (child instanceof Element) {
+        const childTag = child.tagName.toLowerCase();
+        if (childTag === "ul" || childTag === "ol") {
+          nestedLists.push(child);
+          continue;
+        }
+      }
+      inlineParts.push(inlineMarkdown(child));
+    }
+
+    if (isTaskList) {
+      for (const child of Array.from(item.children)) {
+        const childTag = child.tagName.toLowerCase();
+        if (childTag === "ul" || childTag === "ol") {
+          nestedLists.push(child);
+        }
+      }
+      const checked = item.getAttribute("data-checked") === "true";
+      lines.push(
+        `${indent}- [${checked ? "x" : " "}] ${inlineParts.join("").trim()}`,
+      );
+    } else {
+      const marker = tag === "ol" ? `${index + 1}.` : "-";
+      lines.push(`${indent}${marker} ${inlineParts.join("").trim()}`);
+    }
+
+    for (const nested of nestedLists) {
+      const nestedText = listMarkdown(nested, `${indent}  `);
+      if (nestedText) lines.push(nestedText);
+    }
+  });
+
+  return lines.join("\n");
 }
 
 export function htmlToMarkdown(html: string) {
@@ -85,28 +145,9 @@ export function htmlToMarkdown(html: string) {
       const code =
         element.querySelector("code")?.textContent ?? element.textContent ?? "";
       blocks.push(`\`\`\`\n${code}\n\`\`\``);
-    } else if (
-      tag === "ul" &&
-      element.getAttribute("data-type") === "taskList"
-    ) {
-      const items = Array.from(element.querySelectorAll(":scope > li")).map(
-        (item) => {
-          const checked = item.getAttribute("data-checked") === "true";
-          const contentEl = item.querySelector(":scope > div") ?? item;
-          return `- [${checked ? "x" : " "}] ${blockInlineMarkdown(contentEl)}`;
-        },
-      );
-      if (items.length) blocks.push(items.join("\n"));
-    } else if (tag === "ul") {
-      const items = Array.from(element.querySelectorAll(":scope > li")).map(
-        (item) => `- ${blockInlineMarkdown(item)}`,
-      );
-      if (items.length) blocks.push(items.join("\n"));
-    } else if (tag === "ol") {
-      const items = Array.from(element.querySelectorAll(":scope > li")).map(
-        (item, i) => `${i + 1}. ${blockInlineMarkdown(item)}`,
-      );
-      if (items.length) blocks.push(items.join("\n"));
+    } else if (tag === "ul" || tag === "ol") {
+      const listText = listMarkdown(element);
+      if (listText) blocks.push(listText);
     } else if (tag === "table") {
       const rows = Array.from(element.querySelectorAll("tr"));
       if (rows.length) {

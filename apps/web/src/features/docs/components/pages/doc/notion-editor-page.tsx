@@ -30,23 +30,24 @@ export function NotionEditorPage({ slug }: { slug: string }) {
   }, []);
 
   const d = useDocEditor({ slug });
+  const { showSlashMenu, setShowSlashMenu } = d;
   const slashMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!d.showSlashMenu) return;
+    if (!showSlashMenu) return;
 
     const handlePointerDown = (event: PointerEvent) => {
       if (
         slashMenuRef.current &&
         !slashMenuRef.current.contains(event.target as Node)
       ) {
-        d.setShowSlashMenu(false);
+        setShowSlashMenu(false);
       }
     };
 
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
-  }, [d.showSlashMenu, d.setShowSlashMenu]);
+  }, [showSlashMenu, setShowSlashMenu]);
 
   if (d.isLoading) {
     return (
@@ -154,8 +155,12 @@ export function NotionEditorPage({ slug }: { slug: string }) {
                 canEdit={d.canEdit}
                 onAction={(action) => d.runEditorAction(action)}
                 onHeading={d.setHeading}
-                onConvertToTask={() => d.handleCompileSelectionToTask()}
-                onMention={() => d.setShowMentionMenu(true)}
+                onConvertToTask={
+                  d.canCreateTask
+                    ? () => d.handleCompileSelectionToTask()
+                    : undefined
+                }
+                onMention={() => d.openMentionMenu()}
               />
 
               <div ref={d.editorContainerRef} className="relative group">
@@ -187,7 +192,7 @@ export function NotionEditorPage({ slug }: { slug: string }) {
                 {d.showMentionMenu && d.canEdit && (
                   <MentionPopover
                     isOpen={d.showMentionMenu}
-                    onClose={() => d.setShowMentionMenu(false)}
+                    onClose={d.closeMentionMenu}
                     onSelect={d.handleSelectMention}
                     position={d.menuPosition}
                   />

@@ -73,6 +73,23 @@ export function ProjectDocsPage() {
     };
   }, [trpc, reloadTick]);
 
+  const projectOptions = useMemo(() => {
+    if (projects.length > 0) return projects;
+    const map = new Map<string, ProjectItem>();
+    for (const d of docs) {
+      if (d.projectId && !map.has(d.projectId)) {
+        map.set(d.projectId, {
+          id: d.projectId,
+          name: d.projectName ?? "Project",
+          teamName: d.teamName ?? null,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+  }, [projects, docs]);
+
   const [project, setProject] = useState("all");
   const shown = useMemo(
     () =>
@@ -107,7 +124,7 @@ export function ProjectDocsPage() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All projects</SelectItem>
-            {projects.map((item) => (
+            {projectOptions.map((item) => (
               <SelectItem key={item.id} value={item.id}>
                 {item.name}
               </SelectItem>
@@ -144,7 +161,9 @@ export function ProjectDocsPage() {
       ) : (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
           <p className="font-display font-semibold text-xl tracking-tight text-ink">
-            No docs in this project yet.
+            {project === "all"
+              ? "No project docs yet."
+              : "No docs in this project yet."}
           </p>
           <p className="max-w-[420px] text-sm text-ink-2">
             Docs you create inside a project show up here and on the project

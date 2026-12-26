@@ -9,6 +9,7 @@ import {
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 import { cn } from "@kyren/ui/lib/utils";
+import { useAnyPermission } from "~/src/components/permissions/permission-provider";
 import type { LivingSpecTask } from "./living-spec/types";
 import { LivingSpecItem } from "./living-spec/living-spec-item";
 import { ActionItemsCompiler } from "./living-spec/action-items-compiler";
@@ -39,6 +40,10 @@ export function LivingSpecPanel({
   onOpenCreateTask,
   onTaskChange,
 }: LivingSpecPanelProps) {
+  const canUpdateTask = useAnyPermission(
+    ["tasks.update_any", "tasks.update_own"],
+    projectId ? { projectId } : undefined,
+  );
   const {
     isLoading,
     loadError,
@@ -69,7 +74,7 @@ export function LivingSpecPanel({
   });
 
   return (
-    <div className="flex flex-col h-full bg-surface border-l border-hairline overflow-hidden select-none">
+    <div className="flex flex-col h-full bg-surface border-t lg:border-t-0 lg:border-l border-hairline overflow-hidden select-none">
       {/* Top Header */}
       <div className="p-4 border-b border-hairline bg-surface/50">
         <div className="flex items-center justify-between mb-3">
@@ -233,6 +238,7 @@ export function LivingSpecPanel({
               key={task.id}
               task={task}
               canEdit={canEdit}
+              canUpdateTask={canUpdateTask}
               updatingTaskKey={updatingTaskKey}
               onStatusChange={handleStatusChange}
               onUnlink={handleUnlink}

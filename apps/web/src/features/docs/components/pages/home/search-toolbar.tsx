@@ -23,6 +23,7 @@ import {
 } from "@kyren/ui/shadcn/select";
 import { cn } from "@kyren/ui/lib/utils";
 
+import { useReachable } from "~/src/components/permissions/permission-provider";
 import { paths } from "~/src/lib/paths";
 
 interface SearchToolbarProps {
@@ -36,7 +37,7 @@ interface SearchToolbarProps {
     meetings: number;
     recent: number;
   };
-  projects?: Array<[string, number]>;
+  projects?: Array<{ id: string; name: string; count: number }>;
   selectedProject?: string | null;
   onProjectChange?: (project: string | null) => void;
 }
@@ -52,6 +53,7 @@ export const SearchToolbar: FC<SearchToolbarProps> = ({
   onProjectChange,
 }) => {
   const router = useRouter();
+  const canRestore = useReachable("docs.restore");
   const input = useRef<HTMLInputElement>(null);
 
   // "/" jumps to search, like the hint says.
@@ -151,17 +153,19 @@ export const SearchToolbar: FC<SearchToolbarProps> = ({
               Projects
             </Link>
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-11 rounded-2xl border-hairline bg-surface shadow-xs text-xs font-medium gap-1.5 px-3.5 hover:border-hairline-strong transition-all dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
-            asChild
-          >
-            <Link href={paths.trashedDocs()}>
-              <Trash2Icon className="size-3.5 text-ink-3" />
-              Trash
-            </Link>
-          </Button>
+          {canRestore && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-11 rounded-2xl border-hairline bg-surface shadow-xs text-xs font-medium gap-1.5 px-3.5 hover:border-hairline-strong transition-all dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
+              asChild
+            >
+              <Link href={paths.trashedDocs()}>
+                <Trash2Icon className="size-3.5 text-ink-3" />
+                Trash
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -215,14 +219,17 @@ export const SearchToolbar: FC<SearchToolbarProps> = ({
               >
                 <FolderIcon className="size-3 text-ink-3" />
                 <SelectValue>
-                  {selectedProject ? selectedProject : "All Projects"}
+                  {selectedProject
+                    ? (projects.find((p) => p.id === selectedProject)?.name ??
+                      "All Projects")
+                    : "All Projects"}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent align="end" className="text-xs">
                 <SelectItem value="all-projects">All Projects</SelectItem>
-                {projects.map(([name, count]) => (
-                  <SelectItem key={name} value={name}>
-                    {name} ({count})
+                {projects.map((proj) => (
+                  <SelectItem key={proj.id} value={proj.id}>
+                    {proj.name} ({proj.count})
                   </SelectItem>
                 ))}
               </SelectContent>

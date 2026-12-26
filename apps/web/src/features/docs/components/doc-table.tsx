@@ -17,7 +17,7 @@ import {
   getDocTitle,
   type DocsListItem,
 } from "../lib/docs";
-import { ProjectChip } from "./doc-rows";
+import { ProjectChip } from "./doc-project-chip";
 
 /** Docs as structured rows: title, project, owner, edited, and actions. */
 export const DocTable: FC<{ docs: DocsListItem[] }> = ({ docs }) => {
@@ -110,7 +110,7 @@ export const DocTable: FC<{ docs: DocsListItem[] }> = ({ docs }) => {
 
               <span
                 role="cell"
-                className="w-16 flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                className="w-16 flex items-center justify-end gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
               >
                 <Button
                   variant="custom"
@@ -118,6 +118,7 @@ export const DocTable: FC<{ docs: DocsListItem[] }> = ({ docs }) => {
                   onClick={(e) => handleCopyLink(e, doc.slug)}
                   className="p-1 rounded text-ink-3 hover:text-ink hover:bg-muted"
                   title="Copy link"
+                  aria-label="Copy link"
                 >
                   <CopyIcon className="size-3.5" />
                 </Button>

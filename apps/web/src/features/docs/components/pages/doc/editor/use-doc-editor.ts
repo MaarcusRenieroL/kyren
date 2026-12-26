@@ -105,6 +105,9 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
     ["docs.update_any", "docs.update_own"],
     docResource,
   );
+  const canEditRef = useRef(canEdit);
+  canEditRef.current = canEdit;
+  const titleSavePromiseRef = useRef<Promise<void> | null>(null);
   const canTrash = useAnyPermission(
     ["docs.trash_any", "docs.trash_own"],
     docResource,
@@ -145,12 +148,14 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
   useEffect(() => {
     if (!editor || !doc) return;
     if (loadedEditorDocIdRef.current === doc.id) return;
-    editor.commands.setContent(markdownToHtml(doc.content));
+    editor.commands.setContent(markdownToHtml(doc.content), {
+      emitUpdate: false,
+    });
     loadedEditorDocIdRef.current = doc.id;
   }, [doc, editor]);
 
   useEffect(() => {
-    if (!doc || content === doc.content) return;
+    if (!doc || !canEdit || content === doc.content) return;
     setSaveStatus("saving");
 
     const timeout = window.setTimeout(() => {
@@ -162,6 +167,9 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
       contentSaveInFlight.current = true;
       const runSave = (async () => {
         try {
+          if (titleSavePromiseRef.current) {
+            await titleSavePromiseRef.current;
+          }
           const expected =
             latestUpdatedAtRef.current instanceof Date
               ? latestUpdatedAtRef.current
@@ -208,7 +216,7 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
     }, 700);
 
     return () => window.clearTimeout(timeout);
-  }, [content, doc, trpc, retryTick]);
+  }, [canEdit, content, doc, trpc, retryTick]);
 
   const isTitleDirty = Boolean(
     doc &&
@@ -216,20 +224,22 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
     title.trim() !== doc.title,
   );
   const isDirty = Boolean(
-    doc && (content !== doc.content || isTitleDirty || saveStatus === "saving"),
+    canEdit &&
+    doc &&
+    (content !== doc.content || isTitleDirty || saveStatus === "saving"),
   );
 
   useEffect(() => {
-    if (saveStatus !== "error") return;
+    if (!canEdit || saveStatus !== "error") return;
     const retry = window.setTimeout(
       () => setRetryTick((tick) => tick + 1),
       5000,
     );
     return () => window.clearTimeout(retry);
-  }, [saveStatus]);
+  }, [canEdit, saveStatus]);
 
   useEffect(() => {
-    if (retryTick === 0 || !isTitleDirty) return;
+    if (!canEdit || retryTick === 0 || !isTitleDirty) return;
     void saveTitle();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryTick]);
@@ -247,77 +257,95 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
   useEffect(() => {
     return () => {
       const currentDoc = docRef.current;
-      if (!currentDoc) return;
+      if (!currentDoc || !canEditRef.current) return;
 
-      const expected =
-        latestUpdatedAtRef.current instanceof Date
-          ? latestUpdatedAtRef.current
-          : latestUpdatedAtRef.current
-            ? new Date(latestUpdatedAtRef.current)
-            : currentDoc.updatedAt;
-
-      if (
-        contentRef.current !== currentDoc.content &&
-        !contentSaveInFlight.current
-      ) {
-        void trpc.docs.updateDocContent
-          .mutate({
-            id: currentDoc.id,
-            content: contentRef.current,
-            expectedUpdatedAt: expected,
-          })
-          .catch(() => {});
-      }
-
+      const contentDirty = contentRef.current !== currentDoc.content;
       const trimmedTitle = titleRef.current.trim();
-      if (trimmedTitle !== currentDoc.title) {
-        void trpc.docs.updateDocTitle
-          .mutate({
-            id: currentDoc.id,
-            title: trimmedTitle || "Untitled",
-            expectedUpdatedAt: expected,
-          })
-          .catch(() => {});
-      }
+      const titleDirty = trimmedTitle !== currentDoc.title;
+
+      if (!contentDirty && !titleDirty) return;
+
+      void (async () => {
+        try {
+          if (contentSavePromiseRef.current) {
+            await contentSavePromiseRef.current.catch(() => {});
+          }
+          if (titleSavePromiseRef.current) {
+            await titleSavePromiseRef.current.catch(() => {});
+          }
+
+          let expected =
+            latestUpdatedAtRef.current instanceof Date
+              ? latestUpdatedAtRef.current
+              : latestUpdatedAtRef.current
+                ? new Date(latestUpdatedAtRef.current)
+                : currentDoc.updatedAt;
+
+          if (contentDirty) {
+            const savedContent = await trpc.docs.updateDocContent.mutate({
+              id: currentDoc.id,
+              content: contentRef.current,
+              expectedUpdatedAt: expected,
+            });
+            expected = savedContent.updatedAt;
+          }
+
+          if (titleDirty) {
+            await trpc.docs.updateDocTitle.mutate({
+              id: currentDoc.id,
+              title: trimmedTitle || "Untitled",
+              expectedUpdatedAt: expected,
+            });
+          }
+        } catch {
+          // Unmount best-effort flush
+        }
+      })();
     };
   }, [trpc]);
 
   async function saveTitle() {
-    if (!doc || title.trim() === doc.title) return;
-    try {
-      setSaveStatus("saving");
-      if (contentSavePromiseRef.current) {
-        await contentSavePromiseRef.current;
+    if (!doc || !canEdit || title.trim() === doc.title) return;
+    const run = (async () => {
+      try {
+        setSaveStatus("saving");
+        if (contentSavePromiseRef.current) {
+          await contentSavePromiseRef.current;
+        }
+        const expected =
+          latestUpdatedAtRef.current instanceof Date
+            ? latestUpdatedAtRef.current
+            : latestUpdatedAtRef.current
+              ? new Date(latestUpdatedAtRef.current)
+              : doc.updatedAt;
+        const updatedDoc = await trpc.docs.updateDocTitle.mutate({
+          id: doc.id,
+          title: title.trim() || "Untitled",
+          expectedUpdatedAt: expected,
+        });
+        latestUpdatedAtRef.current = updatedDoc.updatedAt;
+        setDoc((currentDoc) =>
+          currentDoc
+            ? {
+                ...currentDoc,
+                title: updatedDoc.title,
+                updatedAt: updatedDoc.updatedAt,
+              }
+            : currentDoc,
+        );
+        if (contentRef.current === docRef.current?.content) {
+          setSaveStatus("saved");
+        }
+      } catch (error) {
+        toastError(error, "Failed to save doc title");
+        const code = (error as { data?: { code?: string } }).data?.code;
+        setSaveStatus(code === "CONFLICT" ? "conflict" : "error");
+      } finally {
+        titleSavePromiseRef.current = null;
       }
-      const expected =
-        latestUpdatedAtRef.current instanceof Date
-          ? latestUpdatedAtRef.current
-          : latestUpdatedAtRef.current
-            ? new Date(latestUpdatedAtRef.current)
-            : doc.updatedAt;
-      const updatedDoc = await trpc.docs.updateDocTitle.mutate({
-        id: doc.id,
-        title: title.trim() || "Untitled",
-        expectedUpdatedAt: expected,
-      });
-      latestUpdatedAtRef.current = updatedDoc.updatedAt;
-      setDoc((currentDoc) =>
-        currentDoc
-          ? {
-              ...currentDoc,
-              title: updatedDoc.title,
-              updatedAt: updatedDoc.updatedAt,
-            }
-          : currentDoc,
-      );
-      if (contentRef.current === docRef.current?.content) {
-        setSaveStatus("saved");
-      }
-    } catch (error) {
-      toastError(error, "Failed to save doc title");
-      const code = (error as { data?: { code?: string } }).data?.code;
-      setSaveStatus(code === "CONFLICT" ? "conflict" : "error");
-    }
+    })();
+    titleSavePromiseRef.current = run;
+    await run;
   }
 
   async function deleteDoc() {
@@ -516,8 +544,9 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
     setContent(restoredContent);
     setSaveStatus("saved");
     if (editor) {
-      skipNextEditorUpdateRef.current = true;
-      editor.commands.setContent(markdownToHtml(restoredContent));
+      editor.commands.setContent(markdownToHtml(restoredContent), {
+        emitUpdate: false,
+      });
     }
   }
 
@@ -541,6 +570,19 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
     }
     setCreateTaskOpen(true);
   };
+
+  function openMentionMenu() {
+    if (!editor || !canEdit) return;
+    mentionTriggerPosRef.current = null;
+    setMenuPosition(computeMenuPosition(editor, editor.state.selection.from));
+    setShowMentionMenu(true);
+    setShowSlashMenu(false);
+  }
+
+  function closeMentionMenu() {
+    mentionTriggerPosRef.current = null;
+    setShowMentionMenu(false);
+  }
 
   const owner = doc ? getDocOwner(doc) : "";
 
@@ -572,6 +614,8 @@ export function useDocEditor({ slug }: { slug: string }): UseDocEditorReturn {
     setSlashIndex,
     showMentionMenu,
     setShowMentionMenu,
+    openMentionMenu,
+    closeMentionMenu,
     menuPosition,
     editorContainerRef,
     restoreContent,

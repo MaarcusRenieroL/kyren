@@ -41,6 +41,8 @@ export type UseDocEditorReturn = {
   setSlashIndex: React.Dispatch<React.SetStateAction<number>>;
   showMentionMenu: boolean;
   setShowMentionMenu: React.Dispatch<React.SetStateAction<boolean>>;
+  openMentionMenu: () => void;
+  closeMentionMenu: () => void;
   menuPosition: { top: number; left: number } | undefined;
   editorContainerRef: React.RefObject<HTMLDivElement | null>;
   restoreContent: (restoredContent: string, updatedAt: Date) => void;

@@ -1,6 +1,9 @@
 "use client";
 
-import { useReachable } from "~/src/components/permissions/permission-provider";
+import {
+  usePermission,
+  useReachable,
+} from "~/src/components/permissions/permission-provider";
 import { paths } from "~/src/lib/paths";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
@@ -50,10 +53,11 @@ function CreateDocModalInner({
 }: CreateDocModalProps) {
   const router = useRouter();
   const trpc = useTrpcClient();
+  const canCreateWorkspace = usePermission("docs.create");
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const resetForm = () => {
-    setProjectId("workspace");
+    setProjectId(canCreateWorkspace ? "workspace" : "");
     setTeamId("workspace");
     setTitle("");
     setContent("");
@@ -70,10 +74,13 @@ function CreateDocModalInner({
     [],
   );
   const [teams, setTeams] = useState<Array<{ id: string; name: string }>>([]);
-  const [projectId, setProjectId] = useState("workspace");
+  const [projectId, setProjectId] = useState(
+    canCreateWorkspace ? "workspace" : "",
+  );
   const [teamId, setTeamId] = useState("workspace");
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
+  const [optionsLoading, setOptionsLoading] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
@@ -84,20 +91,33 @@ function CreateDocModalInner({
     let isMounted = true;
 
     async function fetchOptions() {
+      setOptionsLoading(true);
       try {
         const [projectList, teamList] = await Promise.all([
-          // Docs work without the Projects module.
           trpc.project.getProjectsByOrgId.query().catch(() => []),
-          // Needs teams.view; without it the doc simply has no team to pick.
           trpc.team.getAll.query().catch(() => []),
         ]);
 
         if (isMounted) {
-          setProjects(projectList);
+          const activeProjects = projectList.filter(
+            (p) => p.status !== "archived" && !p.archivedAt,
+          );
+          setProjects(activeProjects);
           setTeams(teamList);
+          if (!canCreateWorkspace && activeProjects.length > 0) {
+            setProjectId((prev) =>
+              prev && prev !== "workspace" ? prev : activeProjects[0]!.id,
+            );
+          }
         }
       } catch (error) {
-        toastError(error, "Failed to load doc options");
+        if (isMounted) {
+          toastError(error, "Failed to load doc options");
+        }
+      } finally {
+        if (isMounted) {
+          setOptionsLoading(false);
+        }
       }
     }
 
@@ -106,7 +126,7 @@ function CreateDocModalInner({
     return () => {
       isMounted = false;
     };
-  }, [open, trpc]);
+  }, [open, trpc, canCreateWorkspace]);
 
   async function handleCreateDoc(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,7 +143,7 @@ function CreateDocModalInner({
       const doc = await trpc.docs.create.mutate({
         title: docTitle,
         content,
-        projectId: projectId === "workspace" ? null : projectId,
+        projectId: projectId === "workspace" || !projectId ? null : projectId,
         teamId:
           projectId === "workspace" && teamId !== "workspace" ? teamId : null,
         slug,
@@ -131,10 +151,6 @@ function CreateDocModalInner({
 
       toastSuccess("Doc created", doc.title);
       setOpen(false);
-      setProjectId("workspace");
-      setTeamId("workspace");
-      setTitle("");
-      setContent("");
       router.push(paths.doc(doc.slug));
     } catch (error) {
       toastError(error, "Failed to create doc");
@@ -169,6 +185,7 @@ function CreateDocModalInner({
                 <Input
                   placeholder="Untitled product note"
                   aria-label="Doc title"
+                  maxLength={160}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
@@ -177,6 +194,7 @@ function CreateDocModalInner({
                 <FieldLabel>Project</FieldLabel>
                 <Select
                   value={projectId}
+                  disabled={optionsLoading}
                   onValueChange={(value) => {
                     setProjectId(value);
                     if (value !== "workspace") {
@@ -185,10 +203,16 @@ function CreateDocModalInner({
                   }}
                 >
                   <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select project" />
+                    <SelectValue
+                      placeholder={
+                        optionsLoading ? "Loading..." : "Select project"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="workspace">Workspace</SelectItem>
+                    {canCreateWorkspace ? (
+                      <SelectItem value="workspace">Workspace</SelectItem>
+                    ) : null}
                     {projects.map((project) => (
                       <SelectItem key={project.id} value={project.id}>
                         {project.name}
@@ -202,7 +226,7 @@ function CreateDocModalInner({
                 <Select
                   value={teamId}
                   onValueChange={setTeamId}
-                  disabled={projectId !== "workspace"}
+                  disabled={optionsLoading || projectId !== "workspace"}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select team" />

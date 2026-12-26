@@ -71,7 +71,7 @@ export function StaticDocListPage({
   return (
     <section className="flex w-full flex-col">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-display text-[length:var(--title-size)] leading-[1.1]">
+        <h1 className="font-display text-[1.75rem] leading-8 sm:text-[length:var(--title-size)] sm:leading-9">
           {title}
         </h1>
         <span className="flex-1" />

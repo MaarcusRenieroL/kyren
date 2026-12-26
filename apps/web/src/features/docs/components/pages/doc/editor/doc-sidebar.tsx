@@ -38,7 +38,7 @@ export function DocSidebar({
 }) {
   if (splitCanvas) {
     return (
-      <div className="sticky top-16 max-h-[calc(100vh-5rem)] h-[calc(100vh-5rem)] self-start overflow-hidden">
+      <div className="lg:sticky lg:top-16 lg:max-h-[calc(100vh-5rem)] lg:h-[calc(100vh-5rem)] self-start overflow-hidden">
         <LivingSpecPanel
           docId={doc.id}
           docTitle={getDocTitle(title)}
@@ -55,7 +55,7 @@ export function DocSidebar({
   }
 
   return (
-    <div className="flex flex-col gap-4 p-6 pl-0 xl:sticky xl:top-16 xl:max-h-[calc(100vh-5rem)] xl:self-start xl:overflow-y-auto max-xl:contents">
+    <div className="flex flex-col gap-4 px-6 pb-6 xl:p-6 xl:pl-0 xl:sticky xl:top-16 xl:max-h-[calc(100vh-5rem)] xl:self-start xl:overflow-y-auto">
       <LinkedWork
         source={{ type: "doc", id: doc.id }}
         selfId={doc.id}

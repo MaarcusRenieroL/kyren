@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import type { TaskStatus } from "~/src/features/tasks/lib/types";
@@ -44,12 +44,23 @@ export function useLivingSpec({
   const [quickTitle, setQuickTitle] = useState("");
   const [isCreatingQuick, setIsCreatingQuick] = useState(false);
   const [updatingTaskKey, setUpdatingTaskKey] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadLinkedTasks = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setIsLoading(true);
       setLoadError(null);
       const items = await trpc.link.forDoc.query({ docId });
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
       const taskItems: LivingSpecTask[] = (items ?? [])
         .filter((item) => item.type === "task")
         .map((item) => ({
@@ -66,11 +77,14 @@ export function useLivingSpec({
         }));
       setTasks(taskItems);
     } catch (err) {
+      if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setLoadError(
         err instanceof Error ? err.message : "Could not load linked tasks",
       );
     } finally {
-      setIsLoading(false);
+      if (mountedRef.current && requestId === requestIdRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [docId, trpc]);
 
@@ -140,7 +154,6 @@ export function useLivingSpec({
         prev.map((t) => (t.key === taskKey ? { ...t, status: newStatus } : t)),
       );
       toastSuccess(`Task ${taskKey} marked ${newStatus}`);
-      onTaskChange?.();
     } catch (err) {
       toastError(err, "Failed to update task status");
       void loadLinkedTasks();

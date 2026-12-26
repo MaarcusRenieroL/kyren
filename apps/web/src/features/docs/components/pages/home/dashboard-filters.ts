@@ -20,6 +20,7 @@ export function useDashboardDocs() {
   useEffect(() => {
     let live = true;
     setIsLoading(true);
+    setFailed(false);
     trpc.docs.getAll
       .query({})
       .then((list) => {
@@ -37,14 +38,29 @@ export function useDashboardDocs() {
   }, [trpc, attempt]);
 
   const projectsList = useMemo(() => {
-    const map = new Map<string, number>();
+    const map = new Map<string, { id: string; name: string; count: number }>();
     for (const d of docs) {
-      if (d.projectName) {
-        map.set(d.projectName, (map.get(d.projectName) ?? 0) + 1);
+      const id = d.projectId ?? "__workspace__";
+      const name = d.projectName ?? "Workspace";
+      const existing = map.get(id);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(id, { id, name, count: 1 });
       }
     }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+    return Array.from(map.values()).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
   }, [docs]);
+
+  const selectedProjectName = useMemo(
+    () =>
+      project === null
+        ? null
+        : (projectsList.find((p) => p.id === project)?.name ?? null),
+    [project, projectsList],
+  );
 
   const recentDocs = useMemo(() => {
     const oneWeekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -92,7 +108,9 @@ export function useDashboardDocs() {
     let list = [...docs];
 
     if (project !== null) {
-      list = list.filter((doc) => (doc.projectName ?? "") === project);
+      list = list.filter(
+        (doc) => (doc.projectId ?? "__workspace__") === project,
+      );
     }
 
     if (categoryFilter === "specs") {
@@ -158,6 +176,7 @@ export function useDashboardDocs() {
     categoryFilter,
     setCategoryFilter,
     projectsList,
+    selectedProjectName,
     recentDocs,
     recentStrip,
     filterCounts,

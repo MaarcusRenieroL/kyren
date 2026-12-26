@@ -31,6 +31,7 @@ export const HomeDashboard: FC = () => {
     categoryFilter,
     setCategoryFilter,
     projectsList,
+    selectedProjectName,
     recentDocs,
     recentStrip,
     filterCounts,
@@ -120,7 +121,7 @@ export const HomeDashboard: FC = () => {
           {/* Document Collection View */}
           <section aria-label="All docs" className="flex flex-col gap-5">
             <DashboardCollectionHeader
-              project={project}
+              project={selectedProjectName}
               categoryFilter={categoryFilter}
               totalCount={filteredAndSortedDocs.length}
               sort={sort}

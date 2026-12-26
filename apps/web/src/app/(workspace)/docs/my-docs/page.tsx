@@ -4,7 +4,7 @@ export default function MyDocsPage() {
   return (
     <StaticDocListPage
       title="My docs"
-      description="Pages you own or edited recently."
+      description="Pages you created."
       mode="my-docs"
     />
   );

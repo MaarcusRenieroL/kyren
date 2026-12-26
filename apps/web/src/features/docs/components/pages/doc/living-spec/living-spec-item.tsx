@@ -18,6 +18,7 @@ import { statusOptions, type LivingSpecTask } from "./types";
 type LivingSpecItemProps = {
   task: LivingSpecTask;
   canEdit: boolean;
+  canUpdateTask: boolean;
   updatingTaskKey: string | null;
   onStatusChange: (taskKey: string, newStatus: string) => void;
   onUnlink: (linkId: string, taskKey: string | null) => void;
@@ -26,6 +27,7 @@ type LivingSpecItemProps = {
 export const LivingSpecItem: FC<LivingSpecItemProps> = ({
   task,
   canEdit,
+  canUpdateTask,
   updatingTaskKey,
   onStatusChange,
   onUnlink,
@@ -46,7 +48,7 @@ export const LivingSpecItem: FC<LivingSpecItemProps> = ({
             <Button
               variant="custom"
               type="button"
-              disabled={!canEdit || updatingTaskKey === task.key}
+              disabled={!canUpdateTask || updatingTaskKey === task.key}
               className="mt-0.5 shrink-0 rounded hover:scale-110 transition-transform focus:outline-none"
               title="Change status"
             >
@@ -85,7 +87,7 @@ export const LivingSpecItem: FC<LivingSpecItemProps> = ({
                   {task.estimatePoints} pts
                 </span>
               )}
-            <div className="ml-auto flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="ml-auto flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
               {task.key && (
                 <Link
                   href={`/tasks/${task.key}`}

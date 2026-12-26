@@ -2,6 +2,7 @@
 
 import { Can } from "~/src/components/permissions/permission-provider";
 import { Button } from "@kyren/ui/shadcn/button";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { FileTextIcon, InfoIcon, RotateCcwIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -40,6 +41,7 @@ export function TrashRestorePage() {
       try {
         setIsLoading(true);
         setLoadError(null);
+        setDocs([]);
         const docsList = await trpc.docs.getAll.query({ includeDeleted: true });
 
         if (isMounted) {
@@ -115,14 +117,13 @@ export function TrashRestorePage() {
           <span role="columnheader" className="w-28" />
         </div>
 
-        {isLoading
-          ? Array.from({ length: 4 }).map((_, index) => (
-              <div
-                key={index}
-                className="my-1 h-11 rounded-md bg-hover motion-safe:animate-[zsh_2.4s_ease-in-out_infinite]"
-              />
-            ))
-          : null}
+        {isLoading ? (
+          <div className="flex flex-col gap-2 py-2" aria-busy="true">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Skeleton key={index} className="h-11 rounded-md" />
+            ))}
+          </div>
+        ) : null}
 
         {!isLoading && loadError ? (
           <div
@@ -151,60 +152,69 @@ export function TrashRestorePage() {
           </div>
         ) : null}
 
-        {docs.map((doc) => {
-          const owner = getDocOwner(doc);
+        {!isLoading && !loadError
+          ? docs.map((doc) => {
+              const owner = getDocOwner(doc);
 
-          return (
-            <div
-              role="row"
-              key={doc.id}
-              className="flex min-h-12 flex-wrap items-center gap-3 border-b border-hairline/70 px-3 py-1.5"
-            >
-              <span
-                role="cell"
-                className="flex min-w-0 flex-1 items-center gap-2.5"
-              >
-                <FileTextIcon
-                  className="size-4 shrink-0 text-ink-3"
-                  aria-hidden="true"
-                />
-                <span className="truncate text-[15px]">
-                  {getDocTitle(doc.title)}
-                </span>
-              </span>
-              <span
-                role="cell"
-                className="hidden w-40 items-center gap-2 text-[13px] text-ink-2 sm:flex"
-              >
-                <ActorAvatar name={owner} size={22} />
-                <span className="truncate">{owner}</span>
-              </span>
-              <span role="cell" className="hidden w-32 sm:block">
-                <ProjectChip doc={doc} />
-              </span>
-              <span
-                role="cell"
-                className="w-20 text-right font-mono text-xs text-ink-3"
-              >
-                {formatDocDate(doc.deletedAt)}
-              </span>
-              <span role="cell" className="flex w-28 justify-end">
-                <Can permission="docs.restore">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 border-hairline bg-transparent px-2.5 text-[13px]"
-                    disabled={restoringId === doc.id}
-                    onClick={() => restoreDoc(doc.id)}
+              return (
+                <div
+                  role="row"
+                  key={doc.id}
+                  className="flex min-h-12 flex-wrap items-center gap-3 border-b border-hairline/70 px-3 py-1.5"
+                >
+                  <span
+                    role="cell"
+                    className="flex min-w-0 flex-1 items-center gap-2.5"
                   >
-                    <RotateCcwIcon className="size-3.5" />
-                    {restoringId === doc.id ? "Restoring..." : "Restore"}
-                  </Button>
-                </Can>
-              </span>
-            </div>
-          );
-        })}
+                    <FileTextIcon
+                      className="size-4 shrink-0 text-ink-3"
+                      aria-hidden="true"
+                    />
+                    <span className="truncate text-[15px]">
+                      {getDocTitle(doc.title)}
+                    </span>
+                  </span>
+                  <span
+                    role="cell"
+                    className="hidden w-40 items-center gap-2 text-[13px] text-ink-2 sm:flex"
+                  >
+                    <ActorAvatar name={owner} size={22} />
+                    <span className="truncate">{owner}</span>
+                  </span>
+                  <span role="cell" className="hidden w-32 sm:block">
+                    <ProjectChip doc={doc} />
+                  </span>
+                  <span
+                    role="cell"
+                    className="w-20 text-right font-mono text-xs text-ink-3"
+                  >
+                    {formatDocDate(doc.deletedAt)}
+                  </span>
+                  <span role="cell" className="flex w-28 justify-end">
+                    <Can
+                      permission="docs.restore"
+                      resource={{
+                        projectId: doc.projectId ?? undefined,
+                        teamId: doc.teamId ?? undefined,
+                        ownerUserId: doc.createdByUserId ?? null,
+                      }}
+                    >
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-8 border-hairline bg-transparent px-2.5 text-[13px]"
+                        disabled={restoringId === doc.id}
+                        onClick={() => restoreDoc(doc.id)}
+                      >
+                        <RotateCcwIcon className="size-3.5" />
+                        {restoringId === doc.id ? "Restoring..." : "Restore"}
+                      </Button>
+                    </Can>
+                  </span>
+                </div>
+              );
+            })
+          : null}
       </div>
     </section>
   );

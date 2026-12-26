@@ -9,7 +9,7 @@ import { toastError } from "@kyren/ui/index";
 import { cn } from "@kyren/ui/lib/utils";
 import { Button } from "@kyren/ui/shadcn/button";
 
-import { useReachable } from "~/src/components/permissions/permission-provider";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import { paths } from "~/src/lib/paths";
 import { createDocSlug } from "../../../lib/docs";
 import { templates, type TemplateItem } from "./templates-data";
@@ -19,7 +19,7 @@ export { templates };
 export const TemplateRow: FC = () => {
   const trpc = useTrpcClient();
   const router = useRouter();
-  const canCreate = useReachable("docs.create");
+  const canCreate = usePermission("docs.create");
   const [busy, setBusy] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
 

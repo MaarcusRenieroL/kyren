@@ -45,6 +45,7 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
   const [docs, setDocs] = useState<
     Array<{ id: string; slug: string; title: string }>
   >([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -53,35 +54,38 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
     if (!isOpen) return;
 
     let active = true;
+    setIsLoading(true);
     inputRef.current?.focus();
 
     // Fetch tasks, members, and docs in parallel
-    void trpc.task.getTasksByOrgId
-      .query({})
-      .then((res) => {
-        if (active) setTasks(res ?? []);
-      })
-      .catch(() => {
-        if (active) setTasks([]);
-      });
-
-    void trpc.member.getMembers
-      .query()
-      .then((res) => {
-        if (active) setMembers(res ?? []);
-      })
-      .catch(() => {
-        if (active) setMembers([]);
-      });
-
-    void trpc.docs.getAll
-      .query({})
-      .then((res) => {
-        if (active) setDocs(res ?? []);
-      })
-      .catch(() => {
-        if (active) setDocs([]);
-      });
+    void Promise.all([
+      trpc.task.getTasksByOrgId
+        .query({})
+        .then((res) => {
+          if (active) setTasks(res ?? []);
+        })
+        .catch(() => {
+          if (active) setTasks([]);
+        }),
+      trpc.member.getMembers
+        .query()
+        .then((res) => {
+          if (active) setMembers(res ?? []);
+        })
+        .catch(() => {
+          if (active) setMembers([]);
+        }),
+      trpc.docs.getAll
+        .query({})
+        .then((res) => {
+          if (active) setDocs(res ?? []);
+        })
+        .catch(() => {
+          if (active) setDocs([]);
+        }),
+    ]).finally(() => {
+      if (active) setIsLoading(false);
+    });
 
     return () => {
       active = false;
@@ -176,12 +180,12 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
       onClose();
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev + 1) % Math.max(1, items.length));
+      if (items.length === 0) return;
+      setSelectedIndex((prev) => (prev + 1) % items.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setSelectedIndex(
-        (prev) => (prev - 1 + items.length) % Math.max(1, items.length),
-      );
+      if (items.length === 0) return;
+      setSelectedIndex((prev) => (prev - 1 + items.length) % items.length);
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (items[selectedIndex]) {
@@ -261,7 +265,9 @@ export const MentionPopover: FC<MentionPopoverProps> = ({
 
       {/* Items List */}
       <div className="max-h-60 overflow-y-auto divide-y divide-hairline/40 py-1">
-        {items.length === 0 ? (
+        {isLoading && items.length === 0 ? (
+          <div className="py-6 text-center text-xs text-ink-3">Loading…</div>
+        ) : items.length === 0 ? (
           <div className="py-6 text-center text-xs text-ink-3">
             No matching tasks, teammates, or docs.
           </div>
