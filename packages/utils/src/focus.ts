@@ -9,6 +9,7 @@ export type FocusCandidate = {
 export type FocusReason =
   | { kind: "overdue"; days: number }
   | { kind: "due-today" }
+  | { kind: "urgent" }
   | { kind: "high-priority" }
   | { kind: "oldest" };
 
@@ -31,8 +32,12 @@ export function isFocusable(task: Pick<FocusCandidate, "status">) {
 
 type Ranked<T> = { task: T; tier: number; reason: FocusReason };
 
-function rank<T extends FocusCandidate>(task: T, now: Date): Ranked<T> {
-  const today = startOfDay(now).getTime();
+function rank<T extends FocusCandidate>(
+  task: T,
+  now: Date,
+  todayStartMs?: number,
+): Ranked<T> {
+  const today = todayStartMs ?? startOfDay(now).getTime();
   const due = task.dueAt ? time(task.dueAt) : null;
 
   if (due !== null && due < today) {
@@ -41,10 +46,7 @@ function rank<T extends FocusCandidate>(task: T, now: Date): Ranked<T> {
       tier: 0,
       reason: {
         kind: "overdue",
-        days: Math.max(
-          1,
-          Math.round((today - startOfDay(new Date(due)).getTime()) / day),
-        ),
+        days: Math.max(1, Math.ceil((today - due) / day)),
       },
     };
   }
@@ -53,26 +55,31 @@ function rank<T extends FocusCandidate>(task: T, now: Date): Ranked<T> {
     return { task, tier: 1, reason: { kind: "due-today" } };
   }
 
-  if (task.priority === "high") {
-    return { task, tier: 2, reason: { kind: "high-priority" } };
+  if (task.priority === "urgent") {
+    return { task, tier: 2, reason: { kind: "urgent" } };
   }
 
-  return { task, tier: 3, reason: { kind: "oldest" } };
+  if (task.priority === "high") {
+    return { task, tier: 3, reason: { kind: "high-priority" } };
+  }
+
+  return { task, tier: 4, reason: { kind: "oldest" } };
 }
 
 /**
  * Puts a person's open tasks in the order they should do them: overdue first
- * (longest overdue first), then due today, then high priority, then whatever
- * has waited longest. Within a tier a task already in progress goes first, so
- * Kyren never steals you away from something you have started.
+ * (longest overdue first), then due today, then urgent, then high priority,
+ * then whatever has waited longest. Within a tier a task already in progress
+ * goes first, so Kyren never steals you away from something you have started.
  */
 export function rankTasks<T extends FocusCandidate>(
   tasks: readonly T[],
   now: Date = new Date(),
+  todayStartMs?: number,
 ): Array<{ task: T; reason: FocusReason }> {
   return tasks
     .filter(isFocusable)
-    .map((task) => rank(task, now))
+    .map((task) => rank(task, now, todayStartMs))
     .sort((a, b) => {
       if (a.tier !== b.tier) return a.tier - b.tier;
 
@@ -97,8 +104,9 @@ export function rankTasks<T extends FocusCandidate>(
 export function pickFocus<T extends FocusCandidate>(
   tasks: readonly T[],
   now: Date = new Date(),
+  todayStartMs?: number,
 ) {
-  return rankTasks(tasks, now)[0] ?? null;
+  return rankTasks(tasks, now, todayStartMs)[0] ?? null;
 }
 
 export function describeFocusReason(reason: FocusReason) {
@@ -109,6 +117,8 @@ export function describeFocusReason(reason: FocusReason) {
         : `${reason.days} days past its due date, so it comes first.`;
     case "due-today":
       return "Due today.";
+    case "urgent":
+      return "Urgent priority, and nothing is due sooner.";
     case "high-priority":
       return "High priority, and nothing is due sooner.";
     case "oldest":

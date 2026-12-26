@@ -18,18 +18,19 @@ describe("pickFocus", () => {
     expect(pickFocus([task("A-1", { status: "done" })], now)).toBeNull();
   });
 
-  it("puts overdue before due today before high priority before oldest", () => {
+  it("puts overdue before due today before urgent before high priority before oldest", () => {
     const picked = rankTasks(
       [
         task("OLD-1", { createdAt: "2026-09-01T09:00:00" }),
         task("HIGH-1", { priority: "high" }),
+        task("URG-1", { priority: "urgent" }),
         task("TODAY-1", { dueAt: "2026-10-14T17:00:00" }),
         task("LATE-1", { dueAt: "2026-10-12T17:00:00" }),
       ],
       now,
     ).map((item) => item.task.key);
 
-    expect(picked).toEqual(["LATE-1", "TODAY-1", "HIGH-1", "OLD-1"]);
+    expect(picked).toEqual(["LATE-1", "TODAY-1", "URG-1", "HIGH-1", "OLD-1"]);
   });
 
   it("explains the choice", () => {
@@ -44,12 +45,41 @@ describe("pickFocus", () => {
     ).toEqual({
       kind: "due-today",
     });
+    expect(
+      pickFocus([task("A-U", { priority: "urgent" })], now)?.reason,
+    ).toEqual({
+      kind: "urgent",
+    });
     expect(pickFocus([task("A-3", { priority: "high" })], now)?.reason).toEqual(
       {
         kind: "high-priority",
       },
     );
     expect(pickFocus([task("A-4")], now)?.reason).toEqual({ kind: "oldest" });
+  });
+
+  it("respects an explicit todayStartMs for viewer timezone", () => {
+    const utcMidnight = Date.UTC(2026, 9, 14, 0, 0, 0);
+    const dueUtcMorning = "2026-10-14T02:00:00.000Z";
+
+    expect(
+      pickFocus([task("TZ-1", { dueAt: dueUtcMorning })], now, utcMidnight)
+        ?.reason,
+    ).toEqual({ kind: "due-today" });
+    expect(
+      pickFocus(
+        [task("TZ-2", { dueAt: dueUtcMorning })],
+        now,
+        utcMidnight + 86_400_000,
+      )?.reason,
+    ).toEqual({ kind: "overdue", days: 1 });
+    expect(
+      pickFocus(
+        [task("TZ-3", { dueAt: "2026-10-12T02:00:00.000Z" })],
+        now,
+        utcMidnight,
+      )?.reason,
+    ).toEqual({ kind: "overdue", days: 2 });
   });
 
   it("takes the most overdue first, and the oldest when otherwise equal", () => {
@@ -103,5 +133,6 @@ describe("pickFocus", () => {
     );
     expect(describeFocusReason({ kind: "overdue", days: 3 })).toMatch(/3 days/);
     expect(describeFocusReason({ kind: "due-today" })).toBe("Due today.");
+    expect(describeFocusReason({ kind: "urgent" })).toMatch(/Urgent/);
   });
 });
