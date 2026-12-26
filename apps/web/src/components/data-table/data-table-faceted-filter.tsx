@@ -50,7 +50,11 @@ export function DataTableFacetedFilter({
   };
 
   return (
-    <Popover onOpenChange={(open) => { if (!open) setQuery(""); }}>
+    <Popover
+      onOpenChange={(open) => {
+        if (!open) setQuery("");
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -141,7 +145,9 @@ export function DataTableFacetedFilter({
                   {option.icon ? (
                     <span className="shrink-0 text-ink-2">{option.icon}</span>
                   ) : null}
-                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {option.label}
+                  </span>
                   {option.count !== undefined ? (
                     <span className="ml-auto font-mono text-[11px] text-ink-3">
                       {option.count}

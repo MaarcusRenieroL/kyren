@@ -25,6 +25,8 @@ type PermissionContextValue = {
   permissions: PermissionMap;
   /** Held organization-wide, or in at least one project or team. */
   reachable?: PermissionMap;
+  /** Enabled modules for the active organization. */
+  enabledModules?: readonly string[];
 };
 
 type PermissionContextInternal = PermissionContextValue & {
@@ -77,6 +79,12 @@ export function useReachable(key: string) {
   const { permissions, reachable } = useContext(PermissionContext);
 
   return (reachable ?? permissions)[key] ?? false;
+}
+
+export function useModuleEnabled(moduleId: string) {
+  const { enabledModules } = useContext(PermissionContext);
+  if (!enabledModules) return true;
+  return enabledModules.includes(moduleId);
 }
 
 export function useCurrentUserId() {

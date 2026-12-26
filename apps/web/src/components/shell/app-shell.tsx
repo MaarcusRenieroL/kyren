@@ -7,7 +7,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
 
 import { SidebarInset, SidebarProvider } from "@kyren/ui/shadcn/sidebar";
 import { TooltipProvider } from "@kyren/ui/shadcn/tooltip";
@@ -53,7 +52,6 @@ export function AppShell({
   taskCount,
   children,
 }: Props) {
-  const pathname = usePathname();
   const [version, setVersion] = useState(0);
   const refreshPage = useCallback(() => setVersion((value) => value + 1), []);
   const shell = useMemo(() => ({ refreshPage }), [refreshPage]);
@@ -94,7 +92,7 @@ export function AppShell({
                 >
                   <OfflineBanner />
                   <div
-                    key={`${pathname}:${version}`}
+                    key={version}
                     className="animate-fade-up motion-reduce:animate-none"
                   >
                     {children}

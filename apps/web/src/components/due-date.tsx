@@ -26,12 +26,17 @@ type Props = {
 export function DueDate({ value, done = false, className }: Props) {
   const due = formatDueDate(value);
   const tone = done ? "later" : due.tone;
+  const parsed = value ? new Date(value) : null;
+  const iso =
+    parsed && !Number.isNaN(parsed.getTime())
+      ? parsed.toISOString()
+      : undefined;
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <time
-          dateTime={value ? new Date(value).toISOString() : undefined}
+          dateTime={iso}
           title={due.full}
           aria-label={due.full}
           className={cn(

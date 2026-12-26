@@ -47,7 +47,7 @@ export function NotificationSentence({
         <Link
           href={item.href}
           onClick={() => {
-            markRead(item.id);
+            void markRead(item.id);
             onNavigate?.();
           }}
           className={cn(
@@ -82,7 +82,7 @@ export function ApprovalActions({
   onDecline: () => void;
 }) {
   return (
-    <div className="mt-1 flex gap-1.5">
+    <div className="relative z-10 mt-1 flex gap-1.5">
       <Button variant="outline" size="sm" onClick={onApprove}>
         Approve
       </Button>

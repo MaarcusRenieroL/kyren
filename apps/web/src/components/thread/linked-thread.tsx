@@ -33,6 +33,7 @@ type Props = {
   header?: (count: number) => ReactNode;
   /** Shows the conversation about this item, when there is one. */
   discussion?: { type: "task" | "doc" | "project"; id: string };
+  bodyClassName?: string;
 };
 
 /**
@@ -48,6 +49,7 @@ export function LinkedThread({
   extra = [],
   header,
   discussion,
+  bodyClassName,
 }: Props) {
   const trpc = useTrpcClient();
   const chatReachable = useReachable("chat.view");
@@ -101,7 +103,7 @@ export function LinkedThread({
 
     Promise.all([
       trpc.docs.getAll.query({ projectId }).catch(() => []),
-      trpc.task.getTasksByOrgId.query().catch(() => []),
+      trpc.task.getTasksByOrgId.query({ projectId }).catch(() => []),
     ]).then(([docs, tasks]) => {
       if (!live) return;
 
@@ -150,7 +152,7 @@ export function LinkedThread({
   return (
     <>
       {header?.(count)}
-      <Thread aria-label="Linked items">
+      <Thread aria-label="Linked items" className={bodyClassName}>
         {projectName && current.kind !== "project" ? (
           <ThreadItem className="pb-1">
             <Link

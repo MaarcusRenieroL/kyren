@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@kyren/ui/shadcn/popover";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 import { toastSuccess } from "@kyren/ui/lib/toast";
 
 import { paths } from "~/src/lib/paths";
@@ -27,8 +28,15 @@ import { useNotifications } from "./notifications-provider";
 /** The bell: a 400px popover of unread-first groups. */
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const { items, unreadCount, state, reload, markAllRead, resolve } =
-    useNotifications();
+  const {
+    items,
+    unreadCount,
+    markingAll,
+    state,
+    reload,
+    markAllRead,
+    resolve,
+  } = useNotifications();
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -65,8 +73,9 @@ export function NotificationBell() {
             <Button
               variant="custom"
               type="button"
-              onClick={markAllRead}
-              className="rounded-sm text-xs text-ink-2 underline-offset-4 outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={markingAll}
+              onClick={() => void markAllRead()}
+              className="rounded-sm text-xs text-ink-2 underline-offset-4 outline-none hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               Mark all read
             </Button>
@@ -74,8 +83,15 @@ export function NotificationBell() {
         </div>
 
         {state === "loading" && items.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <p className="text-sm text-ink-2">Loading notifications…</p>
+          <div
+            role="status"
+            aria-label="Loading notifications"
+            className="flex flex-col gap-3 px-4 py-6"
+          >
+            <span className="sr-only">Loading notifications…</span>
+            <Skeleton className="h-10 w-full rounded-lg" />
+            <Skeleton className="h-10 w-full rounded-lg" />
+            <Skeleton className="h-10 w-5/6 rounded-lg" />
           </div>
         ) : state === "error" && items.length === 0 ? (
           <div className="flex flex-col items-center gap-2 px-6 py-12 text-center">

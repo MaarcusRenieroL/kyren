@@ -101,8 +101,7 @@ export function DataTable<TData>({
   const totalRows = table.getFilteredRowModel().rows.length;
   const selectedCount = table.getFilteredSelectedRowModel().rows.length;
   const showFooter =
-    showPagination &&
-    (pageSizeOptions ? totalRows > 0 : pageCount > 1);
+    showPagination && (pageSizeOptions ? totalRows > 0 : pageCount > 1);
 
   return (
     <div
@@ -363,13 +362,20 @@ export function DataTableViewOptions<TData>({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-8 gap-1.5"
+        >
           <SlidersHorizontalIcon className="size-3.5" aria-hidden="true" />
           Columns
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-40">
-        <DropdownMenuLabel className="text-xs">Toggle columns</DropdownMenuLabel>
+        <DropdownMenuLabel className="text-xs">
+          Toggle columns
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {hideable.map((column) => (
           <DropdownMenuCheckboxItem

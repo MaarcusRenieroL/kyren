@@ -16,10 +16,13 @@ import { Button } from "@kyren/ui/shadcn/button";
 import { Progress } from "@kyren/ui/shadcn/progress";
 import { cn } from "@kyren/ui/lib/utils";
 
+import { useReachable } from "~/src/components/permissions/permission-provider";
 import type { StarterProgress } from "~/src/lib/starter-progress";
 
 type Step = {
   id: keyof StarterProgress;
+  moduleId?: string;
+  permission?: string;
   title: string;
   description: string;
   href: string;
@@ -29,6 +32,8 @@ type Step = {
 const steps: Step[] = [
   {
     id: "project",
+    moduleId: "projects",
+    permission: "projects.create",
     title: "Create your first project",
     description:
       "Group related tasks and docs under a project with its own key.",
@@ -37,6 +42,8 @@ const steps: Step[] = [
   },
   {
     id: "task",
+    moduleId: "tasks",
+    permission: "tasks.create",
     title: "Add a task",
     description: "Plan work on the board and give it an owner and a due date.",
     href: "/tasks",
@@ -44,6 +51,8 @@ const steps: Step[] = [
   },
   {
     id: "doc",
+    moduleId: "docs",
+    permission: "docs.create",
     title: "Write a doc",
     description:
       "Name a task key such as KYR-12 and the doc links to that task.",
@@ -52,6 +61,8 @@ const steps: Step[] = [
   },
   {
     id: "whiteboard",
+    moduleId: "whiteboards",
+    permission: "whiteboards.edit",
     title: "Sketch on a whiteboard",
     description: "Draw shapes, notes and arrows to plan with your team.",
     href: "/whiteboards",
@@ -59,6 +70,7 @@ const steps: Step[] = [
   },
   {
     id: "team",
+    permission: "members.invite",
     title: "Invite your teammates",
     description: "Work together across tasks, docs, chat and tickets.",
     href: "/settings/organization/members",
@@ -74,16 +86,24 @@ const steps: Step[] = [
 export function WorkspaceStarterChecklist({
   progress,
   organizationId,
+  enabledModules,
   className,
 }: {
   progress: StarterProgress;
   organizationId: string;
+  enabledModules?: readonly string[];
   className?: string;
 }) {
+  const canCreateProject = useReachable("projects.create");
+  const canCreateTask = useReachable("tasks.create");
+  const canCreateDoc = useReachable("docs.create");
+  const canEditWhiteboard = useReachable("whiteboards.edit");
+  const canInvite = useReachable("members.invite");
+
   const storageKey = `kyren_starter_checklist_dismissed:${organizationId}`;
   const legacyStorageKey = `zentro_starter_checklist_dismissed:${organizationId}`;
   const [collapsed, setCollapsed] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState<boolean | null>(null);
 
   useEffect(() => {
     try {
@@ -92,7 +112,7 @@ export function WorkspaceStarterChecklist({
           localStorage.getItem(legacyStorageKey) === "true",
       );
     } catch {
-      // Without storage the checklist simply shows.
+      setDismissed(false);
     }
   }, [storageKey, legacyStorageKey]);
 
@@ -105,11 +125,40 @@ export function WorkspaceStarterChecklist({
     }
   }
 
-  const completedCount = steps.filter((step) => progress[step.id]).length;
+  const enabledSet = enabledModules ? new Set(enabledModules) : null;
+  const permissionAllowed: Record<string, boolean> = {
+    "projects.create": canCreateProject,
+    "tasks.create": canCreateTask,
+    "docs.create": canCreateDoc,
+    "whiteboards.edit": canEditWhiteboard,
+    "members.invite": canInvite,
+  };
+  const visibleSteps = steps.filter((step) => {
+    if (step.moduleId && enabledSet && !enabledSet.has(step.moduleId)) {
+      return false;
+    }
+    if (step.permission && permissionAllowed[step.permission] === false) {
+      return false;
+    }
+    return true;
+  });
 
-  if (dismissed || completedCount === steps.length) return null;
+  const completedCount = visibleSteps.filter(
+    (step) => progress[step.id],
+  ).length;
 
-  const progressPercent = Math.round((completedCount / steps.length) * 100);
+  if (
+    dismissed === null ||
+    dismissed ||
+    visibleSteps.length === 0 ||
+    completedCount === visibleSteps.length
+  ) {
+    return null;
+  }
+
+  const progressPercent = Math.round(
+    (completedCount / visibleSteps.length) * 100,
+  );
 
   return (
     <section
@@ -129,7 +178,7 @@ export function WorkspaceStarterChecklist({
               Getting started with Kyren
             </h3>
             <p className="text-xs text-ink-3">
-              {completedCount} of {steps.length} done
+              {completedCount} of {visibleSteps.length} done
             </p>
           </div>
         </div>
@@ -165,13 +214,13 @@ export function WorkspaceStarterChecklist({
         <Progress
           value={progressPercent}
           className="h-1.5"
-          aria-label={`${completedCount} of ${steps.length} steps done`}
+          aria-label={`${completedCount} of ${visibleSteps.length} steps done`}
         />
       </div>
 
       {!collapsed ? (
         <ul className="mt-4 flex flex-col gap-2.5">
-          {steps.map((step) => {
+          {visibleSteps.map((step) => {
             const isDone = progress[step.id];
 
             return (

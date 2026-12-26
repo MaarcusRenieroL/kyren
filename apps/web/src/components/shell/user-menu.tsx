@@ -98,11 +98,11 @@ export function UserMenu({ user, links }: Props) {
         <DensitySegments />
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild className={item}>
-          <Link href="/settings/account/profile">Profile</Link>
+          <Link href="/settings/account/profile">Account settings</Link>
         </DropdownMenuItem>
         {links.settingsHref ? (
           <DropdownMenuItem asChild className={item}>
-            <Link href={links.settingsHref}>Settings</Link>
+            <Link href={links.settingsHref}>Organization settings</Link>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem

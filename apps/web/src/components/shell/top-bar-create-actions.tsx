@@ -119,7 +119,15 @@ export function TopBarModals({
         hideTrigger
         open={creating === "task"}
         onOpenChange={(open) => !open && setCreating(null)}
-        onTaskCreated={refreshPage}
+        onTaskCreated={() => {
+          if (
+            pathname.startsWith("/tasks") ||
+            pathname.startsWith("/projects") ||
+            pathname === "/dashboard"
+          ) {
+            refreshPage();
+          }
+        }}
       />
       <CreateDocModal
         hideTrigger

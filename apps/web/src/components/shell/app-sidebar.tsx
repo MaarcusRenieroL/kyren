@@ -256,7 +256,7 @@ export function AppSidebar({
                                   },
                                 }))
                               }
-                              className="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm text-left text-xs font-medium text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
+                              className="flex min-h-7 w-full items-center justify-between gap-2 rounded-sm text-left font-mono text-[11px] uppercase tracking-[0.06em] text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-ring"
                             >
                               <span className="flex-1">{section}</span>
                               {!expanded && (
@@ -283,7 +283,7 @@ export function AppSidebar({
                             tooltip={item.label}
                             className={cn(
                               itemSize,
-                              "rounded-lg text-ink-2 transition-all hover:bg-hover hover:text-ink data-active:bg-selected data-active:font-semibold data-active:text-ink shadow-2xs",
+                              "rounded-lg text-ink-2 transition-colors hover:bg-hover hover:text-ink data-active:bg-selected data-active:font-medium data-active:text-signal",
                             )}
                           >
                             <Link
@@ -343,7 +343,7 @@ export function AppSidebar({
                       tooltip={item.label}
                       className={cn(
                         itemSize,
-                        "rounded-md text-ink-2 hover:bg-hover hover:text-ink data-active:bg-selected data-active:font-medium data-active:text-ink",
+                        "rounded-lg text-ink-2 transition-colors hover:bg-hover hover:text-ink data-active:bg-selected data-active:font-medium data-active:text-signal",
                       )}
                     >
                       <Link
