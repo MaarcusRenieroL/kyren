@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Search, Video, X } from "lucide-react";
 import { DOC_GROUPS, getPagesByGroup } from "./registry";
@@ -15,12 +15,20 @@ function SidebarContent({
   onOpenSearch: () => void;
   onNavigate?: () => void;
 }) {
+  const activeRef = useRef<HTMLAnchorElement>(null);
   const [collapsed, setCollapsed] = useState<Record<DocGroupId, boolean>>({
     "getting-started": false,
     modules: false,
     platform: false,
     developers: false,
   });
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({
+      block: "nearest",
+      behavior: "smooth",
+    });
+  }, [activeSlug]);
 
   const toggleGroup = (id: DocGroupId) => {
     setCollapsed((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -55,7 +63,12 @@ function SidebarContent({
                 aria-expanded={!isCollapsed}
                 className="flex w-full items-center justify-between py-1 text-left text-xs font-semibold tracking-wide text-[var(--ink3)] uppercase hover:text-[var(--ink)]"
               >
-                <span>{group.title}</span>
+                <span className="flex items-center gap-2">
+                  <span>{group.title}</span>
+                  <span className="k-mono rounded-full bg-[var(--tile2)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink3)]">
+                    {pages.length}
+                  </span>
+                </span>
                 <ChevronDown
                   className={`size-3.5 transition-transform ${
                     isCollapsed ? "-rotate-90" : ""
@@ -71,12 +84,13 @@ function SidebarContent({
                     return (
                       <li key={page.slug}>
                         <Link
+                          ref={active ? activeRef : undefined}
                           href={`/documentation/${page.slug}`}
                           onClick={onNavigate}
                           aria-current={active ? "page" : undefined}
                           className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] no-underline transition-colors ${
                             active
-                              ? "bg-[var(--tile2)] font-semibold text-[var(--ink)]"
+                              ? "-ml-[11px] rounded-l-none border-l-2 border-[var(--accent)] bg-[var(--accent-soft)] pl-[19px] font-semibold text-[var(--ink)]"
                               : "text-[var(--ink2)] hover:bg-[var(--tile)] hover:text-[var(--ink)]"
                           }`}
                         >

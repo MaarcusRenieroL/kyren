@@ -22,14 +22,34 @@ import {
   Lightbulb,
   ShieldCheck,
 } from "lucide-react";
+import { DocsCodeHighlight } from "./docs-code-highlight";
 import { DocsMediaStage } from "./docs-media-stage";
 import type { DocBlock } from "./types";
 
-const PERM_LABEL: Record<number, { label: string; tone: string }> = {
-  2: { label: "Full", tone: "text-[var(--green)]" },
-  1: { label: "Own", tone: "text-[var(--accent)]" },
-  3: { label: "Shared", tone: "text-[var(--amber)]" },
-  0: { label: "None", tone: "text-[var(--ink3)]" },
+const PERM_LABEL: Record<
+  number,
+  { label: string; tone: string; pill: string }
+> = {
+  2: {
+    label: "Full",
+    tone: "text-[var(--green)]",
+    pill: "bg-[var(--mint)] text-[var(--green)]",
+  },
+  1: {
+    label: "Own",
+    tone: "text-[var(--accent)]",
+    pill: "bg-[var(--sky)] text-[var(--accent)]",
+  },
+  3: {
+    label: "Shared",
+    tone: "text-[var(--amber)]",
+    pill: "bg-[var(--peach)] text-[var(--amber)]",
+  },
+  0: {
+    label: "None",
+    tone: "text-[var(--ink3)]",
+    pill: "bg-[var(--tile2)] text-[var(--ink3)]",
+  },
 };
 
 const ROLE_COLUMNS = ["Owner", "Admin", "Member", "Guest"] as const;
@@ -53,7 +73,10 @@ function CodeBlock({
   };
 
   return (
-    <div className="my-5 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--tile2)]">
+    <div
+      className="my-5 overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--tile2)]"
+      style={{ boxShadow: "var(--shadow)" }}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--tile)] px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {title ? (
@@ -80,34 +103,73 @@ function CodeBlock({
           })}
         </div>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={handleCopy}
-          aria-label="Copy code snippet"
-          className="h-7 gap-1.5 px-2 text-xs text-[var(--ink2)]"
-        >
-          {copied ? (
-            <>
-              <Check
-                className="size-3.5 text-[var(--green)]"
-                aria-hidden="true"
-              />
-              Copied
-            </>
-          ) : (
-            <>
-              <Copy className="size-3.5" aria-hidden="true" />
-              Copy
-            </>
-          )}
-        </Button>
+        <div className="flex items-center gap-2">
+          <span className="k-mono rounded bg-[var(--tile2)] px-1.5 py-0.5 text-[10px] text-[var(--ink3)] uppercase">
+            {current.language}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={handleCopy}
+            aria-label="Copy code snippet"
+            className="h-7 gap-1.5 px-2 text-xs text-[var(--ink2)]"
+          >
+            {copied ? (
+              <>
+                <Check
+                  className="size-3.5 text-[var(--green)]"
+                  aria-hidden="true"
+                />
+                Copied
+              </>
+            ) : (
+              <>
+                <Copy className="size-3.5" aria-hidden="true" />
+                Copy
+              </>
+            )}
+          </Button>
+        </div>
       </div>
 
-      <pre className="k-mono overflow-x-auto p-4 text-xs leading-relaxed text-[var(--ink)]">
-        <code>{current.code}</code>
-      </pre>
+      <DocsCodeHighlight code={current.code} language={current.language} />
+    </div>
+  );
+}
+
+function StepCodeSnippet({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    void navigator.clipboard?.writeText(code).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    });
+  };
+
+  return (
+    <div className="relative mt-2.5 overflow-hidden rounded-lg border border-[var(--line)] bg-[var(--tile2)]">
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        onClick={handleCopy}
+        aria-label="Copy step code"
+        className="absolute top-1.5 right-1.5 h-6 gap-1 px-1.5 text-[11px] text-[var(--ink2)]"
+      >
+        {copied ? (
+          <Check className="size-3 text-[var(--green)]" aria-hidden="true" />
+        ) : (
+          <Copy className="size-3" aria-hidden="true" />
+        )}
+      </Button>
+      <DocsCodeHighlight
+        code={code}
+        language="bash"
+        compact
+        showLineNumbers={false}
+      />
     </div>
   );
 }
@@ -123,27 +185,28 @@ function CalloutBlock({
 }) {
   const styles = {
     note: {
-      border: "border-[var(--line)]",
+      border: "border-[var(--line)] border-l-[3px] border-l-[var(--ink3)]",
       bg: "bg-[var(--tile)]",
-      iconColor: "text-[var(--ink2)]",
+      iconWrap: "bg-[var(--tile2)] text-[var(--ink2)]",
       Icon: Info,
     },
     tip: {
-      border: "border-[var(--accent-border)]",
+      border:
+        "border-[var(--accent-border)] border-l-[3px] border-l-[var(--accent)]",
       bg: "bg-[var(--tile)]",
-      iconColor: "text-[var(--accent)]",
+      iconWrap: "bg-[var(--accent-soft)] text-[var(--accent)]",
       Icon: Lightbulb,
     },
     warning: {
-      border: "border-[var(--amber)]/40",
+      border: "border-[var(--amber)]/40 border-l-[3px] border-l-[var(--amber)]",
       bg: "bg-[var(--tile)]",
-      iconColor: "text-[var(--amber)]",
+      iconWrap: "bg-[var(--peach)] text-[var(--amber)]",
       Icon: AlertTriangle,
     },
     security: {
-      border: "border-[var(--green)]/40",
+      border: "border-[var(--green)]/40 border-l-[3px] border-l-[var(--green)]",
       bg: "bg-[var(--tile)]",
-      iconColor: "text-[var(--green)]",
+      iconWrap: "bg-[var(--mint)] text-[var(--green)]",
       Icon: ShieldCheck,
     },
   }[variant];
@@ -152,12 +215,13 @@ function CalloutBlock({
 
   return (
     <div
-      className={`my-5 flex gap-3 rounded-xl border p-4 ${styles.border} ${styles.bg}`}
+      className={`my-5 flex gap-3.5 rounded-xl border p-4 ${styles.border} ${styles.bg}`}
     >
-      <Icon
-        className={`mt-0.5 size-4 shrink-0 ${styles.iconColor}`}
-        aria-hidden="true"
-      />
+      <span
+        className={`flex size-7 shrink-0 items-center justify-center rounded-lg ${styles.iconWrap}`}
+      >
+        <Icon className="size-4" aria-hidden="true" />
+      </span>
       <div className="min-w-0">
         <div className="text-sm font-semibold text-[var(--ink)]">{title}</div>
         <p className="mt-1 text-sm leading-relaxed text-[var(--ink2)]">
@@ -257,15 +321,23 @@ export function DocsBlocks({ blocks }: { blocks: DocBlock[] }) {
 
           case "steps":
             return (
-              <ol key={index} className="my-5 space-y-4">
+              <ol key={index} className="relative my-5 space-y-3.5">
                 {block.items.map((step, i) => (
                   <li
                     key={step.title}
-                    className="relative flex gap-4 rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4"
+                    className="relative flex gap-4 rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 transition-colors hover:border-[var(--line-strong)]"
                   >
-                    <span className="k-mono flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--ink)] text-xs font-semibold text-[var(--bg)]">
-                      {i + 1}
-                    </span>
+                    <div className="relative flex flex-col items-center">
+                      <span className="k-mono flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--ink)] text-xs font-semibold text-[var(--bg)]">
+                        {i + 1}
+                      </span>
+                      {i < block.items.length - 1 ? (
+                        <span
+                          aria-hidden="true"
+                          className="mt-2 w-px flex-1 bg-[var(--line)]"
+                        />
+                      ) : null}
+                    </div>
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-semibold text-[var(--ink)]">
                         {step.title}
@@ -273,6 +345,7 @@ export function DocsBlocks({ blocks }: { blocks: DocBlock[] }) {
                       <p className="mt-1 text-sm leading-relaxed text-[var(--ink2)]">
                         {step.body}
                       </p>
+                      {step.code ? <StepCodeSnippet code={step.code} /> : null}
                       {step.note ? (
                         <p className="mt-2 text-xs text-[var(--ink3)]">
                           {step.note}
@@ -374,11 +447,12 @@ export function DocsBlocks({ blocks }: { blocks: DocBlock[] }) {
                         {row.levels.map((level, lIdx) => {
                           const meta = PERM_LABEL[level] ?? PERM_LABEL[0]!;
                           return (
-                            <TableCell
-                              key={lIdx}
-                              className={`k-mono text-center text-xs font-medium ${meta.tone}`}
-                            >
-                              {meta.label}
+                            <TableCell key={lIdx} className="text-center">
+                              <span
+                                className={`k-mono inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ${meta.pill}`}
+                              >
+                                {meta.label}
+                              </span>
                             </TableCell>
                           );
                         })}
@@ -447,7 +521,7 @@ export function DocsBlocks({ blocks }: { blocks: DocBlock[] }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 no-underline transition-colors hover:border-[var(--accent-border)]"
+                    className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow)]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)]">

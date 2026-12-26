@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@kyren/ui/shadcn/badge";
 import {
@@ -29,8 +29,10 @@ import { DocsBlocks } from "./docs-blocks";
 import { DocsMediaStage } from "./docs-media-stage";
 import { DocsSearchDialog } from "./docs-search-dialog";
 import { DocsSidebar } from "./docs-sidebar";
-import { DocsToc } from "./docs-toc";
+import { DocsMobileToc, DocsToc } from "./docs-toc";
 import { getDocGroup, getDocNeighbors, getDocPage } from "./registry";
+
+const FEEDBACK_STORAGE_PREFIX = "kyren-docs-feedback:";
 
 export function DocsArticlePage({ slug }: { slug: string }) {
   const page = getDocPage(slug);
@@ -38,6 +40,45 @@ export function DocsArticlePage({ slug }: { slug: string }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<"yes" | "no" | null>(null);
+  const [feedbackNote, setFeedbackNote] = useState("");
+  const [noteSubmitted, setNoteSubmitted] = useState(false);
+  const [showAllRoutes, setShowAllRoutes] = useState(false);
+  const [readProgress, setReadProgress] = useState(0);
+
+  useEffect(() => {
+    setShowAllRoutes(false);
+    setFeedbackNote("");
+    setNoteSubmitted(false);
+    try {
+      const saved = window.localStorage.getItem(
+        `${FEEDBACK_STORAGE_PREFIX}${slug}`,
+      );
+      setFeedback(saved === "yes" || saved === "no" ? saved : null);
+    } catch {
+      setFeedback(null);
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    const updateProgress = () => {
+      const doc = document.documentElement;
+      const total = doc.scrollHeight - window.innerHeight;
+      if (total <= 0) {
+        setReadProgress(0);
+        return;
+      }
+      setReadProgress(
+        Math.min(100, Math.max(0, Math.round((window.scrollY / total) * 100))),
+      );
+    };
+    updateProgress();
+    window.addEventListener("scroll", updateProgress, { passive: true });
+    window.addEventListener("resize", updateProgress);
+    return () => {
+      window.removeEventListener("scroll", updateProgress);
+      window.removeEventListener("resize", updateProgress);
+    };
+  }, [slug]);
 
   if (!page) return null;
 
@@ -55,32 +96,64 @@ export function DocsArticlePage({ slug }: { slug: string }) {
     });
   };
 
+  const handleFeedback = (value: "yes" | "no") => {
+    setFeedback(value);
+    if (value === "yes") setNoteSubmitted(false);
+    try {
+      window.localStorage.setItem(
+        `${FEEDBACK_STORAGE_PREFIX}${page.slug}`,
+        value,
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const routes = page.atAGlance?.routes ?? [];
+  const visibleRoutes =
+    routes.length > 6 && !showAllRoutes ? routes.slice(0, 6) : routes;
+
   return (
     <SiteShell activeRoute="docs" showClose={false}>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[2px] bg-transparent"
+      >
+        <div
+          className="h-full bg-[var(--accent)] transition-[width] duration-150 ease-out motion-reduce:transition-none"
+          style={{ width: `${readProgress}%` }}
+        />
+      </div>
+
       <DocsSearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
 
-      <div className="border-b border-[var(--line)] bg-[var(--bg)] lg:hidden">
-        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-3 px-5 py-2.5 sm:px-8">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setMobileNavOpen(true)}
-            className="gap-2"
-          >
-            <Menu className="size-4" aria-hidden="true" />
-            Docs menu
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setSearchOpen(true)}
-            className="gap-2"
-          >
-            <Search className="size-3.5" aria-hidden="true" />
-            Search
-          </Button>
+      <div className="border-b border-[var(--line)] bg-[var(--bg)] xl:hidden">
+        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-2 px-5 py-2.5 sm:px-8">
+          <div className="flex items-center gap-2 lg:hidden">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setMobileNavOpen(true)}
+              className="gap-2"
+            >
+              <Menu className="size-4" aria-hidden="true" />
+              Docs menu
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSearchOpen(true)}
+              className="gap-2"
+            >
+              <Search className="size-3.5" aria-hidden="true" />
+              Search
+            </Button>
+          </div>
+          <div className="ml-auto">
+            <DocsMobileToc sections={page.sections} />
+          </div>
         </div>
       </div>
 
@@ -179,15 +252,18 @@ export function DocsArticlePage({ slug }: { slug: string }) {
             {page.atAGlance ? (
               <section
                 aria-label="Summary at a glance"
-                className="my-7 rounded-2xl border border-[var(--line)] bg-[var(--tile)] p-5 sm:p-6"
+                className="relative my-6 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--tile)] p-5 sm:p-6"
               >
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[var(--accent)] via-[var(--accent-border)] to-transparent"
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="k-display text-base font-bold tracking-[-0.02em] text-[var(--ink)]">
                     Summary — At a Glance
                   </h2>
                   <span className="k-mono text-xs text-[var(--ink3)]">
-                    {page.atAGlance.routes.length}{" "}
-                    {page.atAGlance.routes.length === 1 ? "route" : "routes"}{" "}
+                    {routes.length} {routes.length === 1 ? "route" : "routes"}{" "}
                     covered
                   </span>
                 </div>
@@ -215,13 +291,26 @@ export function DocsArticlePage({ slug }: { slug: string }) {
                   </div>
                 </div>
 
-                {page.atAGlance.routes.length > 0 ? (
+                {routes.length > 0 ? (
                   <div className="mt-4 border-t border-[var(--line)] pt-4">
-                    <div className="text-[11px] font-semibold tracking-wide text-[var(--ink3)] uppercase">
-                      Pages & routes covered
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[11px] font-semibold tracking-wide text-[var(--ink3)] uppercase">
+                        Pages & routes covered
+                      </div>
+                      {routes.length > 6 ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllRoutes((prev) => !prev)}
+                          className="text-[11px] font-medium text-[var(--accent)] hover:underline"
+                        >
+                          {showAllRoutes
+                            ? "Show fewer"
+                            : `Show all ${routes.length} routes`}
+                        </button>
+                      ) : null}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      {page.atAGlance.routes.map((r) => (
+                      {visibleRoutes.map((r) => (
                         <span
                           key={r.path}
                           className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1 text-xs"
@@ -301,32 +390,102 @@ export function DocsArticlePage({ slug }: { slug: string }) {
               ))}
             </div>
 
-            <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[var(--line)] bg-[var(--tile)] px-5 py-4">
-              <div className="text-sm font-medium text-[var(--ink)]">
-                Was this page helpful?
+            {page.relatedLinks && page.relatedLinks.length > 0 ? (
+              <section className="mt-12 border-t border-[var(--line)] pt-8">
+                <h2 className="k-display text-base font-semibold text-[var(--ink)]">
+                  Related guides
+                </h2>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {page.relatedLinks.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow)]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[var(--ink)] group-hover:text-[var(--accent)]">
+                          {item.label}
+                        </span>
+                        <ArrowRight
+                          className="size-3.5 text-[var(--ink3)] transition-transform group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-[var(--ink2)]">
+                        {item.description}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            <div className="mt-12 rounded-xl border border-[var(--line)] bg-[var(--tile)] px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium text-[var(--ink)]">
+                    Was this page helpful?
+                  </div>
+                  {feedback ? (
+                    <div className="mt-0.5 text-xs text-[var(--ink3)]">
+                      {feedback === "yes"
+                        ? "Thanks for your feedback!"
+                        : "Thanks — let us know what was missing."}
+                    </div>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant={feedback === "yes" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handleFeedback("yes")}
+                    className="gap-1.5"
+                  >
+                    <ThumbsUp className="size-3.5" aria-hidden="true" />
+                    Yes
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={feedback === "no" ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => handleFeedback("no")}
+                    className="gap-1.5"
+                  >
+                    <ThumbsDown className="size-3.5" aria-hidden="true" />
+                    No
+                  </Button>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  variant={feedback === "yes" ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setFeedback("yes")}
-                  className="gap-1.5"
+
+              {feedback === "no" && !noteSubmitted ? (
+                <form
+                  className="mt-3 flex flex-col gap-2 border-t border-[var(--line)] pt-3 sm:flex-row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!feedbackNote.trim()) return;
+                    setNoteSubmitted(true);
+                  }}
                 >
-                  <ThumbsUp className="size-3.5" aria-hidden="true" />
-                  Yes
-                </Button>
-                <Button
-                  type="button"
-                  variant={feedback === "no" ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setFeedback("no")}
-                  className="gap-1.5"
-                >
-                  <ThumbsDown className="size-3.5" aria-hidden="true" />
-                  No
-                </Button>
-              </div>
+                  <input
+                    type="text"
+                    value={feedbackNote}
+                    onChange={(e) => setFeedbackNote(e.target.value)}
+                    placeholder="What could be clearer on this page?"
+                    aria-label="Feedback details"
+                    className="h-9 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-3 text-xs text-[var(--ink)] placeholder:text-[var(--ink3)] focus:border-[var(--accent-border)] focus:outline-none"
+                  />
+                  <Button type="submit" size="sm" variant="outline">
+                    Send note
+                  </Button>
+                </form>
+              ) : null}
+
+              {feedback === "no" && noteSubmitted ? (
+                <div className="mt-3 border-t border-[var(--line)] pt-2.5 text-xs text-[var(--green)]">
+                  Feedback recorded. Thank you for helping improve the docs.
+                </div>
+              ) : null}
             </div>
 
             <nav
@@ -336,7 +495,7 @@ export function DocsArticlePage({ slug }: { slug: string }) {
               {prev ? (
                 <Link
                   href={`/documentation/${prev.slug}`}
-                  className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 no-underline transition-colors hover:border-[var(--accent-border)]"
+                  className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 no-underline transition-all hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow)]"
                 >
                   <div className="flex items-center gap-1.5 text-xs text-[var(--ink3)]">
                     <ArrowLeft className="size-3.5" aria-hidden="true" />
@@ -353,7 +512,7 @@ export function DocsArticlePage({ slug }: { slug: string }) {
               {next ? (
                 <Link
                   href={`/documentation/${next.slug}`}
-                  className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 text-right no-underline transition-colors hover:border-[var(--accent-border)]"
+                  className="group rounded-xl border border-[var(--line)] bg-[var(--tile)] p-4 text-right no-underline transition-all hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow)]"
                 >
                   <div className="flex items-center justify-end gap-1.5 text-xs text-[var(--ink3)]">
                     Next

@@ -27,6 +27,13 @@ function formatTimecode(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+function parseDurationLabel(label?: string): number {
+  if (!label) return 0;
+  const match = /(\d+):(\d{2})/.exec(label);
+  if (!match) return 0;
+  return Number.parseInt(match[1]!, 10) * 60 + Number.parseInt(match[2]!, 10);
+}
+
 const SPEED_OPTIONS = [0.5, 1, 1.5, 2] as const;
 
 export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
@@ -34,14 +41,15 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
     moduleSlug,
     title,
     caption,
+    durationLabel,
     highlights,
     showInteractiveScreens = true,
   } = video;
 
   const [stageMode, setStageMode] = useState<"video" | "screens">("video");
   const [videoFailed, setVideoFailed] = useState(false);
-  const [playing, setPlaying] = useState(true);
-  const [loop, setLoop] = useState(true);
+  const [playing, setPlaying] = useState(false);
+  const [loop, setLoop] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEED_OPTIONS)[number]>(1);
   const [expanded, setExpanded] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -50,6 +58,10 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const pendingSeekRef = useRef<number | null>(null);
+
+  const effectiveDuration =
+    duration > 0 ? duration : parseDurationLabel(durationLabel);
 
   const md = MD[moduleSlug] ?? MD.tasks;
   const screens = useMemo(
@@ -66,16 +78,41 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
     [moduleSlug],
   );
 
+  const syncDuration = (el: HTMLVideoElement | null) => {
+    if (!el) return;
+    if (Number.isFinite(el.duration) && el.duration > 0) {
+      setDuration(el.duration);
+    }
+    if (pendingSeekRef.current !== null && el.readyState >= 1) {
+      const target =
+        Number.isFinite(el.duration) && el.duration > 0
+          ? Math.min(pendingSeekRef.current, el.duration)
+          : pendingSeekRef.current;
+      el.currentTime = target;
+      setCurrentTime(target);
+      pendingSeekRef.current = null;
+      void el
+        .play()
+        .then(() => setPlaying(true))
+        .catch(() => setPlaying(false));
+    }
+  };
+
   useEffect(() => {
     setVideoFailed(false);
     setStageMode("video");
     setActiveScreen(0);
     setCurrentTime(0);
-    const reduced = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    setPlaying(!reduced);
+    setDuration(0);
+    setPlaying(false);
+    pendingSeekRef.current = null;
   }, [moduleSlug]);
+
+  useEffect(() => {
+    if (stageMode === "video" && !videoFailed) {
+      syncDuration(videoRef.current);
+    }
+  }, [moduleSlug, stageMode, videoFailed]);
 
   useEffect(() => {
     const el = videoRef.current;
@@ -103,15 +140,20 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
   };
 
   const seekTo = (seconds: number) => {
-    setStageMode("video");
+    const target =
+      effectiveDuration > 0 ? Math.min(seconds, effectiveDuration) : seconds;
     const el = videoRef.current;
-    if (!el) return;
-    el.currentTime = Math.min(seconds, el.duration || seconds);
+    if (!el || stageMode !== "video") {
+      pendingSeekRef.current = target;
+      setStageMode("video");
+      return;
+    }
+    el.currentTime = target;
     setCurrentTime(el.currentTime);
     void el
       .play()
       .then(() => setPlaying(true))
-      .catch(() => {});
+      .catch(() => setPlaying(false));
   };
 
   const cycleSpeed = () => {
@@ -177,38 +219,75 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
       {stageMode === "video" && !videoFailed ? (
         <div
           ref={frameRef}
-          className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--frame)]"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === " " || e.key.toLowerCase() === "k") {
+              e.preventDefault();
+              togglePlay();
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              seekTo(Math.max(0, currentTime - 5));
+            } else if (e.key === "ArrowRight") {
+              e.preventDefault();
+              seekTo(
+                Math.min(effectiveDuration || currentTime + 5, currentTime + 5),
+              );
+            } else if (e.key.toLowerCase() === "f") {
+              e.preventDefault();
+              toggleFullscreen();
+            }
+          }}
+          className="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--frame)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           style={{ boxShadow: "var(--frame-shadow)" }}
         >
-          <video
-            key={moduleSlug}
-            ref={videoRef}
-            src={`/videos/modules/${moduleSlug}.mp4`}
-            poster={`/videos/modules/${moduleSlug}.poster.webp`}
-            autoPlay={playing}
-            muted
-            loop={loop}
-            playsInline
-            preload="metadata"
-            aria-label={`${title} walkthrough video`}
-            onLoadedMetadata={(e) => {
-              setDuration(e.currentTarget.duration || 0);
-            }}
-            onTimeUpdate={(e) => {
-              setCurrentTime(e.currentTarget.currentTime || 0);
-            }}
-            onEnded={() => {
-              if (!loop) setPlaying(false);
-            }}
-            onError={() => {
-              setVideoFailed(true);
-              setStageMode("screens");
-            }}
-            onClick={togglePlay}
-            className={`block w-full cursor-pointer bg-[var(--tile2)] object-cover ${
-              expanded ? "aspect-[16/9]" : "aspect-[16/10]"
-            }`}
-          />
+          <div className="relative">
+            <video
+              key={moduleSlug}
+              ref={videoRef}
+              src={`/videos/modules/${moduleSlug}.mp4`}
+              poster={`/videos/modules/${moduleSlug}.poster.webp`}
+              muted
+              loop={loop}
+              playsInline
+              preload="metadata"
+              aria-label={`${title} walkthrough video`}
+              onLoadedMetadata={(e) => {
+                syncDuration(e.currentTarget);
+              }}
+              onDurationChange={(e) => {
+                syncDuration(e.currentTarget);
+              }}
+              onCanPlay={(e) => {
+                syncDuration(e.currentTarget);
+              }}
+              onTimeUpdate={(e) => {
+                setCurrentTime(e.currentTarget.currentTime || 0);
+              }}
+              onEnded={() => {
+                if (!loop) setPlaying(false);
+              }}
+              onError={() => {
+                setVideoFailed(true);
+                setStageMode("screens");
+              }}
+              onClick={togglePlay}
+              className={`block w-full cursor-pointer bg-[var(--tile2)] object-cover ${
+                expanded ? "aspect-[16/9]" : "aspect-[16/10]"
+              }`}
+            />
+            {!playing ? (
+              <button
+                type="button"
+                onClick={togglePlay}
+                aria-label="Play walkthrough video"
+                className="absolute inset-0 flex items-center justify-center bg-ink/25 transition-colors hover:bg-ink/35"
+              >
+                <span className="flex size-14 items-center justify-center rounded-full bg-ink/85 text-ink-inverse shadow-lg backdrop-blur-xs">
+                  <Play className="ml-0.5 size-6" aria-hidden="true" />
+                </span>
+              </button>
+            ) : null}
+          </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] bg-[var(--tile2)] px-3 py-2">
             <Button
@@ -227,19 +306,43 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
             </Button>
 
             <span className="k-mono min-w-[78px] text-[11px] text-[var(--ink3)]">
-              {formatTimecode(currentTime)} / {formatTimecode(duration)}
+              {formatTimecode(currentTime)} /{" "}
+              {formatTimecode(effectiveDuration)}
             </span>
 
-            <input
-              type="range"
-              min={0}
-              max={duration || 1}
-              step={0.1}
-              value={Math.min(currentTime, duration || 1)}
-              aria-label="Seek video timeline"
-              onChange={(e) => seekTo(Number(e.target.value))}
-              className="h-1.5 min-w-[100px] flex-1 cursor-pointer accent-[var(--accent)]"
-            />
+            <div className="relative flex min-w-[100px] flex-1 items-center">
+              <input
+                type="range"
+                min={0}
+                max={effectiveDuration || 1}
+                step={0.1}
+                value={Math.min(currentTime, effectiveDuration || 1)}
+                aria-label="Seek video timeline"
+                onChange={(e) => seekTo(Number(e.target.value))}
+                className="relative z-10 h-1.5 w-full cursor-pointer accent-[var(--accent)]"
+              />
+              {effectiveDuration > 0 && highlights.length > 0 ? (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-1/2 z-20 -translate-y-1/2"
+                >
+                  {highlights.map((h) => {
+                    const pct = Math.min(
+                      99,
+                      Math.max(1, (h.seconds / effectiveDuration) * 100),
+                    );
+                    return (
+                      <span
+                        key={`${h.time}-${h.title}`}
+                        title={`${h.time} · ${h.title}`}
+                        style={{ left: `${pct}%` }}
+                        className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--bg)] bg-[var(--accent)]"
+                      />
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
 
             <Button
               type="button"
@@ -337,8 +440,10 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {highlights.map((item, idx) => {
             const nextSec =
-              highlights[idx + 1]?.seconds ?? Number.POSITIVE_INFINITY;
+              highlights.slice(idx + 1).find((h) => h.seconds > item.seconds)
+                ?.seconds ?? Number.POSITIVE_INFINITY;
             const isCurrent =
+              playing &&
               stageMode === "video" &&
               currentTime >= item.seconds &&
               currentTime < nextSec;
@@ -357,8 +462,18 @@ export function DocsMediaStage({ video }: { video: DocVideoConfig }) {
                   <span className="k-mono rounded bg-[var(--tile2)] px-1.5 py-0.5 text-[11px] text-[var(--accent)]">
                     {item.time}
                   </span>
-                  <span className="text-[11px] text-[var(--ink3)] group-hover:text-[var(--ink)]">
-                    {isCurrent ? "Playing" : "Jump →"}
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ink3)] group-hover:text-[var(--ink)]">
+                    {isCurrent ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="size-1.5 animate-pulse rounded-full bg-[var(--accent)]"
+                        />
+                        Playing
+                      </>
+                    ) : (
+                      "Jump →"
+                    )}
                   </span>
                 </div>
                 <div className="mt-1.5 text-xs font-semibold text-[var(--ink)]">
