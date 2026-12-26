@@ -13,8 +13,8 @@ const STORAGE_KEY = "kyren-landing-theme";
 const LEGACY_STORAGE_KEY = "zentro-landing-theme";
 
 export function useSiteTheme() {
-  const [mode, setMode] = useState<ThemeMode>("light");
-  const [sysDark, setSysDark] = useState(false);
+  const [mode, setMode] = useState<ThemeMode>("dark");
+  const [sysDark, setSysDark] = useState(true);
 
   useEffect(() => {
     try {

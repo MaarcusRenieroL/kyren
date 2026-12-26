@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { KyrenMark, ThemeSwitcher } from "./site-header";
+import { SiteContainer } from "./site-layout";
 import type { ThemeMode } from "./site-shell";
 
 const COLUMNS = [
@@ -44,7 +45,7 @@ export function SiteFooter({
 }) {
   return (
     <footer className="k-no-print border-t border-[var(--line)] bg-[var(--bg)] py-14 sm:py-16">
-      <div className="mx-auto max-w-[1200px] px-5 sm:px-8 lg:px-10">
+      <SiteContainer>
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
           <div className="flex flex-col justify-between gap-6">
             <div>
@@ -55,6 +56,16 @@ export function SiteFooter({
                 Fourteen integrated modules for projects, tasks, docs, chat,
                 tickets, HR, and payroll — under one workspace permission model.
               </p>
+              <Link
+                href="/status"
+                className="mt-4 inline-flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--tile)] px-3 py-1 text-xs text-[var(--ink2)] no-underline transition-colors hover:border-[var(--accent-border)] hover:text-[var(--ink)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="k-live-dot size-2 bg-[var(--green)] text-[var(--green)]"
+                />
+                All systems operational
+              </Link>
             </div>
             <div className="flex items-center gap-3">
               <ThemeSwitcher mode={mode} onChooseMode={onChooseMode} />
@@ -63,7 +74,7 @@ export function SiteFooter({
 
           {COLUMNS.map((col) => (
             <div key={col.heading}>
-              <h3 className="text-xs font-semibold tracking-wide text-[var(--ink3)] uppercase">
+              <h3 className="k-mono text-xs font-semibold tracking-wide text-[var(--ink3)] uppercase">
                 {col.heading}
               </h3>
               <ul className="mt-4 flex flex-col gap-2.5">
@@ -86,7 +97,7 @@ export function SiteFooter({
           <p>© {new Date().getFullYear()} Kyren. All rights reserved.</p>
           <p className="k-mono">14 modules · $0/seat · Cloud or self-hosted</p>
         </div>
-      </div>
+      </SiteContainer>
     </footer>
   );
 }
