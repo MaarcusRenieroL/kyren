@@ -281,6 +281,20 @@ export const meetingMutationsProcedures = {
       }),
     )
     .mutation(async ({ ctx, input }) => {
+      const enabled = await ctx.enabledModules();
+      if (!enabled.has("calendar")) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Calendar is not enabled for this organization.",
+        });
+      }
+      if (!(await ctx.permissions.can("calendar.view"))) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You do not have permission to view meetings.",
+        });
+      }
+
       const meeting = await visible(ctx, input.id);
       const description = `From the meeting "${meeting.title}".`;
       const uniqueTitles = [...new Set(input.titles)];

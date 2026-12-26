@@ -38,10 +38,13 @@ import {
 import { isoDate } from "../../zod-common";
 import {
   DAY,
+  MAX_CALENDAR_DATE,
+  MAX_EVENT_DURATION_DAYS,
   MAX_RANGE_DAYS,
   MAX_EVENTS,
   MAX_SERIES,
   MAX_ITEMS,
+  MIN_CALENDAR_DATE,
   uuid,
   procedure,
   eventInput,
@@ -54,6 +57,7 @@ import {
 } from "./helpers";
 import {
   occurrenceDay,
+  occurrenceEnd,
   occurrences,
   repeatKinds,
   type RepeatKind,
@@ -66,7 +70,10 @@ export const calendarQueriesProcedures = {
   ])
     .input(
       z
-        .object({ from: z.coerce.date(), to: z.coerce.date() })
+        .object({
+          from: z.coerce.date().min(MIN_CALENDAR_DATE).max(MAX_CALENDAR_DATE),
+          to: z.coerce.date().min(MIN_CALENDAR_DATE).max(MAX_CALENDAR_DATE),
+        })
         .refine(
           (value) =>
             value.to > value.from &&
@@ -120,8 +127,9 @@ export const calendarQueriesProcedures = {
                 isNull(calendarEvents.repeatUntil),
                 // "Until" is a local day, which west of UTC ends up to a day
                 // after the UTC date; its last occurrence may also run on
-                // past it by its own length.
-                sql`${calendarEvents.repeatUntil} >= (${input.from.toISOString()}::timestamp - (${calendarEvents.endsAt} - ${calendarEvents.startsAt}) - interval '1 day')::date`,
+                // past it by its own length (clamped to avoid Postgres date
+                // out-of-range errors on any legacy long-duration rows).
+                sql`${calendarEvents.repeatUntil} >= (${input.from.toISOString()}::timestamp - least(${calendarEvents.endsAt} - ${calendarEvents.startsAt}, interval '${sql.raw(String(MAX_EVENT_DURATION_DAYS))} days') - interval '1 day')::date`,
               ),
             ),
           )
@@ -149,13 +157,6 @@ export const calendarQueriesProcedures = {
               seriesEndsAt: event.endsAt.toISOString(),
             };
             const zone = event.allDay ? "UTC" : safeTimeZone(event.timeZone);
-            const startWall = zonedWall(event.startsAt, zone);
-            const endWall = zonedWall(event.endsAt, zone);
-            const daySpan = Math.round(
-              (Date.parse(`${endWall.day}T00:00:00Z`) -
-                Date.parse(`${startWall.day}T00:00:00Z`)) /
-                DAY,
-            );
             const starts = event.repeat
               ? occurrences(
                   {
@@ -169,39 +170,21 @@ export const calendarQueriesProcedures = {
                   },
                   input.from,
                   input.to,
-                  // At most one a day: daily is the most often a series repeats.
-                  MAX_RANGE_DAYS + 2,
+                  // Allow pre-range overlapping occurrences for multi-day daily series.
+                  MAX_RANGE_DAYS + MAX_EVENT_DURATION_DAYS + 2,
                 )
               : [event.startsAt];
 
             return starts.map((start) => {
-              let end: Date;
-              if (
-                !event.repeat ||
-                start.getTime() === event.startsAt.getTime()
-              ) {
-                end =
-                  start.getTime() === event.startsAt.getTime()
-                    ? event.endsAt
-                    : new Date(
-                        start.getTime() +
-                          (event.endsAt.getTime() - event.startsAt.getTime()),
-                      );
-              } else {
-                const occWall = zonedWall(start, zone);
-                const occEndDay = new Date(
-                  Date.parse(`${occWall.day}T00:00:00Z`) + daySpan * DAY,
-                )
-                  .toISOString()
-                  .slice(0, 10);
-                end = zonedInstant(occEndDay, endWall.msOfDay, zone);
-                if (end.getTime() < start.getTime()) {
-                  end = new Date(
-                    start.getTime() +
-                      (event.endsAt.getTime() - event.startsAt.getTime()),
-                  );
-                }
-              }
+              const end = occurrenceEnd(
+                {
+                  startsAt: event.startsAt,
+                  endsAt: event.endsAt,
+                  repeat: event.repeat as RepeatKind | null,
+                },
+                start,
+                zone,
+              );
               return {
                 ...base,
                 startsAt: start.toISOString(),

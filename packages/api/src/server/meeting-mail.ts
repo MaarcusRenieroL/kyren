@@ -1,5 +1,5 @@
 import { and, eq, ne } from "@kyren/db/drizzle";
-import { meetingAttendees, users } from "@kyren/db/schema";
+import { meetingAttendees, members, users } from "@kyren/db/schema";
 
 import type { db as database } from "@kyren/db";
 
@@ -44,6 +44,7 @@ registerJobHandler("meeting_mail", async (payload) => {
 
 type MeetingRow = {
   id: string;
+  organizationId: string;
   title: string;
   startsAt: Date;
   durationMinutes: number;
@@ -70,6 +71,13 @@ export async function mailMeeting(
     .select({ email: users.email, userId: users.id })
     .from(meetingAttendees)
     .innerJoin(users, eq(users.id, meetingAttendees.userId))
+    .innerJoin(
+      members,
+      and(
+        eq(members.userId, users.id),
+        eq(members.organizationId, meeting.organizationId),
+      ),
+    )
     .where(
       and(
         eq(meetingAttendees.meetingId, meeting.id),

@@ -9,7 +9,6 @@ import { aiAvailable, askClaude } from "../../chat-ai";
 import { actionItemsOf } from "../../meeting-actions";
 import { projectFromInput } from "../../resources";
 import { mailMeeting } from "../../meeting-mail";
-import { sendDueMeetingRemindersLazily } from "../../meeting-reminders";
 import {
   permissionProcedure,
   router,
@@ -72,8 +71,6 @@ export const meetingQueriesProcedures = {
   list: procedure("calendar.view")
     .input(z.object({ when: z.enum(["upcoming", "past"]) }))
     .query(async ({ ctx, input }) => {
-      await sendDueMeetingRemindersLazily(ctx.db, ctx.activeOrganization.id);
-
       const now = new Date();
       // Meetings last at most 8 hours, so that bounds what can still be running.
       const earliestRunning = new Date(now.getTime() - 480 * 60_000);
@@ -134,8 +131,9 @@ export const meetingQueriesProcedures = {
           { message: "Pick a range of up to two months." },
         ),
     )
-    .query(async ({ ctx, input }) =>
-      ctx.db
+    .query(async ({ ctx, input }) => {
+      const fromMs = Date.parse(input.from);
+      const rows = await ctx.db
         .select({
           id: meetings.id,
           title: meetings.title,
@@ -157,16 +155,17 @@ export const meetingQueriesProcedures = {
             eq(meetings.organizationId, ctx.activeOrganization.id),
             // Meetings last at most 8 hours, so one that began up to then
             // before the window may still run into it.
-            gte(
-              meetings.startsAt,
-              new Date(Date.parse(input.from) - 480 * 60_000),
-            ),
+            gte(meetings.startsAt, new Date(fromMs - 480 * 60_000)),
             lt(meetings.startsAt, new Date(input.to)),
           ),
         )
         .orderBy(asc(meetings.startsAt))
-        .limit(500),
-    ),
+        .limit(500);
+
+      return rows.filter(
+        (row) => row.startsAt.getTime() + row.durationMinutes * 60_000 > fromMs,
+      );
+    }),
 
   get: procedure("calendar.view")
     .input(z.object({ id: uuid }))

@@ -163,17 +163,39 @@ export const calendarSeriesProcedures = {
 
       if (day === occurrenceDay(event, event.startsAt)) {
         await ctx.db.transaction(async (tx) => {
+          const [current] = await tx
+            .select({
+              id: calendarEvents.id,
+              skipped: calendarEvents.skipped,
+            })
+            .from(calendarEvents)
+            .where(
+              and(
+                eq(calendarEvents.id, event.id),
+                eq(calendarEvents.organizationId, ctx.activeOrganization.id),
+              ),
+            )
+            .for("update")
+            .limit(1);
+
+          if (!current) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Event not found.",
+            });
+          }
+
           await tx
             .update(calendarEvents)
             .set({
               ...data,
-              skipped: nextSkippedFor(event.skipped),
+              skipped: nextSkippedFor(current.skipped),
               updatedAt: new Date(),
             })
-            .where(eq(calendarEvents.id, event.id));
+            .where(eq(calendarEvents.id, current.id));
           await ctx.audit.record(tx, {
             action: "calendar.event_updated",
-            target: { id: event.id, label: input.data.title },
+            target: { id: current.id, label: input.data.title },
           });
         });
 
@@ -242,12 +264,26 @@ export const calendarSeriesProcedures = {
 
       await ctx.db.transaction(async (tx) => {
         if (!hasRemaining) {
-          await tx
+          const [deleted] = await tx
             .delete(calendarEvents)
-            .where(eq(calendarEvents.id, event.id));
+            .where(
+              and(
+                eq(calendarEvents.id, event.id),
+                eq(calendarEvents.organizationId, ctx.activeOrganization.id),
+              ),
+            )
+            .returning({ id: calendarEvents.id });
+
+          if (!deleted) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Event not found.",
+            });
+          }
+
           await ctx.audit.record(tx, {
             action: "calendar.event_deleted",
-            target: { id: event.id, label: event.title },
+            target: { id: deleted.id, label: event.title },
           });
 
           return;
@@ -274,10 +310,26 @@ export const calendarSeriesProcedures = {
       const event = await manageable(ctx, input.id);
 
       await ctx.db.transaction(async (tx) => {
-        await tx.delete(calendarEvents).where(eq(calendarEvents.id, event.id));
+        const [deleted] = await tx
+          .delete(calendarEvents)
+          .where(
+            and(
+              eq(calendarEvents.id, event.id),
+              eq(calendarEvents.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .returning({ id: calendarEvents.id });
+
+        if (!deleted) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Event not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "calendar.event_deleted",
-          target: { id: event.id, label: event.title },
+          target: { id: deleted.id, label: event.title },
         });
       });
 

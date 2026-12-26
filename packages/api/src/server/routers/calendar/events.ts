@@ -100,23 +100,47 @@ export const calendarEventsProcedures = {
         { allDay: data.allDay, timeZone: event.timeZone },
         data.startsAt,
       );
-      const nextSkipped =
-        !data.repeat || data.repeat !== event.repeat
-          ? []
-          : event.skipped.filter(
-              (d) =>
-                d >= newStartDay &&
-                (!data.repeatUntil || d <= data.repeatUntil),
-            );
 
       await ctx.db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({
+            id: calendarEvents.id,
+            repeat: calendarEvents.repeat,
+            skipped: calendarEvents.skipped,
+          })
+          .from(calendarEvents)
+          .where(
+            and(
+              eq(calendarEvents.id, event.id),
+              eq(calendarEvents.organizationId, ctx.activeOrganization.id),
+            ),
+          )
+          .for("update")
+          .limit(1);
+
+        if (!current) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Event not found.",
+          });
+        }
+
+        const nextSkipped =
+          !data.repeat || data.repeat !== current.repeat
+            ? []
+            : current.skipped.filter(
+                (d) =>
+                  d >= newStartDay &&
+                  (!data.repeatUntil || d <= data.repeatUntil),
+              );
+
         await tx
           .update(calendarEvents)
           .set({ ...data, skipped: nextSkipped, updatedAt: new Date() })
-          .where(eq(calendarEvents.id, event.id));
+          .where(eq(calendarEvents.id, current.id));
         await ctx.audit.record(tx, {
           action: "calendar.event_updated",
-          target: { id: event.id, label: input.data.title },
+          target: { id: current.id, label: input.data.title },
         });
       });
 

@@ -21,11 +21,19 @@ import {
   repeatKinds,
   type RepeatKind,
 } from "../../recurrence";
-import { permissionProcedure, router, type OrganizationContext } from "../../trpc";
+import {
+  permissionProcedure,
+  router,
+  type OrganizationContext,
+} from "../../trpc";
 import { isoDate } from "../../zod-common";
 import { safeTimeZone, zonedDay } from "../../../time-zone";
 
 export const DAY = 86_400_000;
+/** Sensible calendar bounds so SQL date math and 4-digit ISO dates never overflow. */
+export const MIN_CALENDAR_DATE = new Date("1900-01-01T00:00:00.000Z");
+export const MAX_CALENDAR_DATE = new Date("2200-12-31T23:59:59.999Z");
+export const MAX_EVENT_DURATION_DAYS = 366;
 /** The longest span one list call may cover: a six-week month grid and its edges. */
 export const MAX_RANGE_DAYS = 62;
 /** One-off events, repeating series and occurrences one list call returns. */
@@ -43,7 +51,11 @@ export const eventColors = [
   "gray",
 ] as const;
 
-export const procedure = (permission: string, audit?: string[], also?: string[]) =>
+export const procedure = (
+  permission: string,
+  audit?: string[],
+  also?: string[],
+) =>
   permissionProcedure(permission, undefined, {
     module: "calendar",
     audit,
@@ -57,10 +69,22 @@ export const eventInput = z
     location: z.string().trim().max(300).nullable().default(null),
     color: z.enum(eventColors).default("blue"),
     allDay: z.boolean().default(false),
-    startsAt: z.coerce.date(),
-    endsAt: z.coerce.date(),
+    startsAt: z.coerce
+      .date()
+      .min(MIN_CALENDAR_DATE, "Pick a date in 1900 or later.")
+      .max(MAX_CALENDAR_DATE, "Pick a date in 2200 or earlier."),
+    endsAt: z.coerce
+      .date()
+      .min(MIN_CALENDAR_DATE, "Pick a date in 1900 or later.")
+      .max(MAX_CALENDAR_DATE, "Pick a date in 2200 or earlier."),
     repeat: z.enum(repeatKinds).nullable().default(null),
-    repeatUntil: isoDate.nullable().default(null),
+    repeatUntil: isoDate
+      .refine(
+        (d) => d >= "1900-01-01" && d <= "2200-12-31",
+        "Pick an end date between 1900 and 2200.",
+      )
+      .nullable()
+      .default(null),
     /**
      * The creator's IANA zone; repeats and "until" follow its clock. Kept from
      * creation: an edit from another zone does not move the series.
@@ -71,6 +95,15 @@ export const eventInput = z
     message: "The event can't end before it starts.",
     path: ["endsAt"],
   })
+  .refine(
+    (value) =>
+      value.endsAt.getTime() - value.startsAt.getTime() <=
+      MAX_EVENT_DURATION_DAYS * DAY,
+    {
+      message: `An event can't last longer than ${MAX_EVENT_DURATION_DAYS} days.`,
+      path: ["endsAt"],
+    },
+  )
   .refine((value) => value.repeat !== null || value.repeatUntil === null, {
     message: "Pick how often it repeats.",
     path: ["repeat"],
