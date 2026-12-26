@@ -1,11 +1,15 @@
 "use client";
 
-import { Label } from "@kyren/ui/shadcn/label";
-import { Checkbox } from "@kyren/ui/shadcn/checkbox";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { SearchIcon, XIcon } from "lucide-react";
+
 import { useTrpcClient } from "@kyren/api/react";
+import { Checkbox } from "@kyren/ui/shadcn/checkbox";
+import { Input } from "@kyren/ui/shadcn/input";
+import { Label } from "@kyren/ui/shadcn/label";
 import { toastError, toastSuccess } from "@kyren/ui/index";
+
 import { Shell, Loading, Stat, dateFormat, useAdminData } from "./admin-shell";
 
 export function AdminSecurity() {
@@ -17,8 +21,22 @@ export function AdminSecurity() {
   const [ai, setAi] = useState<boolean | null>(null);
   const aiEnabled = ai ?? data?.aiEnabled ?? false;
   const [savingAi, setSavingAi] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const filteredPrivileged = useMemo(() => {
+    if (!data) return [];
+    const needle = search.trim().toLowerCase();
+    if (!needle) return data.privileged;
+    return data.privileged.filter((person) =>
+      [person.name, person.email, person.role]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle),
+    );
+  }, [data, search]);
 
   async function changeAi(next: boolean) {
+    if (savingAi) return;
     setSavingAi(true);
     try {
       await trpc.organization.setAiPolicy.mutate({ enabled: next });
@@ -32,6 +50,7 @@ export function AdminSecurity() {
   }
 
   async function changePolicy(next: boolean) {
+    if (savingPolicy) return;
     setSavingPolicy(true);
     try {
       await trpc.organization.setTwoFactorPolicy.mutate({ required: next });
@@ -47,6 +66,11 @@ export function AdminSecurity() {
       setSavingPolicy(false);
     }
   }
+
+  const twoFactorPct =
+    data && data.memberCount > 0
+      ? Math.round((data.withTwoFactor / data.memberCount) * 100)
+      : 0;
 
   return (
     <Shell>
@@ -69,7 +93,10 @@ export function AdminSecurity() {
             />
           </dl>
 
-          <section aria-labelledby="policy" className="flex flex-col gap-2">
+          <section
+            aria-labelledby="policy"
+            className="flex flex-col gap-3 rounded-xl border border-hairline bg-surface p-4"
+          >
             <h2 id="policy" className="text-sm font-semibold text-ink">
               Two-factor sign-in
             </h2>
@@ -92,9 +119,18 @@ export function AdminSecurity() {
                 </span>
               </span>
             </Label>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-sunken">
+              <div
+                className="h-full rounded-full bg-primary transition-all"
+                style={{ width: `${twoFactorPct}%` }}
+              />
+            </div>
           </section>
 
-          <section aria-labelledby="ai" className="flex flex-col gap-2">
+          <section
+            aria-labelledby="ai"
+            className="flex flex-col gap-2 rounded-xl border border-hairline bg-surface p-4"
+          >
             <h2 id="ai" className="text-sm font-semibold text-ink">
               AI features
             </h2>
@@ -119,11 +155,35 @@ export function AdminSecurity() {
           </section>
 
           <section aria-labelledby="keys" className="flex flex-col gap-3">
-            <h2 id="keys" className="text-sm font-semibold text-ink">
-              Who can administer
-            </h2>
-            <ul className="divide-y divide-hairline rounded-xl border border-hairline">
-              {data.privileged.map((person) => (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="keys" className="text-sm font-semibold text-ink">
+                Who can administer
+              </h2>
+              {data.privileged.length > 3 ? (
+                <div className="relative w-full sm:w-64">
+                  <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-2" />
+                  <Input
+                    aria-label="Filter administrators"
+                    placeholder="Filter by name or email..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    className="h-8 pl-8 pr-7 text-xs"
+                  />
+                  {search ? (
+                    <button
+                      type="button"
+                      aria-label="Clear filter"
+                      onClick={() => setSearch("")}
+                      className="absolute top-1/2 right-2 -translate-y-1/2 text-ink-2 hover:text-ink"
+                    >
+                      <XIcon className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+            <ul className="divide-y divide-hairline rounded-xl border border-hairline bg-surface">
+              {filteredPrivileged.map((person) => (
                 <li
                   key={person.id}
                   className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
@@ -154,24 +214,25 @@ export function AdminSecurity() {
               <h2 id="stale" className="text-sm font-semibold text-ink">
                 Invitations still waiting
               </h2>
-              <ul className="divide-y divide-hairline rounded-xl border border-hairline">
+              <ul className="divide-y divide-hairline rounded-xl border border-hairline bg-surface">
                 {data.staleInvitations.map((invite) => (
                   <li
                     key={invite.id}
-                    className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
+                    className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
                   >
                     <span className="truncate text-ink">{invite.email}</span>
                     <span className="text-xs text-ink-3">
-                      sent {dateFormat.format(new Date(invite.createdAt))}
+                      {invite.role} ·{" "}
+                      {dateFormat.format(new Date(invite.createdAt))}
                     </span>
                   </li>
                 ))}
               </ul>
               <Link
-                href="/settings/organization/invitations"
-                className="text-sm text-ink-2 underline"
+                href="/settings/organization/members"
+                className="text-xs text-ink-2 underline-offset-4 hover:text-ink hover:underline"
               >
-                Manage invitations
+                Manage invitations in Members
               </Link>
             </section>
           ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import { FC, useCallback, useEffect, useMemo, useState } from "react";
-import { DownloadIcon } from "lucide-react";
+import { ChevronRightIcon, DownloadIcon, RotateCcwIcon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError } from "@kyren/ui/index";
@@ -168,22 +168,44 @@ export const AuditLog: FC = () => {
         </div>
       )}
 
-      <AuditFilterBar
-        search={search}
-        onSearchChange={setSearch}
-        actor={actor}
-        onActorChange={setActor}
-        actors={actors}
-        prefix={prefix}
-        onPrefixChange={setPrefix}
-        from={from}
-        onFromChange={setFrom}
-        to={to}
-        onToChange={setTo}
-        eventsCountText={
-          rows ? `${rows.length}${cursor ? "+" : ""} events` : ""
-        }
-      />
+      <div className="flex flex-col gap-2">
+        <AuditFilterBar
+          search={search}
+          onSearchChange={setSearch}
+          actor={actor}
+          onActorChange={setActor}
+          actors={actors}
+          prefix={prefix}
+          onPrefixChange={setPrefix}
+          from={from}
+          onFromChange={setFrom}
+          to={to}
+          onToChange={setTo}
+          eventsCountText={
+            rows ? `${rows.length}${cursor ? "+" : ""} events` : ""
+          }
+        />
+        {filtering ? (
+          <div className="flex items-center justify-end">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setActor(allValue);
+                setPrefix(allValue);
+                setFrom("");
+                setTo("");
+                setSearch("");
+              }}
+              className="h-7 gap-1.5 text-xs text-ink-2 hover:text-ink"
+            >
+              <RotateCcwIcon className="size-3" />
+              Clear filters
+            </Button>
+          </div>
+        ) : null}
+      </div>
 
       {!rows ? (
         <div className="flex flex-col gap-1" aria-busy="true">
@@ -203,15 +225,20 @@ export const AuditLog: FC = () => {
           }
         />
       ) : (
-        <div className="flex flex-col gap-3.5">
+        <div className="flex flex-col gap-4">
           {groups.map((group) => (
             <section
               key={group.label}
               aria-label={group.label}
-              className="flex flex-col"
+              className="tile flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface"
             >
-              <h3 className="eyebrow px-3 pt-2 pb-1.5">{group.label}</h3>
-              <ol aria-label="Events, newest first">
+              <h3 className="eyebrow border-b border-hairline bg-sunken/40 px-4 py-2.5">
+                {group.label}
+              </h3>
+              <ol
+                aria-label="Events, newest first"
+                className="divide-y divide-hairline/60"
+              >
                 {group.rows.map((row) => {
                   const actorLabel =
                     row.actorName ?? row.actorEmail ?? "System";
@@ -222,7 +249,7 @@ export const AuditLog: FC = () => {
                         variant="custom"
                         type="button"
                         onClick={() => setSelected(row)}
-                        className="flex min-h-12 w-full items-center gap-3 rounded-xl border-t border-hairline/60 px-3 py-2 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+                        className="group flex min-h-12 w-full items-center gap-3 px-4 py-2.5 text-left outline-none transition-colors hover:bg-hover/60 focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <time
                           dateTime={new Date(row.createdAt).toISOString()}
@@ -240,6 +267,10 @@ export const AuditLog: FC = () => {
                         <span className="hidden w-28 text-right font-mono text-xs text-ink-3 md:block">
                           {row.ip ?? ""}
                         </span>
+                        <ChevronRightIcon
+                          className="size-3.5 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100"
+                          aria-hidden="true"
+                        />
                       </Button>
                     </li>
                   );

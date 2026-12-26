@@ -76,14 +76,29 @@ export function Breakdown({
               {row.overdue ? `◆ ${row.overdue}` : 0}
             </span>
             <span role="cell" className="hidden w-36 md:block">
-              <span className="block h-1.5 overflow-hidden rounded-full bg-sunken">
-                <span
-                  className="block h-full rounded-full bg-success"
-                  style={{
-                    width: `${row.total ? Math.round((row.done / row.total) * 100) : 0}%`,
-                  }}
-                />
-              </span>
+              {(() => {
+                const pct = row.total
+                  ? Math.round((row.done / row.total) * 100)
+                  : 0;
+                const summary = `${pct}% complete (${row.done} of ${row.total} tasks)`;
+
+                return (
+                  <span
+                    role="progressbar"
+                    aria-valuenow={pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={summary}
+                    title={summary}
+                    className="block h-1.5 overflow-hidden rounded-full bg-sunken"
+                  >
+                    <span
+                      className="block h-full rounded-full bg-success"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </span>
+                );
+              })()}
             </span>
           </div>
         ))

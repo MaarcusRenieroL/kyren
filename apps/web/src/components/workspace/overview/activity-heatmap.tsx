@@ -73,6 +73,7 @@ export function DoneHeatmap({ data }: { data: OverviewData }) {
                   return (
                     <TableCell
                       key={day.key}
+                      title={`${row.name} · ${day.key}: ${count} ${count === 1 ? "task" : "tasks"} done`}
                       className={cn(
                         "px-0 py-0 h-8 rounded-sm text-center font-mono text-xs",
                         heatClass(count, max),

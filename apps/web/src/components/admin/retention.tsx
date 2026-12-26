@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import type { AppRouter } from "@kyren/api/server";
@@ -8,6 +14,7 @@ import type { inferRouterOutputs } from "@trpc/server";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 
 import { Shell } from "./admin-console";
 
@@ -35,12 +42,15 @@ export function Retention() {
   const [days, setDays] = useState<Record<string, string>>({});
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const reqIdRef = useRef(0);
 
   const load = useCallback(
     async (syncDays = true) => {
+      const reqId = ++reqIdRef.current;
       setLoadError(null);
       try {
         const next = await trpc.retention.get.query();
+        if (reqIdRef.current !== reqId) return;
 
         setState(next);
         if (syncDays) {
@@ -51,6 +61,7 @@ export function Retention() {
           );
         }
       } catch (error) {
+        if (reqIdRef.current !== reqId) return;
         const code = (error as { data?: { code?: string } } | null)?.data?.code;
         setLoadError(code === "FORBIDDEN" ? "forbidden" : "error");
       }
@@ -67,6 +78,7 @@ export function Retention() {
     done: string,
     syncDays = false,
   ) {
+    if (busy) return;
     setBusy(true);
 
     try {
@@ -83,16 +95,26 @@ export function Retention() {
   function savePolicy(type: (typeof kinds)[number]["type"]) {
     return (event: FormEvent) => {
       event.preventDefault();
+      if (busy) return;
 
       const value = (days[type] ?? "").trim();
+      let parsedDays: number | null = null;
+      if (value) {
+        const num = Number(value);
+        if (!Number.isInteger(num) || num < 30 || num > 3650) {
+          toastError("Enter between 30 and 3650 days, or leave empty.");
+          return;
+        }
+        parsedDays = num;
+      }
 
       void run(
         () =>
           trpc.retention.setPolicy.mutate({
             dataType: type,
-            days: value ? Number(value) : null,
+            days: parsedDays,
           }),
-        value ? "Retention saved" : "Kept forever",
+        parsedDays !== null ? "Retention saved" : "Kept forever",
         false,
       );
     };
@@ -101,11 +123,18 @@ export function Retention() {
   if (loadError) {
     return (
       <Shell>
-        <p role="alert" className="text-sm text-ink-2">
-          {loadError === "forbidden"
-            ? "You need permission to manage data retention."
-            : "Could not load retention settings."}
-        </p>
+        <div className="flex items-center gap-3">
+          <p role="alert" className="text-sm text-ink-2">
+            {loadError === "forbidden"
+              ? "You need permission to manage data retention."
+              : "Could not load retention settings."}
+          </p>
+          {loadError === "error" ? (
+            <Button size="sm" variant="outline" onClick={() => void load(true)}>
+              Retry
+            </Button>
+          ) : null}
+        </div>
       </Shell>
     );
   }
@@ -113,9 +142,16 @@ export function Retention() {
   if (!state) {
     return (
       <Shell>
-        <p role="status" className="text-sm text-ink-2">
-          Loading…
-        </p>
+        <div
+          role="status"
+          aria-label="Loading retention settings"
+          className="flex max-w-2xl flex-col gap-3"
+        >
+          <span className="sr-only">Loading retention settings…</span>
+          <Skeleton className="h-16 rounded-xl" />
+          <Skeleton className="h-16 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
+        </div>
       </Shell>
     );
   }
@@ -138,7 +174,8 @@ export function Retention() {
         {kinds.map((kind) => (
           <form
             key={kind.type}
-            className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline px-4 py-3 text-sm"
+            noValidate
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-surface px-4 py-3 text-sm"
             onSubmit={savePolicy(kind.type)}
           >
             <div className="min-w-48 flex-1">
@@ -170,7 +207,7 @@ export function Retention() {
           </form>
         ))}
 
-        <div className="rounded-xl border border-hairline px-4 py-3 text-sm">
+        <div className="rounded-xl border border-hairline bg-surface px-4 py-3 text-sm">
           <p className="font-medium text-ink">Legal hold</p>
           <p className="text-xs text-ink-2">
             While on, nothing is deleted by retention and nobody can be erased.
@@ -194,18 +231,19 @@ export function Retention() {
             </div>
           ) : (
             <form
+              noValidate
               className="mt-3 flex flex-wrap items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
-                if (!reason.trim()) return;
-                void run(
-                  () =>
-                    trpc.retention.setHold.mutate({
-                      on: true,
-                      reason: reason.trim(),
-                    }),
-                  "Legal hold placed",
-                );
+                if (busy || !reason.trim()) return;
+                const trimmedReason = reason.trim();
+                void run(async () => {
+                  await trpc.retention.setHold.mutate({
+                    on: true,
+                    reason: trimmedReason,
+                  });
+                  setReason("");
+                }, "Legal hold placed");
               }}
             >
               <Input
@@ -213,7 +251,7 @@ export function Retention() {
                 placeholder="Reason, e.g. case number"
                 maxLength={500}
                 disabled={!state}
-                className="w-72"
+                className="w-full sm:w-72"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />

@@ -30,7 +30,7 @@ export function ActivityTimeline({
       </div>
       {activity.length ? (
         <ol className="relative flex flex-col gap-4 before:absolute before:top-2 before:bottom-2 before:left-[4.5px] before:w-px before:bg-hairline">
-          {activity.slice(0, 7).map((item) => (
+          {activity.slice(0, 6).map((item) => (
             <li key={item.id} className="relative flex gap-3">
               <span
                 aria-hidden="true"
@@ -43,18 +43,27 @@ export function ActivityTimeline({
                       : "border border-ink-3",
                 )}
               />
-              <Link
-                href={item.href}
-                className="group flex min-w-0 flex-col"
-              >
-                <span className="text-sm group-hover:text-signal">
-                  <span className="font-medium">{item.user}</span>{" "}
-                  <span className="text-ink-2">{item.action}</span>
-                </span>
-                <span className="font-mono text-[11px] text-ink-3">
-                  {item.time}
-                </span>
-              </Link>
+              {item.href ? (
+                <Link href={item.href} className="group flex min-w-0 flex-col">
+                  <span className="text-sm group-hover:text-signal">
+                    <span className="font-medium">{item.user}</span>{" "}
+                    <span className="text-ink-2">{item.action}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-3">
+                    {item.time}
+                  </span>
+                </Link>
+              ) : (
+                <div className="flex min-w-0 flex-col">
+                  <span className="text-sm">
+                    <span className="font-medium">{item.user}</span>{" "}
+                    <span className="text-ink-2">{item.action}</span>
+                  </span>
+                  <span className="font-mono text-[11px] text-ink-3">
+                    {item.time}
+                  </span>
+                </div>
+              )}
             </li>
           ))}
         </ol>

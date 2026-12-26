@@ -48,6 +48,7 @@ type RoleOption = {
   id: string;
   name: string;
   scope: string;
+  systemKey?: string | null;
   organizationId: string;
 };
 
@@ -64,6 +65,7 @@ export const MemberAccessDialog: FC<Props> = ({
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [overrides, setOverrides] = useState<Override[]>([]);
   const [orgRoles, setOrgRoles] = useState<RoleOption[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
   const [roleId, setRoleId] = useState("");
   const [pendingKey, setPendingKey] = useState<string | null>(null);
 
@@ -76,9 +78,13 @@ export const MemberAccessDialog: FC<Props> = ({
 
     setAssignments((assignmentResult.data ?? []) as Assignment[]);
     setOverrides((overrideResult.data ?? []) as Override[]);
+    const allRoles = (roleResult.data ?? []) as RoleOption[];
+    setOrganizationId(allRoles[0]?.organizationId ?? "");
     setOrgRoles(
-      ((roleResult.data ?? []) as RoleOption[]).filter(
-        (role) => role.scope === "organization",
+      allRoles.filter(
+        (role) =>
+          role.scope === "organization" &&
+          !["owner", "admin", "member"].includes(role.systemKey ?? ""),
       ),
     );
   }, [trpc, userId]);
@@ -109,8 +115,6 @@ export const MemberAccessDialog: FC<Props> = ({
       setPendingKey(null);
     }
   };
-
-  const organizationId = orgRoles[0]?.organizationId ?? "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

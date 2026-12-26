@@ -169,10 +169,14 @@ export const RolesList: FC = () => {
         </div>
       ) : null}
 
-      <div role="table" aria-label="Roles" className="flex flex-col">
+      <div
+        role="table"
+        aria-label="Roles"
+        className="tile flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface"
+      >
         <div
           role="row"
-          className="flex h-9 items-center gap-3 border-b border-hairline px-3 font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase"
+          className="flex h-10 items-center gap-3 border-b border-hairline bg-sunken/40 px-4 font-mono text-[11px] tracking-[0.08em] text-ink-3 uppercase"
         >
           <span role="columnheader" className="min-w-0 flex-1">
             Role

@@ -1,6 +1,11 @@
 import type { FC } from "react";
 import Link from "next/link";
-import { CopyIcon, LockIcon, MoreHorizontalIcon, Trash2Icon } from "lucide-react";
+import {
+  CopyIcon,
+  LockIcon,
+  MoreHorizontalIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
   DropdownMenu,
@@ -44,7 +49,7 @@ export const RolesTableRow: FC<RolesTableRowProps> = ({
     <div
       role="row"
       data-testid={`role-row-${role.name}`}
-      className="relative flex min-h-[63px] items-center gap-3 border-b border-hairline/60 px-3 py-2 hover:bg-hover"
+      className="relative flex min-h-[63px] items-center gap-3 border-b border-hairline/60 px-4 py-2 transition-colors last:border-b-0 hover:bg-hover/60"
     >
       <span role="cell" className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-2">
@@ -88,9 +93,22 @@ export const RolesTableRow: FC<RolesTableRowProps> = ({
       </span>
       <span
         role="cell"
-        className="w-24 text-right font-mono text-sm text-ink-2"
+        className="flex w-28 flex-col items-end gap-1 text-right font-mono text-sm text-ink-2"
       >
-        {granted} / {total}
+        <span>
+          {granted} / {total}
+        </span>
+        <span
+          aria-hidden="true"
+          className="block h-1 w-16 overflow-hidden rounded-full bg-sunken"
+        >
+          <span
+            className="block h-full rounded-full bg-signal"
+            style={{
+              width: `${total ? Math.round((granted / total) * 100) : 0}%`,
+            }}
+          />
+        </span>
       </span>
       <span role="cell" className="relative z-[1] flex w-8 justify-end">
         {canClone || canRemove ? (

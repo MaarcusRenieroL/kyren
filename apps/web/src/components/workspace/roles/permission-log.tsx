@@ -158,13 +158,10 @@ export const PermissionLog: FC = () => {
                     </TableCell>
                     <TableCell>
                       <Collapsible role="group">
-                        <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-xs text-muted-foreground">
+                        <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] aria-expanded:before:rotate-90 cursor-pointer text-xs text-muted-foreground">
                           Before and after
                         </CollapsibleTrigger>
-                        <CollapsibleContent
-                          forceMount
-                          className="data-[state=closed]:hidden"
-                        >
+                        <CollapsibleContent>
                           <pre className="mt-2 max-w-md min-w-60 overflow-x-auto rounded bg-muted p-2 text-xs">
                             {JSON.stringify(
                               { before: item.before, after: item.after },

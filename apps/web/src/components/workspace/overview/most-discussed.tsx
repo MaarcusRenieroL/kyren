@@ -12,13 +12,14 @@ import { paths } from "~/src/lib/paths";
 type Row = { key: string; name: string; status: string; messages: number };
 
 /** The tasks people have talked about most in chat over the last 30 days. */
-export function MostDiscussed() {
+export function MostDiscussed({ enabled = true }: { enabled?: boolean }) {
   const trpc = useTrpcClient();
   const chat = useReachable("chat.view");
+  const canQuery = enabled && chat;
   const [rows, setRows] = useState<Row[] | null>(null);
 
   useEffect(() => {
-    if (!chat) return;
+    if (!canQuery) return;
 
     let live = true;
 
@@ -30,9 +31,9 @@ export function MostDiscussed() {
     return () => {
       live = false;
     };
-  }, [trpc, chat]);
+  }, [trpc, canQuery]);
 
-  if (!chat) return null;
+  if (!canQuery) return null;
 
   return (
     <section

@@ -20,10 +20,10 @@ export function AdminUsage() {
               Storage by uploader
             </h2>
             {data.uploaders.length ? (
-              <ul className="divide-y divide-hairline rounded-xl border border-hairline">
+              <ul className="divide-y divide-hairline rounded-xl border border-hairline bg-surface">
                 {data.uploaders.map((row) => (
                   <li
-                    key={row.name}
+                    key={row.userId}
                     className="flex items-center justify-between gap-4 px-4 py-3 text-sm"
                   >
                     <span className="truncate text-ink">{row.name}</span>

@@ -2,7 +2,13 @@ import type { ReactNode } from "react";
 import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import { cn } from "@kyren/ui/lib/utils";
 
-export function Pill({ children, tone }: { children: ReactNode; tone?: "bad" }) {
+export function Pill({
+  children,
+  tone,
+}: {
+  children: ReactNode;
+  tone?: "bad";
+}) {
   return (
     <span
       className={cn(
@@ -32,14 +38,16 @@ export function Change({
 }) {
   const diff = now - before;
 
-  if (diff === 0 && percent) {
+  if (diff === 0) {
     return <Pill>Same as last week</Pill>;
   }
 
   const value =
     percent && before > 0
       ? `${Math.round((Math.abs(diff) / before) * 100)}%`
-      : String(Math.abs(diff));
+      : percent && diff > 0
+        ? `+${diff}`
+        : String(Math.abs(diff));
   const Icon = diff < 0 ? ArrowDownIcon : ArrowUpIcon;
 
   return (

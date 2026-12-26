@@ -8,6 +8,7 @@ import type { AppRouter } from "@kyren/api/server";
 import type { inferRouterOutputs } from "@trpc/server";
 import { EmptyState } from "@kyren/ui/components/empty-state";
 import { PageHeader } from "@kyren/ui/components/page-header";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 
 export type Out = inferRouterOutputs<AppRouter>["admin"];
 
@@ -109,9 +110,15 @@ export function Loading({ failed }: { failed: boolean }) {
       description="Check your connection and reload the page."
     />
   ) : (
-    <p role="status" className="text-sm text-ink-2">
-      Loading…
-    </p>
+    <div role="status" aria-label="Loading" className="flex flex-col gap-3">
+      <span className="sr-only">Loading…</span>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Skeleton className="h-20 rounded-xl" />
+        <Skeleton className="h-20 rounded-xl" />
+        <Skeleton className="h-20 rounded-xl" />
+      </div>
+      <Skeleton className="h-44 rounded-xl" />
+    </div>
   );
 }
 
@@ -124,7 +131,7 @@ export const Stat = ({
   value: string;
   hint?: string;
 }) => (
-  <div className="rounded-xl border border-hairline p-4">
+  <div className="rounded-xl border border-hairline bg-surface p-4">
     <dt className="text-xs text-ink-2">{label}</dt>
     <dd className="font-mono text-xl text-ink">{value}</dd>
     {hint ? <dd className="text-xs text-ink-3">{hint}</dd> : null}
