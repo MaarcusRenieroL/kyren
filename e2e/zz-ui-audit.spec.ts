@@ -73,38 +73,98 @@ async function routes() {
   const mod = "tasks";
 
   const app = [
-    "/dashboard", "/overview", "/inbox", "/modules", `/modules/${mod}`,
-    "/projects", `/projects/${p.slug}`, `/projects/${p.slug}/settings/general`,
-    `/projects/${p.slug}/settings/access`, `/projects/${p.slug}/settings/danger`,
-    "/tasks", `/tasks/${t.key}`, "/tasks/goals", "/tasks/import", "/tasks/overview",
-    "/tasks/timesheet", "/tasks/trash",
-    "/docs", `/docs/${d.slug}`, "/docs/my-docs", "/docs/projects", "/docs/recent",
-    "/docs/search", "/docs/trash",
-    "/chat", `/chat/${c.name}`, "/chat/catch-up", "/chat/drafts", "/chat/mentions",
-    "/chat/saved", "/chat/search", "/chat/threads",
-    "/files", "/calendar", "/calendar/meetings", `/calendar/meetings/${m.id}`,
-    "/whiteboards", `/whiteboards/${wb.id}`, "/mail",
-    "/tickets", `/tickets/${tk.id}`,
-    "/hr", "/hr/import", "/hr/leave",
-    "/payroll", `/payroll/${pr.id}`,
-    "/admin", "/admin/api-keys", "/admin/network", "/admin/retention", "/admin/security",
-    "/admin/task-fields", "/admin/usage", "/admin/webhooks",
-    "/settings/account/profile", "/settings/account/security",
-    "/settings/account/notifications", "/settings/account/appearance",
-    "/settings/organization/general", "/settings/organization/members",
-    "/settings/organization/teams", `/settings/organization/teams/${team.id}`,
-    "/settings/organization/invitations", "/settings/organization/modules",
-    "/settings/organization/roles", `/settings/organization/roles/${role.id}`,
-    "/settings/organization/roles/assignments", "/settings/organization/roles/log",
-    "/settings/organization/roles/access-check", "/settings/organization/audit-log",
-    "/settings/organization/automations", "/settings/organization/danger",
-    "/platform", "/module-disabled",
+    "/dashboard",
+    "/overview",
+    "/inbox",
+    "/modules",
+    `/modules/${mod}`,
+    "/projects",
+    `/projects/${p.slug}`,
+    `/projects/${p.slug}/settings/general`,
+    `/projects/${p.slug}/settings/access`,
+    `/projects/${p.slug}/settings/danger`,
+    "/tasks",
+    `/tasks/${t.key}`,
+    "/tasks/goals",
+    "/tasks/import",
+    "/tasks/timesheet",
+    "/tasks/trash",
+    "/docs",
+    `/docs/${d.slug}`,
+    "/docs/my-docs",
+    "/docs/projects",
+    "/docs/recent",
+    "/docs/search",
+    "/docs/trash",
+    "/chat",
+    `/chat/${c.name}`,
+    "/chat/catch-up",
+    "/chat/drafts",
+    "/chat/mentions",
+    "/chat/saved",
+    "/chat/search",
+    "/chat/threads",
+    "/files",
+    "/calendar",
+    "/calendar/meetings",
+    `/calendar/meetings/${m.id}`,
+    "/whiteboards",
+    `/whiteboards/${wb.id}`,
+    "/mail",
+    "/tickets",
+    `/tickets/${tk.id}`,
+    "/hr",
+    "/hr/import",
+    "/hr/leave",
+    "/payroll",
+    `/payroll/${pr.id}`,
+    "/admin",
+    "/admin/api-keys",
+    "/admin/network",
+    "/admin/retention",
+    "/admin/security",
+    "/admin/task-fields",
+    "/admin/usage",
+    "/admin/webhooks",
+    "/settings/account/profile",
+    "/settings/account/security",
+    "/settings/account/notifications",
+    "/settings/account/appearance",
+    "/settings/organization/general",
+    "/settings/organization/members",
+    "/settings/organization/teams",
+    `/settings/organization/teams/${team.id}`,
+    "/settings/organization/invitations",
+    "/settings/organization/modules",
+    "/settings/organization/roles",
+    `/settings/organization/roles/${role.id}`,
+    "/settings/organization/roles/assignments",
+    "/settings/organization/roles/log",
+    "/settings/organization/roles/access-check",
+    "/settings/organization/audit-log",
+    "/settings/organization/automations",
+    "/settings/organization/danger",
+    "/platform",
+    "/module-disabled",
   ].filter((r) => !r.includes("undefined"));
   const open = [
-    "/", "/about", "/pricing", "/privacy", "/terms", "/cookies", "/security",
-    "/status", "/changelog", "/roadmap", "/auth/sign-in", "/auth/sign-up",
-    "/auth/forgot-password", "/auth/reset-password", "/auth/verify-email",
-    `/help/${org.slug}`, kb.slug ? `/help/${org.slug}/${kb.slug}` : "",
+    "/",
+    "/about",
+    "/pricing",
+    "/privacy",
+    "/terms",
+    "/cookies",
+    "/security",
+    "/status",
+    "/changelog",
+    "/roadmap",
+    "/auth/sign-in",
+    "/auth/sign-up",
+    "/auth/forgot-password",
+    "/auth/reset-password",
+    "/auth/verify-email",
+    `/help/${org.slug}`,
+    kb.slug ? `/help/${org.slug}/${kb.slug}` : "",
     "/maintenance",
   ].filter(Boolean);
 
@@ -116,11 +176,18 @@ const CHECKS = () => {
   const visible = (el: Element) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+    return (
+      r.width > 0 &&
+      r.height > 0 &&
+      s.visibility !== "hidden" &&
+      s.display !== "none"
+    );
   };
   const describe = (el: Element) =>
     `${el.tagName.toLowerCase()}${el.id ? "#" + el.id : ""}${
-      typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".") : ""
+      typeof el.className === "string"
+        ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".")
+        : ""
     } "${(el.textContent ?? "").trim().slice(0, 40)}"`;
   const all = [...document.querySelectorAll("body *")];
   const overflowing = all
@@ -138,7 +205,9 @@ const CHECKS = () => {
     })
     .slice(0, 8)
     .map(describe);
-  const unnamed = [...document.querySelectorAll("button, a[href], [role=button]")]
+  const unnamed = [
+    ...document.querySelectorAll("button, a[href], [role=button]"),
+  ]
     .filter((el) => visible(el))
     .filter((el) => {
       const name =
@@ -151,7 +220,9 @@ const CHECKS = () => {
     })
     .slice(0, 8)
     .map(describe);
-  const unlabeled = [...document.querySelectorAll("input:not([type=hidden]), textarea, select")]
+  const unlabeled = [
+    ...document.querySelectorAll("input:not([type=hidden]), textarea, select"),
+  ]
     .filter((el) => visible(el))
     .filter((el) => {
       const id = el.id;
@@ -163,9 +234,13 @@ const CHECKS = () => {
       );
     })
     .slice(0, 8)
-    .map((el) => `${describe(el)} placeholder=${el.getAttribute("placeholder")}`);
+    .map(
+      (el) => `${describe(el)} placeholder=${el.getAttribute("placeholder")}`,
+    );
   const ids = [...document.querySelectorAll("[id]")].map((el) => el.id);
-  const dupIds = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))].slice(0, 8);
+  const dupIds = [
+    ...new Set(ids.filter((id, i) => ids.indexOf(id) !== i)),
+  ].slice(0, 8);
   const broken = [...document.querySelectorAll("img")]
     .filter((img) => img.complete && img.naturalWidth === 0 && visible(img))
     .map((img) => img.getAttribute("src"))
@@ -186,7 +261,11 @@ const CHECKS = () => {
   const box = (el: Element) => el.getBoundingClientRect();
   const isSrOnly = (el: Element) => {
     const r = box(el);
-    return r.width <= 2 || r.height <= 2 || (el as HTMLElement).classList?.contains("sr-only");
+    return (
+      r.width <= 2 ||
+      r.height <= 2 ||
+      (el as HTMLElement).classList?.contains("sr-only")
+    );
   };
   const clippedReal = all
     .filter((el) => {
@@ -202,9 +281,11 @@ const CHECKS = () => {
     .slice(0, 8)
     .map(describe);
   // Controls and headings drawn on top of each other.
-  const solid = [...document.querySelectorAll(
-    "button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], h1, h2, h3",
-  )]
+  const solid = [
+    ...document.querySelectorAll(
+      "button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], h1, h2, h3",
+    ),
+  ]
     .filter((el) => visible(el) && !isSrOnly(el))
     .filter((el) => {
       const r = box(el);
@@ -214,9 +295,11 @@ const CHECKS = () => {
   const overlaps: string[] = [];
   for (let i = 0; i < solid.length && overlaps.length < 10; i++) {
     for (let j = i + 1; j < solid.length && overlaps.length < 10; j++) {
-      const a = solid[i]!, b = solid[j]!;
+      const a = solid[i]!,
+        b = solid[j]!;
       if (a.contains(b) || b.contains(a)) continue;
-      const ra = box(a), rb = box(b);
+      const ra = box(a),
+        rb = box(b);
       const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
       const h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
       if (w > 4 && h > 4) {
@@ -232,7 +315,11 @@ const CHECKS = () => {
   const squeezed = all
     .filter((el) => {
       if (!visible(el) || isSrOnly(el)) return false;
-      const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent ?? "").join(" ").trim();
+      const text = [...el.childNodes]
+        .filter((n) => n.nodeType === 3)
+        .map((n) => n.textContent ?? "")
+        .join(" ")
+        .trim();
       if (text.split(/\s+/).length < 6) return false;
       const r = box(el);
       const lh = parseFloat(getComputedStyle(el).lineHeight) || 20;
@@ -245,9 +332,13 @@ const CHECKS = () => {
     .filter((el) => !/(auto|scroll)/.test(getComputedStyle(el).overflowX))
     .slice(0, 4)
     .map(describe);
-  const rawText = [...new Set(
-    (document.body.innerText.match(/(undefined|NaN|\[object Object\]|enc:v1:|Invalid Date|null null)/g) ?? []),
-  )];
+  const rawText = [
+    ...new Set(
+      document.body.innerText.match(
+        /(undefined|NaN|\[object Object\]|enc:v1:|Invalid Date|null null)/g,
+      ) ?? [],
+    ),
+  ];
   return {
     hScroll: document.documentElement.scrollWidth > vw + 1,
     scrollWidth: document.documentElement.scrollWidth,
@@ -278,9 +369,16 @@ async function audit(
   const onConsole = (m: { type(): string; text(): string }) => {
     if (m.type() === "error") errors.push(m.text().slice(0, 200));
   };
-  const onError = (e: Error) => errors.push(`pageerror: ${e.message.slice(0, 200)}`);
+  const onError = (e: Error) =>
+    errors.push(`pageerror: ${e.message.slice(0, 200)}`);
   const onResponse = (r: { status(): number; url(): string }) => {
-    if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url().replace(/^https?:\/\/[^/]+/, "").slice(0, 120)}`);
+    if (r.status() >= 400)
+      failedRequests.push(
+        `${r.status()} ${r
+          .url()
+          .replace(/^https?:\/\/[^/]+/, "")
+          .slice(0, 120)}`,
+      );
   };
 
   page.on("console", onConsole);
@@ -290,23 +388,39 @@ async function audit(
   let status: number | null = null;
 
   try {
-    const res = await page.goto(route, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    const res = await page.goto(route, {
+      waitUntil: "domcontentloaded",
+      timeout: 30_000,
+    });
     status = res?.status() ?? null;
-    await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
+    await page
+      .waitForLoadState("networkidle", { timeout: 8_000 })
+      .catch(() => undefined);
   } catch (error) {
     errors.push(`goto: ${(error as Error).message.slice(0, 160)}`);
   }
 
-  const checks = await Promise.race([
+  const checks = (await Promise.race([
     page.evaluate(CHECKS),
-    new Promise((resolve) => setTimeout(() => resolve({ evalError: "timed out" }), 20_000)),
-  ]).catch((e) => ({ evalError: String(e) })) as Record<string, unknown>;
+    new Promise((resolve) =>
+      setTimeout(() => resolve({ evalError: "timed out" }), 20_000),
+    ),
+  ]).catch((e) => ({ evalError: String(e) }))) as Record<string, unknown>;
 
   page.off("console", onConsole);
   page.off("pageerror", onError);
   page.off("response", onResponse);
   console.log(`[audit] ${who} ${viewport} ${route}`);
-  findings.push({ who, viewport, route, status, finalUrl: page.url().replace(/^https?:\/\/[^/]+/, ""), errors, failedRequests, checks });
+  findings.push({
+    who,
+    viewport,
+    route,
+    status,
+    finalUrl: page.url().replace(/^https?:\/\/[^/]+/, ""),
+    errors,
+    failedRequests,
+    checks,
+  });
 }
 
 async function signedIn(
@@ -316,29 +430,47 @@ async function signedIn(
   size: { width: number; height: number },
   colorScheme: "light" | "dark",
 ) {
-  const context = await browser.newContext({ baseURL, viewport: size, colorScheme });
+  const context = await browser.newContext({
+    baseURL,
+    viewport: size,
+    colorScheme,
+  });
   const page = await context.newPage();
   const res = await page.request.post("/api/auth/sign-in/email", {
     data: { email, password: PASSWORD },
     headers: { origin: baseURL },
   });
 
-  if (!res.ok()) throw new Error(`sign-in failed for ${email}: ${res.status()}`);
+  if (!res.ok())
+    throw new Error(`sign-in failed for ${email}: ${res.status()}`);
 
   const active = await page.request.post("/api/auth/organization/set-active", {
     data: { organizationId: ORG },
     headers: { origin: baseURL },
   });
 
-  if (!active.ok()) throw new Error(`set-active failed for ${email}: ${active.status()}`);
+  if (!active.ok())
+    throw new Error(`set-active failed for ${email}: ${active.status()}`);
 
   return { context, page };
 }
 
 const views = [
-  { name: "phone", size: { width: 390, height: 844 }, scheme: "light" as const },
-  { name: "tablet", size: { width: 1024, height: 768 }, scheme: "light" as const },
-  { name: "desktop", size: { width: 1440, height: 900 }, scheme: "light" as const },
+  {
+    name: "phone",
+    size: { width: 390, height: 844 },
+    scheme: "light" as const,
+  },
+  {
+    name: "tablet",
+    size: { width: 1024, height: 768 },
+    scheme: "light" as const,
+  },
+  {
+    name: "desktop",
+    size: { width: 1440, height: 900 },
+    scheme: "light" as const,
+  },
   { name: "dark", size: { width: 1440, height: 900 }, scheme: "dark" as const },
 ];
 
@@ -352,29 +484,52 @@ async function state(
   open: (page: Page) => Promise<unknown>,
   findings: Finding[],
 ) {
-  await page.goto(route, { waitUntil: "domcontentloaded" }).catch(() => undefined);
-  await page.waitForLoadState("networkidle", { timeout: 8_000 }).catch(() => undefined);
+  await page
+    .goto(route, { waitUntil: "domcontentloaded" })
+    .catch(() => undefined);
+  await page
+    .waitForLoadState("networkidle", { timeout: 8_000 })
+    .catch(() => undefined);
 
   try {
     await Promise.race([
       open(page),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("opener timed out")), 6_000)),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("opener timed out")), 6_000),
+      ),
     ]);
     await page.waitForTimeout(400);
   } catch (error) {
     findings.push({
-      who, viewport: view, route: `${route} [${label}]`, status: null, finalUrl: page.url(),
-      errors: [`could not open: ${(error as Error).message.slice(0, 120)}`], failedRequests: [], checks: {},
+      who,
+      viewport: view,
+      route: `${route} [${label}]`,
+      status: null,
+      finalUrl: page.url(),
+      errors: [`could not open: ${(error as Error).message.slice(0, 120)}`],
+      failedRequests: [],
+      checks: {},
     });
     return;
   }
 
-  const checks = await Promise.race([
+  const checks = (await Promise.race([
     page.evaluate(CHECKS),
-    new Promise((resolve) => setTimeout(() => resolve({ evalError: "timed out" }), 20_000)),
-  ]).catch((e) => ({ evalError: String(e) })) as Record<string, unknown>;
+    new Promise((resolve) =>
+      setTimeout(() => resolve({ evalError: "timed out" }), 20_000),
+    ),
+  ]).catch((e) => ({ evalError: String(e) }))) as Record<string, unknown>;
   console.log(`[audit] ${who} ${view} ${route} [${label}]`);
-  findings.push({ who, viewport: view, route: `${route} [${label}]`, status: 200, finalUrl: page.url(), errors: [], failedRequests: [], checks });
+  findings.push({
+    who,
+    viewport: view,
+    route: `${route} [${label}]`,
+    status: 200,
+    finalUrl: page.url(),
+    errors: [],
+    failedRequests: [],
+    checks,
+  });
   await page.keyboard.press("Escape").catch(() => undefined);
 }
 
@@ -386,14 +541,24 @@ test("ui audit", async ({ browser, baseURL }) => {
 
   const findings: Finding[] = [];
   const { app, open } = await routes();
-  const save = () => writeFileSync(`${OUT}/report.json`, JSON.stringify(findings, null, 1));
+  const save = () =>
+    writeFileSync(`${OUT}/report.json`, JSON.stringify(findings, null, 1));
 
   for (const view of views) {
-    const people = view.name === "dark" ? ["priya@acme.test"] : ["priya@acme.test", "meilin@acme.test"];
+    const people =
+      view.name === "dark"
+        ? ["priya@acme.test"]
+        : ["priya@acme.test", "meilin@acme.test"];
 
     for (const email of people) {
       const who = email.split("@")[0]!;
-      const { context, page } = await signedIn(browser, baseURL!, email, view.size, view.scheme);
+      const { context, page } = await signedIn(
+        browser,
+        baseURL!,
+        email,
+        view.size,
+        view.scheme,
+      );
 
       for (const route of app) {
         await audit(page, who, view.name, route, findings);
@@ -401,8 +566,18 @@ test("ui audit", async ({ browser, baseURL }) => {
       }
 
       if (who === "priya") {
-        const states: Array<[string, string, (page: Page) => Promise<unknown>]> = [
-          ["/dashboard", "org-switcher", (p) => p.getByRole("button", { name: /^Organization:/ }).first().click()],
+        const states: Array<
+          [string, string, (page: Page) => Promise<unknown>]
+        > = [
+          [
+            "/dashboard",
+            "org-switcher",
+            (p) =>
+              p
+                .getByRole("button", { name: /^Organization:/ })
+                .first()
+                .click(),
+          ],
           ["/dashboard", "account-menu", click("Account menu")],
           ["/dashboard", "create-menu", click(/^Create/)],
           ["/dashboard", "command-palette", click("Open command palette")],
@@ -410,7 +585,11 @@ test("ui audit", async ({ browser, baseURL }) => {
           ["/tasks", "create-task", click("Create task")],
           ["/mail", "compose", click("Compose")],
           ["/calendar", "new-event", click("New event")],
-          ["/calendar/meetings", "schedule-meeting", click("Schedule a meeting")],
+          [
+            "/calendar/meetings",
+            "schedule-meeting",
+            click("Schedule a meeting"),
+          ],
           ["/hr", "add-person", click("Add person")],
           ["/hr/leave", "request-time-off", click("Request time off")],
           ["/settings/organization/members", "invite", click("Invite people")],
@@ -422,7 +601,11 @@ test("ui audit", async ({ browser, baseURL }) => {
         if (view.name === "phone") {
           states.push(["/dashboard", "nav-drawer", click("Open navigation")]);
         } else {
-          states.push(["/dashboard", "sidebar-collapsed", click("Toggle Sidebar")]);
+          states.push([
+            "/dashboard",
+            "sidebar-collapsed",
+            click("Toggle Sidebar"),
+          ]);
         }
 
         for (const [route, label, opener] of states) {
@@ -435,10 +618,15 @@ test("ui audit", async ({ browser, baseURL }) => {
     }
 
     if (view.name !== "dark") {
-      const context = await browser.newContext({ baseURL, viewport: view.size, colorScheme: view.scheme });
+      const context = await browser.newContext({
+        baseURL,
+        viewport: view.size,
+        colorScheme: view.scheme,
+      });
       const page = await context.newPage();
 
-      for (const route of open) await audit(page, "visitor", view.name, route, findings);
+      for (const route of open)
+        await audit(page, "visitor", view.name, route, findings);
       await context.close();
       save();
     }

@@ -49,12 +49,12 @@ test.describe("task overview @tasks @projects @dashboard", () => {
     await createTaskViaUi(page, taskB);
 
     // Organization B (active) sees only B's task.
-    await page.goto("/tasks/overview");
+    await page.goto("/tasks");
     await expect(page.getByText(taskB).first()).toBeVisible();
     await expect(page.getByText(taskA)).toHaveCount(0);
 
     await switchOrganization(page, orgA);
-    await page.goto("/tasks/overview");
+    await page.goto("/tasks");
     await expect(page.getByText(taskA).first()).toBeVisible();
     await expect(page.getByText(taskB)).toHaveCount(0);
   });
@@ -66,13 +66,9 @@ test.describe("task overview @tasks @projects @dashboard", () => {
       label: "emptyoverview",
       orgName: uniqueName("EmptyOverview"),
     });
-    await page.goto("/tasks/overview");
+    await page.goto("/tasks");
 
-    await expect(
-      page.getByText("No open tasks are assigned to you."),
-    ).toBeVisible();
-    await expect(page.getByText("Nothing is overdue.")).toBeVisible();
-    await expect(page.getByText("No task activity yet.")).toBeVisible();
+    await expect(page.getByText("No tasks yet")).toBeVisible();
   });
 });
 
@@ -163,7 +159,6 @@ test("the sidebar has one level and exactly one active item per route @tasks @pr
     ["/projects", "Projects", "All"],
     ["/projects?status=active", "Projects", "Active"],
     ["/tasks", "Tasks", "All tasks"],
-    ["/tasks/overview", "Tasks", "Overview"],
     ["/tasks?status=done", "Tasks", "Completed"],
     ["/docs", "Docs", null],
     ["/docs/recent", "Docs", "Recent"],
@@ -264,7 +259,6 @@ test("every page of a fresh account shows empty states without sample data @task
     "/dashboard",
     "/projects",
     "/tasks",
-    "/tasks/overview",
     "/docs",
     "/docs/my-docs",
     "/docs/recent",

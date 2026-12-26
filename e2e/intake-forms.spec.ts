@@ -11,7 +11,8 @@ test("a signed-out visitor fills in a public form and an agent finds the ticket 
   });
 
   await page.goto("/tickets");
-  await page.getByText("Intake forms").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Intake forms" }).click();
 
   const formName = uniqueName("Report a problem");
 
@@ -50,7 +51,7 @@ test("a signed-out visitor fills in a public form and an agent finds the ticket 
   await expect(form.getByText("We can't find that form")).toBeVisible();
   await visitor.close();
 
-  await page.reload();
+  await page.goto("/tickets");
   await page.getByRole("tab", { name: /^Unassigned/ }).click();
   await expect(page.getByText(new RegExp(topic))).toBeVisible();
 });

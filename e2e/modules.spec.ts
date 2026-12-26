@@ -53,7 +53,7 @@ test("an admin turns Tasks off and on; dependencies are enforced @settings", asy
   await expect(projectsSwitch).toBeEnabled();
   await expect(sidebarTasks).toHaveCount(0);
 
-  for (const path of ["/tasks", "/tasks/overview", "/tasks/PA-1"]) {
+  for (const path of ["/tasks", "/tasks/PA-1"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/module-disabled\?module=tasks/);
     await expect(

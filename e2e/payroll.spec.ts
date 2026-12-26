@@ -109,7 +109,7 @@ test("a new organization has no runs or salaries, and a run needs a salary first
   await expect(page.getByText("No pay runs yet")).toBeVisible();
 
   await page.getByRole("tab", { name: "Salaries" }).click();
-  await expect(page.getByText("No employees yet")).toBeVisible();
+  await expect(page.getByText("0 of 1")).toBeVisible();
 
   await hire(page, uniqueName("Ana"));
   await page.goto("/payroll");
@@ -253,18 +253,28 @@ test("a draft run can be deleted after a confirm, and a bad salary is refused @p
   await page.goto("/payroll");
   await page.getByRole("tab", { name: "Salaries" }).click();
   await page.getByLabel(`Annual salary for ${ana}`).fill("abc");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: ana })
+    .getByRole("button", { name: "Save" })
+    .click();
   await expect(page.getByText("Enter a salary")).toBeVisible();
 
   await setSalaryViaUi(page, ana, "48000");
   await createRun(page, "Throwaway");
 
-  page.once("dialog", (confirm) => void confirm.dismiss());
   await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await expect(page).toHaveURL(/\/payroll\/[0-9a-f-]{36}/);
 
-  acceptNextConfirm(page);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
   await expect(page).toHaveURL(/\/payroll$/);
   await expect(page.getByText("No pay runs yet")).toBeVisible();
 });

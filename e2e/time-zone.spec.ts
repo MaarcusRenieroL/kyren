@@ -58,12 +58,17 @@ test("Today counts work done since the viewer's midnight, not the server's @dash
     Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) -
     offset;
   const stamp = (at: number) => new Date(at).toISOString().replace("Z", "");
-  const backdate = (taskId: string, at: number) =>
-    query(
+  const backdate = async (taskId: string, at: number) => {
+    await query(
       `update "activityEvent" set "createdAt" = $1::timestamp
         where "targetId" = $2 and action = 'task.status_changed'`,
       [stamp(at), taskId],
     );
+    await query(`update task set "completedAt" = $1::timestamp where id = $2`, [
+      stamp(at),
+      taskId,
+    ]);
+  };
 
   await backdate(late.id, midnight - 60_000);
   await backdate(early.id, midnight + 60_000);

@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 import { query, trpcMutation, uniqueName } from "./helpers";
-import { acceptNextConfirm, orgWithMember } from "./people-helpers";
+import { orgWithMember } from "./people-helpers";
 
 const rulesIn = async (orgName: string) =>
   query<{ name: string; enabled: boolean; projectId: string | null }>(
@@ -51,15 +51,21 @@ test("an admin creates, pauses and deletes a project rule; members get no preset
     .poll(async () => (await rulesIn(team.orgName))[0]?.enabled)
     .toBe(false);
 
-  // Deleting asks first; dismissing keeps the rule.
-  page.once("dialog", (confirm) => void confirm.dismiss());
+  // Deleting asks first; cancelling keeps the rule.
   await page.getByRole("button", { name: `Delete ${ruleName}` }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await expect(
     page.getByRole("button", { name: `Delete ${ruleName}` }),
   ).toBeVisible();
 
-  acceptNextConfirm(page);
   await page.getByRole("button", { name: `Delete ${ruleName}` }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete" })
+    .click();
   await expect.poll(async () => (await rulesIn(team.orgName)).length).toBe(0);
 
   // Org-wide presets are for admins only.

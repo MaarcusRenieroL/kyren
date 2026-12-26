@@ -12,7 +12,8 @@ test("a customer follows and answers their ticket through a private link, signed
 
   // A ticket arrives by email.
   await page.goto("/tickets");
-  await page.getByText("Email to ticket").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Email to ticket" }).click();
   await page.getByRole("button", { name: "Turn on" }).click();
 
   const address = await page
@@ -30,7 +31,7 @@ test("a customer follows and answers their ticket through a private link, signed
   });
 
   // The agent opens it and finds the customer's link.
-  await page.reload();
+  await page.goto("/tickets");
   await page.getByRole("tab", { name: /^Unassigned/ }).click();
   await page.getByText(subject).click();
 
@@ -48,7 +49,9 @@ test("a customer follows and answers their ticket through a private link, signed
 
   await portal.getByLabel("Reply").fill("Any update?");
   await portal.getByRole("button", { name: "Send reply" }).click();
-  await expect(portal.getByRole("listitem").filter({ hasText: "Any update?" })).toBeVisible();
+  await expect(
+    portal.getByRole("listitem").filter({ hasText: "Any update?" }),
+  ).toBeVisible();
 
   // A wrong link reveals nothing.
   await portal.goto("/support/" + "0".repeat(64));

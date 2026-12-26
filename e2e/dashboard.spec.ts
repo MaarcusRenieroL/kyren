@@ -149,13 +149,11 @@ test("a member without tasks.update_own can start neither the timer (API) nor th
   ).toBeVisible();
 
   const start = team.member.getByRole("button", { name: /^Start/ });
+  const markDone = team.member.getByRole("button", { name: /^Mark done/ });
 
-  // Start on Today first moves the task to in progress; the server refuses
-  // that change, so the timer is never reached, and Today says so.
-  await start.click();
-  await expect(
-    team.member.getByText("Could not start the task").first(),
-  ).toBeVisible();
+  // Focus controls are disabled when the viewer cannot update the task.
+  await expect(start).toBeDisabled();
+  await expect(markDone).toBeDisabled();
 
   await expect(
     team.member.getByRole("main").getByText(/Running since/),
@@ -255,6 +253,34 @@ test("an admin whose role lost private projects doesn't see them on Overview @da
   await team.member.goto("/overview");
   await expect(team.member.getByText(openName).first()).toBeVisible();
   await expect(team.member.getByText(secretName)).toHaveCount(0);
+
+  await team.close();
+});
+
+test("pulling an unassigned task from Focus assigns it to you and queues it @dashboard", async ({
+  page,
+  browser,
+}) => {
+  const team = await orgWithMember(browser, page, "dash-pull-next");
+  const project = await createProject(page, "Unassigned pool");
+  const taskName = uniqueName("Grab me");
+
+  const created = await trpcMutation<{ key: string }>(page, "task.createTask", {
+    projectId: project.id,
+    name: taskName,
+  });
+
+  await team.member.goto("/dashboard");
+  const pullButton = team.member.getByRole("button", {
+    name: new RegExp(`Pull ${created.key}`),
+  });
+
+  await expect(pullButton).toBeVisible();
+  await pullButton.click();
+
+  await expect(
+    team.member.getByRole("link", { name: taskName }).first(),
+  ).toBeVisible();
 
   await team.close();
 });

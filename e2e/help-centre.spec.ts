@@ -12,14 +12,16 @@ test("a published article appears on the public help centre, a draft does not @t
   const org = { slug: orgName.toLowerCase().replace(/[^a-z0-9]+/g, "-") };
 
   await page.goto("/tickets");
-  await page.getByText("Help articles").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Help articles" }).click();
 
   const published = uniqueName("Reset password");
   const draft = uniqueName("Secret draft");
 
   await page.getByLabel("Article title").fill(published);
   await page.getByLabel("Article text").fill("Open Settings > Security.");
-  await page.getByLabel("Status").selectOption("published");
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Published" }).click();
   await page.getByRole("button", { name: "Add article" }).click();
   await expect(
     page.getByRole("button", { name: published, exact: true }),
@@ -57,7 +59,8 @@ test("an edited article keeps its earlier version, which can be restored @ticket
   });
 
   await page.goto("/tickets");
-  await page.getByText("Help articles").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Help articles" }).click();
 
   const title = uniqueName("Billing FAQ");
 
@@ -100,10 +103,12 @@ test("a trashed article leaves the help centre and comes back on restore @ticket
   const title = uniqueName("Refund policy");
 
   await page.goto("/tickets");
-  await page.getByText("Help articles").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Help articles" }).click();
   await page.getByLabel("Article title").fill(title);
   await page.getByLabel("Article text").fill("Refunds within 30 days.");
-  await page.getByLabel("Status").selectOption("published");
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Published" }).click();
   await page.getByRole("button", { name: "Add article" }).click();
   await page
     .getByRole("button", { name: `Move ${title} to the trash` })
@@ -137,7 +142,8 @@ test("a saved reply is written once and inserted into a ticket reply with the cu
   });
 
   await page.goto("/tickets");
-  await page.getByText("Saved replies", { exact: true }).click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Saved replies", exact: true }).click();
   await page.getByLabel("Saved reply title").fill("Refund sent");
   await page
     .getByLabel("Saved reply text")
@@ -149,6 +155,7 @@ test("a saved reply is written once and inserted into a ticket reply with the cu
 
   const subject = uniqueName("Double charge");
 
+  await page.getByRole("main").getByRole("link", { name: "Tickets" }).click();
   await page.getByRole("button", { name: "New ticket" }).first().click();
 
   const dialog = page.getByRole("dialog");
@@ -158,9 +165,8 @@ test("a saved reply is written once and inserted into a ticket reply with the cu
   await dialog.getByRole("button", { name: "Create ticket" }).click();
   await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}/);
 
-  await page
-    .getByLabel("Insert a saved reply")
-    .selectOption({ label: "Refund sent" });
+  await page.getByRole("combobox", { name: "Insert a saved reply" }).click();
+  await page.getByRole("option", { name: "Refund sent" }).click();
   await expect(page.getByLabel("Reply", { exact: true })).toHaveValue(
     `Hi Rin, your refund for ${subject} is sent.`,
   );

@@ -11,7 +11,8 @@ test("an admin turns on email to ticket and a posted email becomes a ticket @tic
   });
 
   await page.goto("/tickets");
-  await page.getByText("Email to ticket").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Email to ticket" }).click();
   await page.getByRole("button", { name: "Turn on" }).click();
 
   const address = await page
@@ -39,7 +40,7 @@ test("an admin turns on email to ticket and a posted email becomes a ticket @tic
   expect(await again.json()).toMatchObject({ status: "duplicate" });
 
   // Nobody owns it yet, so it waits in Unassigned.
-  await page.reload();
+  await page.goto("/tickets");
   await page.getByRole("tab", { name: /^Unassigned/ }).click();
   await expect(page.getByText(subject)).toHaveCount(1);
 

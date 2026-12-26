@@ -28,19 +28,22 @@ async function addPerson(
     await dialog.getByLabel("Department").fill(fields.department);
   if (fields.location)
     await dialog.getByLabel("Location").fill(fields.location);
-  if (fields.status)
-    await dialog.getByLabel("Status").selectOption(fields.status);
-  if (fields.account)
-    await dialog.getByLabel("Sign-in account").selectOption({
-      label: fields.account,
-    });
+  if (fields.status) {
+    const label = fields.status === "on_leave" ? "On leave" : "Active";
+    await dialog.getByRole("combobox", { name: "Status" }).click();
+    await page.getByRole("option", { name: label }).click();
+  }
+  if (fields.account) {
+    await dialog.getByRole("combobox", { name: "Sign-in account" }).click();
+    await page.getByRole("option", { name: fields.account }).click();
+  }
 
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(fields.name).first()).toBeVisible();
 }
 
-test("the directory starts empty and a manager adds, edits and removes people @hr", async ({
+test("the directory lists the org creator and a manager adds, edits and removes people @hr", async ({
   page,
 }) => {
   await registerWithOrganization(page, {
@@ -49,8 +52,10 @@ test("the directory starts empty and a manager adds, edits and removes people @h
   });
 
   await page.goto("/hr");
-  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
-  await expect(page.getByText("No one here yet")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "People", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByText("1 of 1")).toBeVisible();
 
   const ana = uniqueName("Ana Silva");
   const ben = uniqueName("Ben Okafor");
@@ -67,11 +72,11 @@ test("the directory starts empty and a manager adds, edits and removes people @h
     department: "Design",
     location: "Lagos",
   });
-  await expect(page.getByText("2 of 2")).toBeVisible();
+  await expect(page.getByText("3 of 3")).toBeVisible();
 
   // Search and the department filter.
   await page.getByLabel("Search people").fill("Lagos");
-  await expect(page.getByText("1 of 2")).toBeVisible();
+  await expect(page.getByText("1 of 3")).toBeVisible();
   await expect(page.getByText(ana)).toHaveCount(0);
   await page.getByLabel("Search people").fill("nobody-here");
   await expect(page.getByText("Nothing matches")).toBeVisible();
@@ -88,20 +93,25 @@ test("the directory starts empty and a manager adds, edits and removes people @h
 
   const dialog = page.getByRole("dialog");
 
-  await dialog.getByLabel("Reports to").selectOption({ label: ana });
-  await dialog.getByLabel("Status").selectOption("on_leave");
+  await dialog.getByRole("combobox", { name: "Reports to" }).click();
+  await page.getByRole("option", { name: ana }).click();
+  await dialog.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "On leave" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(`Reports to ${ana}`)).toBeVisible();
-  await expect(page.getByText("On leave")).toBeVisible();
+  await expect(
+    page.getByRole("listitem").filter({ hasText: ben }).getByText("On leave"),
+  ).toBeVisible();
 
   // A person cannot be their own manager: the option is not offered.
   await page.getByRole("button", { name: `Edit ${ana}` }).click();
-  await expect(
-    page.getByRole("dialog").getByLabel("Reports to").locator("option", {
-      hasText: ana,
-    }),
-  ).toHaveCount(0);
+  await page
+    .getByRole("dialog")
+    .getByRole("combobox", { name: "Reports to" })
+    .click();
+  await expect(page.getByRole("option", { name: ana })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Cancel" })
@@ -109,19 +119,25 @@ test("the directory starts empty and a manager adds, edits and removes people @h
 
   // Removing asks first.
   await page.getByRole("button", { name: `Edit ${ben}` }).click();
-  page.once("dialog", (confirm) => void confirm.dismiss());
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Remove" })
     .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  page.once("dialog", (confirm) => void confirm.accept());
   await page
     .getByRole("dialog")
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await page
+    .getByRole("alertdialog")
     .getByRole("button", { name: "Remove" })
     .click();
   await expect(page.getByText(ben)).toHaveCount(0);
-  await expect(page.getByText("1 of 1")).toBeVisible();
+  await expect(page.getByText("2 of 2")).toBeVisible();
 });
 
 test("the form validates the name and email @hr", async ({ page }) => {
@@ -145,27 +161,34 @@ test("the form validates the name and email @hr", async ({ page }) => {
   await expect(dialog.getByRole("alert")).toContainText("email");
 });
 
-test("an account can be linked to one person only @hr", async ({
+test("org members are automatically listed and unlinked members can be synced @hr", async ({
   page,
   browser,
 }) => {
   const team = await orgWithMember(browser, page, "hrlink");
 
-  await addPerson(page, {
-    name: team.memberName,
-    account: `${team.memberName} (${team.memberEmail})`,
-  });
+  await page.goto("/hr");
+  await expect(page.getByText(team.ownerName)).toBeVisible();
+  await expect(
+    page.getByText("1 organization member isn't in the directory yet."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Sync workspace members" }).click();
+  await expect(page.getByText(team.memberName)).toBeVisible();
 
-  // The linked account is no longer offered for a second person.
+  // Already-linked accounts are not offered for a new person.
   await page.getByRole("button", { name: "Add person" }).first().click();
 
-  const options = page
+  await page
     .getByRole("dialog")
-    .getByLabel("Sign-in account")
-    .locator("option");
-
-  await expect(options.filter({ hasText: team.memberEmail })).toHaveCount(0);
-  await expect(options.filter({ hasText: team.ownerEmail })).toHaveCount(1);
+    .getByRole("combobox", { name: "Sign-in account" })
+    .click();
+  await expect(
+    page.getByRole("option").filter({ hasText: team.memberEmail }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("option").filter({ hasText: team.ownerEmail }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await team.close();
 });
@@ -176,19 +199,13 @@ test("time off: a member requests, cancels and re-requests; a manager approves a
 }) => {
   const team = await orgWithMember(browser, page, "hrleave");
 
-  // Without an employee record there is nothing to request against.
+  // Sync the directly-added member into HR first.
+  await page.goto("/hr");
+  await page.getByRole("button", { name: "Sync workspace members" }).click();
+  await expect(page.getByText(team.memberName)).toBeVisible();
+
   await team.member.goto("/hr/leave");
   await expect(team.member.getByText("No requests")).toBeVisible();
-  await expect(
-    team.member.getByRole("button", { name: "Request time off" }),
-  ).toHaveCount(0);
-
-  await addPerson(page, {
-    name: team.memberName,
-    account: `${team.memberName} (${team.memberEmail})`,
-  });
-
-  await team.member.goto("/hr/leave");
   await team.member
     .getByRole("button", { name: "Request time off" })
     .first()
@@ -212,14 +229,16 @@ test("time off: a member requests, cancels and re-requests; a manager approves a
   await expect(dialog).toHaveCount(0);
   await expect(team.member.getByText("5 days")).toBeVisible();
   await expect(team.member.getByText("Family trip")).toBeVisible();
-  await expect(team.member.getByText("pending")).toBeVisible();
+  await expect(team.member.getByText("pending", { exact: true })).toBeVisible();
   // A member cannot decide their own request.
   await expect(
     team.member.getByRole("button", { name: "Approve" }),
   ).toHaveCount(0);
 
   await team.member.getByRole("button", { name: "Cancel" }).click();
-  await expect(team.member.getByText("cancelled")).toBeVisible();
+  await expect(
+    team.member.getByText("cancelled", { exact: true }),
+  ).toBeVisible();
 
   // Request again for the manager to decide.
   for (const [start, end, outcome] of [
@@ -247,13 +266,17 @@ test("time off: a member requests, cancels and re-requests; a manager approves a
   }
 
   await page.reload();
-  await expect(page.getByText("approved")).toBeVisible();
-  await expect(page.getByText("rejected")).toBeVisible();
+  await expect(page.getByText("approved", { exact: true })).toBeVisible();
+  await expect(page.getByText("rejected", { exact: true })).toBeVisible();
 
   // The member sees only their own requests, with the decisions.
   await team.member.reload();
-  await expect(team.member.getByText("approved")).toBeVisible();
-  await expect(team.member.getByText("rejected")).toBeVisible();
+  await expect(
+    team.member.getByText("approved", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    team.member.getByText("rejected", { exact: true }),
+  ).toBeVisible();
 
   const decided = await query<{ action: string }>(
     `select action from "activityEvent" where action = 'leave.decided'
@@ -308,7 +331,9 @@ test("HR pages pass accessibility checks and fit a phone @hr", async ({
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/hr");
-  await expect(page.getByRole("heading", { name: "People" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "People", level: 1 }),
+  ).toBeVisible();
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -326,6 +351,16 @@ test("an empty directory offers one Add person button, in the empty state @hr", 
   });
 
   await page.goto("/hr");
+  await page.getByRole("button", { name: /^Edit / }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Remove" })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove" })
+    .click();
+
   await expect(page.getByText("No one here yet")).toBeVisible();
   await expect(
     page.getByRole("main").getByRole("button", { name: "Add person" }),

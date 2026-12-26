@@ -175,7 +175,7 @@ test("a template adds its frames and notes in one go, and Present walks them @wh
   const boardId = await newBoard(page, uniqueName("Retro board"));
 
   await page.getByRole("button", { name: "Templates" }).click();
-  await page.getByRole("button", { name: /Retrospective/ }).click();
+  await page.getByRole("menuitem", { name: /Retrospective/ }).click();
 
   await expect
     .poll(
@@ -277,7 +277,9 @@ test("the board overview moves the view and can be hidden @whiteboards", async (
   await newBoard(page, uniqueName("Map board"));
   await drawWith(page, "Rectangle", [400, 200]);
 
-  const overview = page.getByRole("img", { name: "Map of the whole board" });
+  const overview = page.getByRole("application", {
+    name: /Map of the whole board/,
+  });
   const shape = page.getByTestId("shape-rect");
 
   await expect(overview).toBeVisible();

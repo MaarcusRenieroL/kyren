@@ -9,6 +9,8 @@ test("an admin turns on automatic assignment for a teammate @tickets", async ({
   const team = await orgWithMember(browser, page, "ticket-assign");
 
   await page.goto("/tickets");
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Automatic assignment" }).click();
 
   // The settings panel is a disclosure (a "group"); scope to it, since the
   // email panel has a "Turn on" button too.
@@ -16,7 +18,7 @@ test("an admin turns on automatic assignment for a teammate @tickets", async ({
     .getByRole("group")
     .filter({ hasText: "Automatic assignment" });
 
-  await panel.getByText("Automatic assignment · off").click();
+  await expect(panel.getByText("Automatic assignment · off")).toBeVisible();
   await panel.getByRole("checkbox", { name: team.memberName }).check();
   await panel
     .getByRole("radio", { name: "Whoever has the fewest open tickets" })
@@ -35,7 +37,6 @@ test("an admin turns on automatic assignment for a teammate @tickets", async ({
 
   // The choice is still selected after a reload.
   await page.reload();
-  await panel.getByText("Automatic assignment · on").click();
   await expect(
     panel.getByRole("radio", { name: "Whoever has the fewest open tickets" }),
   ).toBeChecked();

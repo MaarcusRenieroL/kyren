@@ -9,11 +9,12 @@ import {
   registerWithOrganization,
   uniqueName,
 } from "./helpers";
-import {
-  acceptNextConfirm,
-  expectNoSeriousA11yIssues,
-  orgWithMember,
-} from "./people-helpers";
+import { expectNoSeriousA11yIssues, orgWithMember } from "./people-helpers";
+
+async function pickSelect(page: Page, label: string, option: string | RegExp) {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: option }).click();
+}
 
 async function newTicket(
   page: Page,
@@ -57,8 +58,12 @@ test("the queue is empty at first, and new tickets are numbered SUP-1, SUP-2 @ti
   });
   await expect(page.getByText("SUP-1", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("3-D Secure retry fails.")).toBeVisible();
-  await expect(page.getByLabel("Status")).toHaveValue("open");
-  await expect(page.getByLabel("Assignee")).toHaveValue("");
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText(
+    "Open",
+  );
+  await expect(page.getByRole("combobox", { name: "Assignee" })).toContainText(
+    "Unassigned",
+  );
 
   await newTicket(page, {
     subject: uniqueName("Invoice copy"),
@@ -138,8 +143,11 @@ test("views, counts, search and assignment move tickets between queues @tickets"
 
   // Assign Alpha to the signed-in owner: it leaves Unassigned, enters My tickets.
   await page.getByRole("link", { name: new RegExp(alpha) }).click();
-  await page.getByLabel("Assignee").selectOption({ index: 1 });
-  await expect(page.getByLabel("Assignee")).not.toHaveValue("");
+  await page.getByRole("combobox", { name: "Assignee" }).click();
+  await page.getByRole("option").nth(1).click();
+  await expect(
+    page.getByRole("combobox", { name: "Assignee" }),
+  ).not.toContainText("Unassigned");
 
   await page.goto("/tickets");
   await expect(
@@ -157,10 +165,14 @@ test("views, counts, search and assignment move tickets between queues @tickets"
 
   // Priority and status changes show in the queue.
   await page.getByRole("link", { name: new RegExp(alpha) }).click();
-  await page.getByLabel("Priority").selectOption("urgent");
-  await expect(page.getByLabel("Priority")).toHaveValue("urgent");
-  await page.getByLabel("Status").selectOption("spam");
-  await expect(page.getByLabel("Status")).toHaveValue("spam");
+  await pickSelect(page, "Priority", "Urgent");
+  await expect(page.getByRole("combobox", { name: "Priority" })).toContainText(
+    "Urgent",
+  );
+  await pickSelect(page, "Status", "Spam");
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText(
+    "Spam",
+  );
 
   await page.goto("/tickets");
   await page.getByRole("tab", { name: /^Spam/ }).click();
@@ -192,7 +204,9 @@ test("replies park a ticket as pending, notes stay internal, resolving stamps it
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(page.getByText("Check with finance")).toBeVisible();
   await expect(page.getByText(/internal note/).first()).toBeVisible();
-  await expect(page.getByLabel("Status")).toHaveValue("open");
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText(
+    "Open",
+  );
 
   await page.getByRole("radio", { name: "Reply", exact: true }).click();
   await page
@@ -200,10 +214,14 @@ test("replies park a ticket as pending, notes stay internal, resolving stamps it
     .fill("Refunds take 3 to 5 days.");
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Refunds take 3 to 5 days.")).toBeVisible();
-  await expect(page.getByLabel("Status")).toHaveValue("pending");
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText(
+    "Pending",
+  );
 
-  await page.getByLabel("Status").selectOption("resolved");
-  await expect(page.getByLabel("Status")).toHaveValue("resolved");
+  await pickSelect(page, "Status", "Resolved");
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText(
+    "Resolved",
+  );
 
   const [row] = await query<{ resolvedAt: Date | null }>(
     `select "resolvedAt" from ticket where subject = $1`,
@@ -216,8 +234,10 @@ test("replies park a ticket as pending, notes stay internal, resolving stamps it
   await page.goto("/tickets");
   await page.getByRole("tab", { name: /^Resolved/ }).click();
   await page.getByRole("link", { name: new RegExp(subject) }).click();
-  await page.getByLabel("Status").selectOption("open");
-  await expect(page.getByLabel("Status")).toHaveValue("open");
+  await pickSelect(page, "Status", "Open");
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText(
+    "Open",
+  );
 
   await expect
     .poll(async () => {
@@ -281,12 +301,18 @@ test("deleting a ticket asks first, then removes it @tickets", async ({
 
   await newTicket(page, { subject, requester: "Acme" });
 
-  page.once("dialog", (dialog) => void dialog.dismiss());
   await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   await expect(page).toHaveURL(/\/tickets\/[0-9a-f-]{36}/);
 
-  acceptNextConfirm(page);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete ticket" })
+    .click();
   await expect(page).toHaveURL(/\/tickets$/);
 
   const rows = await query(`select 1 from ticket where subject = $1`, [
@@ -322,7 +348,9 @@ test("members work tickets but cannot delete them, and tickets stay in their org
     .getByRole("textbox", { name: "Reply", exact: true })
     .fill("On it");
   await team.member.getByRole("button", { name: "Send reply" }).click();
-  await expect(team.member.getByLabel("Status")).toHaveValue("pending");
+  await expect(
+    team.member.getByRole("combobox", { name: "Status" }),
+  ).toContainText("Pending");
   await expect(
     team.member.getByRole("button", { name: "Delete", exact: true }),
   ).toHaveCount(0);
@@ -349,8 +377,11 @@ test("members work tickets but cannot delete them, and tickets stay in their org
   await expect(strangerPage.getByText("Ticket not found")).toBeVisible();
   await stranger.close();
 
-  acceptNextConfirm(page);
   await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete ticket" })
+    .click();
   await expect(page).toHaveURL(/\/tickets$/);
 
   await team.close();
@@ -367,8 +398,10 @@ test("ticket changes are audited and the module can be switched off @tickets", a
   const subject = uniqueName("Audited ticket");
 
   await newTicket(page, { subject, requester: "Acme" });
-  await page.getByLabel("Priority").selectOption("high");
-  await expect(page.getByLabel("Priority")).toHaveValue("high");
+  await pickSelect(page, "Priority", "High");
+  await expect(page.getByRole("combobox", { name: "Priority" })).toContainText(
+    "High",
+  );
 
   await expect
     .poll(async () => {
@@ -446,7 +479,8 @@ test("an admin sets a response target and the ticket shows when it is answered i
   });
 
   await page.goto("/tickets");
-  await page.getByText("Response targets").click();
+  await page.getByRole("main").getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("tab", { name: "Response targets" }).click();
   await page.getByLabel("Normal first answer, hours").fill("1");
   await page.getByLabel("Normal resolved, hours").fill("4");
   await page.getByRole("button", { name: "Save Normal targets" }).click();

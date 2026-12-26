@@ -7,26 +7,14 @@ test("a member sees their annual leave balance and can't request past it @hr", a
   browser,
 }) => {
   const team = await orgWithMember(browser, page, "leave-balance");
-  const [member] = await query<{ id: string }>(
-    `select m.id from member m join "user" u on u.id = m."userId"
-      join organization o on o.id = m."organizationId"
-      where u.email = $1 and o.name = $2`,
-    [team.memberEmail, team.orgName],
-  );
+  await trpcMutation(page, "hr.syncMembers", {});
 
-  await trpcMutation(page, "hr.create", {
-    name: team.memberName,
-    email: null,
-    jobTitle: "Engineer",
-    department: null,
-    location: null,
-    status: "active",
-    startDate: null,
-    endDate: null,
-    managerId: null,
-    memberId: member!.id,
-    annualLeaveDays: 2,
-  });
+  await page.goto("/hr");
+  await page.getByRole("button", { name: `Edit ${team.memberName}` }).click();
+  const setupDialog = page.getByRole("dialog", { name: "Edit person" });
+  await setupDialog.getByLabel("Annual leave days").fill("2");
+  await setupDialog.getByRole("button", { name: "Save" }).click();
+  await expect(setupDialog).toHaveCount(0);
 
   await team.member.goto("/hr/leave");
   await expect(team.member.getByText("2 of 2 days")).toBeVisible();
@@ -73,8 +61,9 @@ test("a member sees their annual leave balance and can't request past it @hr", a
   // Switched to monthly accrual: only this year's months so far are earned.
   await page.getByRole("button", { name: `Edit ${team.memberName}` }).click();
   await dialog
-    .getByLabel("Annual leave is earned")
-    .selectOption({ label: "A twelfth each month" });
+    .getByRole("combobox", { name: "Annual leave is earned" })
+    .click();
+  await page.getByRole("option", { name: "A twelfth each month" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toHaveCount(0);
 

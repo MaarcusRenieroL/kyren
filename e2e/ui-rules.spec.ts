@@ -156,7 +156,6 @@ test("no screen shows more than one filled primary button @ui", async ({
     "/dashboard",
     "/overview",
     "/tasks",
-    "/tasks/overview",
     "/projects",
     "/docs",
     "/docs/my-docs",

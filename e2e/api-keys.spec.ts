@@ -40,8 +40,11 @@ test("an admin makes an API key, reads data with it, and revoking it cuts access
     404,
   );
 
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "Revoke Zapier" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Revoke" })
+    .click();
   await expect(page.getByText("No keys yet.")).toBeVisible();
 
   expect((await request.get("/api/v1/projects", { headers })).status()).toBe(

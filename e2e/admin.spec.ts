@@ -18,7 +18,7 @@ test("the overview shows totals, a setup checklist and recent actions @admin", a
 
   await page.goto("/admin");
   await expect(
-    page.getByRole("heading", { name: "Administration" }),
+    page.getByRole("heading", { name: "Administration", level: 1 }),
   ).toBeVisible();
 
   const members = page.locator("dl > div").filter({ hasText: "Members" });
@@ -68,7 +68,7 @@ test("usage and security pages report real figures @admin", async ({
 
   await page.goto("/admin/usage");
   await expect(
-    page.getByRole("heading", { name: "Administration" }),
+    page.getByRole("heading", { name: "Administration", level: 1 }),
   ).toBeVisible();
   await expect(page.getByText("No files have been uploaded.")).toBeVisible();
   await expect(
@@ -222,7 +222,7 @@ test("administration pages pass accessibility checks and fit a phone @admin", as
   for (const path of ["/admin", "/admin/usage", "/admin/security"]) {
     await page.goto(path);
     await expect(
-      page.getByRole("heading", { name: "Administration" }),
+      page.getByRole("heading", { name: "Administration", level: 1 }),
     ).toBeVisible();
     await expect(page.getByText("Loading…")).toHaveCount(0);
     await expectNoSeriousA11yIssues(page, path);

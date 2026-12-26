@@ -73,8 +73,11 @@ test("only the author edits a comment; the author or a doc editor deletes it @do
 
   await page.reload();
   comments = await openComments(page);
-  acceptNextConfirm(page);
   await comments.getByRole("button", { name: /^Delete comment by/ }).click();
+  await page
+    .getByRole("dialog", { name: "Delete comment" })
+    .getByRole("button", { name: "Delete" })
+    .click();
   await expect(comments.getByText("Intro needs 2026 numbers")).toHaveCount(0);
   await expect(comments.getByText("No open comments")).toBeVisible();
 
@@ -106,7 +109,7 @@ test("an earlier version comes back from the history panel @docs", async ({
 
   await page.getByRole("button", { name: "Show version history" }).click();
 
-  const history = page.getByRole("complementary", {
+  const history = page.getByRole("dialog", {
     name: "Document version history",
   });
 

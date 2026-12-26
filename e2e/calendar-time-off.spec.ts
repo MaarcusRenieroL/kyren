@@ -9,25 +9,7 @@ test("approved time off shows on the calendar and opens HR @calendar @hr", async
   browser,
 }) => {
   const team = await orgWithMember(browser, page, "time-off");
-  const [member] = await query<{ id: string }>(
-    `select m.id from member m join "user" u on u.id = m."userId"
-      join organization o on o.id = m."organizationId"
-      where u.email = $1 and o.name = $2`,
-    [team.memberEmail, team.orgName],
-  );
-
-  await trpcMutation(page, "hr.create", {
-    name: team.memberName,
-    email: null,
-    jobTitle: "Engineer",
-    department: null,
-    location: null,
-    status: "active",
-    startDate: null,
-    endDate: null,
-    managerId: null,
-    memberId: member!.id,
-  });
+  await trpcMutation(page, "hr.syncMembers", {});
 
   // A week from today always holds weekdays and starts in this month's view.
   const start = new Date();
