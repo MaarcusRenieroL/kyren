@@ -6,7 +6,11 @@ const PADDING = 32;
 
 /** Turns a file URL into a data URL, so an exported picture carries its images. */
 async function inline(url: string) {
-  const blob = await (await fetch(url)).blob();
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch image (${response.status})`);
+  }
+  const blob = await response.blob();
 
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -21,7 +25,12 @@ async function inline(url: string) {
  * A standalone SVG of the board's drawing layer, cropped to `area`, with the
  * theme's colours written in and images embedded.
  */
-export async function boardSvg(layer: SVGGElement, area: Box, dark: boolean) {
+export async function boardSvg(
+  layer: SVGGElement,
+  area: Box,
+  dark: boolean,
+  selectedIds?: Set<string>,
+) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const width = area.w + PADDING * 2;
   const height = area.h + PADDING * 2;
@@ -49,6 +58,14 @@ export async function boardSvg(layer: SVGGElement, area: Box, dark: boolean) {
   const copy = layer.cloneNode(true) as SVGGElement;
 
   copy.removeAttribute("transform");
+  if (selectedIds) {
+    for (const node of Array.from(copy.querySelectorAll("[data-el-id]"))) {
+      const id = node.getAttribute("data-el-id");
+      if (!id || !selectedIds.has(id)) {
+        node.remove();
+      }
+    }
+  }
   svg.appendChild(copy);
 
   for (const image of Array.from(copy.querySelectorAll("image"))) {
@@ -67,8 +84,18 @@ export async function boardSvg(layer: SVGGElement, area: Box, dark: boolean) {
 }
 
 /** The same picture as a PNG, at twice the size for sharp text. */
-export async function boardPng(layer: SVGGElement, area: Box, dark: boolean) {
-  const { markup, width, height } = await boardSvg(layer, area, dark);
+export async function boardPng(
+  layer: SVGGElement,
+  area: Box,
+  dark: boolean,
+  selectedIds?: Set<string>,
+) {
+  const { markup, width, height } = await boardSvg(
+    layer,
+    area,
+    dark,
+    selectedIds,
+  );
   const url = URL.createObjectURL(
     new Blob([markup], { type: "image/svg+xml;charset=utf-8" }),
   );
@@ -112,5 +139,5 @@ export function download(blob: Blob, name: string) {
   link.href = url;
   link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -27,24 +27,36 @@ export function TaskPicker({
 }) {
   const trpc = useTrpcClient();
   const [tasks, setTasks] = useState<PickedTask[] | null>(null);
+  const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!open) return;
 
+    let cancelled = false;
     setQuery("");
+    setFailed(false);
     trpc.task.getTasksByOrgId
       .query({})
-      .then((rows) =>
+      .then((rows) => {
+        if (cancelled) return;
         setTasks(
           rows.map((row) => ({
             key: row.key,
             name: row.name,
             status: row.status,
           })),
-        ),
-      )
-      .catch(() => setTasks([]));
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setFailed(true);
+        setTasks([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, trpc]);
 
   const shown = useMemo(() => {
@@ -79,6 +91,10 @@ export function TaskPicker({
         {tasks === null ? (
           <p role="status" className="text-sm text-ink-2">
             Loading tasks…
+          </p>
+        ) : failed ? (
+          <p role="alert" className="text-sm text-danger-text">
+            Could not load tasks.
           </p>
         ) : shown.length ? (
           <ul className="max-h-72 divide-y divide-hairline overflow-y-auto rounded-lg border border-hairline">

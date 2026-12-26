@@ -82,12 +82,21 @@ export function handlePointerMove({
   if (drag.kind === "pen") {
     const el = latest.current.find((one) => one.id === drag.id);
     if (!el) return;
+    const pts = el.points ?? [];
+    if (pts.length >= 6000) return;
+    const nx = p.x - el.x;
+    const ny = p.y - el.y;
+    if (pts.length >= 2) {
+      const dx = nx - pts[pts.length - 2]!;
+      const dy = ny - pts[pts.length - 1]!;
+      if (dx * dx + dy * dy < 2.25) return;
+    }
 
     commit(
       latest.current.map((one) =>
         one.id === drag.id
           ? touch(one, {
-              points: [...(one.points ?? []), p.x - one.x, p.y - one.y],
+              points: [...pts, nx, ny],
             })
           : one,
       ),

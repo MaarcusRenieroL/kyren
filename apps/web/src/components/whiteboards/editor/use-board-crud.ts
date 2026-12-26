@@ -49,6 +49,7 @@ export function useBoardCrud({
 
   const replace = useCallback(
     (changed: El[], record = true) => {
+      if (!changed.length) return;
       const map = new Map(changed.map((el) => [el.id, el]));
       commit(
         latest.current.map((el) => map.get(el.id) ?? el),
@@ -109,11 +110,11 @@ export function useBoardCrud({
   const removeSelected = useCallback(() => {
     if (!selected.length) return;
     const gone = new Set(selected);
-    replace(
-      latest.current
-        .filter((el) => gone.has(el.id) && !el.locked)
-        .map((el) => touch(el, { deleted: true })),
-    );
+    const updates = latest.current
+      .filter((el) => gone.has(el.id) && !el.locked)
+      .map((el) => touch(el, { deleted: true }));
+    if (!updates.length) return;
+    replace(updates);
     setSelected([]);
   }, [selected, replace, latest, setSelected]);
 
@@ -133,8 +134,8 @@ export function useBoardCrud({
   }, [selection]);
 
   const paste = useCallback(
-    (offset = 24) => {
-      if (!clipboard.current.length) return;
+    (offset = 24): boolean => {
+      if (!clipboard.current.length) return false;
       const ids = new Map(clipboard.current.map((el) => [el.id, newId()]));
       const groups = new Map<string, string>();
 
@@ -160,6 +161,7 @@ export function useBoardCrud({
               : undefined,
         })),
       );
+      return true;
     },
     [add],
   );
@@ -188,7 +190,10 @@ export function useBoardCrud({
   );
 
   const lock = useCallback(
-    (on: boolean) => replace(selection.map((el) => touch(el, { locked: on }))),
+    (on: boolean) => {
+      if (!selection.length) return;
+      replace(selection.map((el) => touch(el, { locked: on })));
+    },
     [selection, replace],
   );
 

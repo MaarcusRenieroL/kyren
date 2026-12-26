@@ -1,7 +1,13 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { bounds, type Box, type El } from "../canvas/model";
 import { wrap } from "../canvas/shape";
-import { handles, type Drag, type Handle, type Other, type View } from "./editor-types";
+import {
+  handles,
+  type Drag,
+  type Handle,
+  type Other,
+  type View,
+} from "./editor-types";
 import { handlePoint, personColour } from "./editor-geometry";
 
 export function EditorCanvasOverlays({
@@ -26,7 +32,11 @@ export function EditorCanvasOverlays({
   allLocked: boolean;
   drag: Drag | null;
   startResize: (event: ReactPointerEvent, handle: Handle) => void;
-  startEndDrag: (event: ReactPointerEvent, linear: El, which: "start" | "end") => void;
+  startEndDrag: (
+    event: ReactPointerEvent,
+    linear: El,
+    which: "start" | "end",
+  ) => void;
   others: Other[];
 }) {
   return (
@@ -91,7 +101,7 @@ export function EditorCanvasOverlays({
               );
             })
           : null}
-        {canEdit && linearSingle && !drag
+        {canEdit && linearSingle && !linearSingle.locked && !drag
           ? (["start", "end"] as const).map((which) => {
               const points = linearSingle.points ?? [];
               const q =
@@ -101,12 +111,8 @@ export function EditorCanvasOverlays({
                       y: linearSingle.y + (points[1] ?? 0),
                     }
                   : {
-                      x:
-                        linearSingle.x +
-                        (points[points.length - 2] ?? 0),
-                      y:
-                        linearSingle.y +
-                        (points[points.length - 1] ?? 0),
+                      x: linearSingle.x + (points[points.length - 2] ?? 0),
+                      y: linearSingle.y + (points[points.length - 1] ?? 0),
                     };
 
               return (
@@ -133,9 +139,7 @@ export function EditorCanvasOverlays({
           >
             <rect
               width={280}
-              height={
-                44 + wrap(openComment.text ?? "", 252, 14).length * 18
-              }
+              height={44 + wrap(openComment.text ?? "", 252, 14).length * 18}
               rx={10}
               fill="var(--canvas)"
               stroke="var(--line)"

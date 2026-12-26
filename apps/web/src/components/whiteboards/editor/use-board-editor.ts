@@ -80,6 +80,7 @@ export function useBoardEditor({ id }: { id: string }) {
     editing,
     drag,
     latest,
+    remote,
     setView,
     svgRef,
   });
@@ -142,6 +143,15 @@ export function useBoardEditor({ id }: { id: string }) {
     setSelected([]);
     if (index !== null && frames[index]) mutations.fit(bounds(frames[index]));
   };
+
+  useEffect(() => {
+    if (presenting === null) return;
+    if (frames.length === 0) {
+      setPresenting(null);
+    } else if (presenting >= frames.length) {
+      setPresenting(frames.length - 1);
+    }
+  }, [presenting, frames.length]);
 
   useBoardHotkeys({
     ready: state === "ready",

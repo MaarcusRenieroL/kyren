@@ -35,7 +35,9 @@ export function startMove({
     if (ids.includes(el.id) && !el.locked) moving.set(el.id, el);
   }
 
-  for (const frame of [...moving.values()].filter((el) => el.type === "frame")) {
+  for (const frame of [...moving.values()].filter(
+    (el) => el.type === "frame",
+  )) {
     const box = bounds(frame);
     for (const el of all) {
       if (!el.locked && el.id !== frame.id && contains(box, bounds(el))) {
@@ -89,8 +91,8 @@ export function handlePointerDown({
   style: BoardStyle;
   viewerName: string;
   commit: (els: El[], record?: boolean) => void;
-}) {
-  if (editing) return;
+}): boolean {
+  if (editing) return false;
   (event.target as Element).setPointerCapture?.(event.pointerId);
   const p = toBoard(event);
 
@@ -107,10 +109,14 @@ export function handlePointerDown({
       vx: view.x,
       vy: view.y,
     });
-    return;
+    return true;
   }
 
-  if (!canEdit) return;
+  if (!canEdit) {
+    const hit = topAt(shown, p, 8 / view.k);
+    setSelected(hit?.type === "comment" ? [hit.id] : []);
+    return true;
+  }
 
   if (tool === "select") {
     const hit = topAt(shown, p, 8 / view.k);
@@ -130,7 +136,7 @@ export function handlePointerDown({
       if (!event.shiftKey) setSelected([]);
       setDrag({ kind: "marquee", from: p, to: p, additive: event.shiftKey });
     }
-    return;
+    return true;
   }
 
   const x = snap(p.x, grid);
@@ -161,7 +167,7 @@ export function handlePointerDown({
   if (tool === "pen") {
     commit([...latest.current, { ...base, points: [0, 0] }], false);
     setDrag({ kind: "pen", id: elId });
-    return;
+    return true;
   }
 
   if (tool === "line" || tool === "arrow") {
@@ -184,9 +190,10 @@ export function handlePointerDown({
       false,
     );
     setDrag({ kind: "end", id: elId, which: "end" });
-    return;
+    return true;
   }
 
   commit([...latest.current, base], false);
   setDrag({ kind: "draw", id: elId, from: { x, y } });
+  return true;
 }

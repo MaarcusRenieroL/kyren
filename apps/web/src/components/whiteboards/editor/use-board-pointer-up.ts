@@ -9,7 +9,7 @@ import {
   type El,
   type Point,
 } from "../canvas/model";
-import { route } from "../canvas/geometry";
+import { route, topAt } from "../canvas/geometry";
 import type { Drag, Tool, View } from "./editor-types";
 
 export function handlePointerUp({
@@ -95,7 +95,7 @@ export function handlePointerUp({
 
   if (finished.kind === "end") {
     const p = toBoard(event);
-    const over = topAtLinear(
+    const over = topAt(
       live(latest.current).filter((one) => !isLinear(one) && one.id !== el.id),
       p,
       4 / view.k,
@@ -173,21 +173,4 @@ export function handlePointerUp({
   if (el.type === "text" || el.type === "sticky" || el.type === "comment") {
     setEditing({ id: el.id, text: "" });
   }
-}
-
-function topAtLinear(elements: El[], p: Point, tolerance: number): El | null {
-  for (let i = elements.length - 1; i >= 0; i--) {
-    const el = elements[i];
-    if (!el) continue;
-    const b = bounds(el);
-    if (
-      p.x >= b.x - tolerance &&
-      p.x <= b.x + b.w + tolerance &&
-      p.y >= b.y - tolerance &&
-      p.y <= b.y + b.h + tolerance
-    ) {
-      return el;
-    }
-  }
-  return null;
 }

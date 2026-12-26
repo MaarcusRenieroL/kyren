@@ -111,27 +111,31 @@ export function useBoardPointer({
       return;
     }
     activePointerId.current = event.pointerId;
-    handlePointerDown({
-      event,
-      editing,
-      toBoard,
-      tool,
-      space,
-      presenting,
-      setDrag,
-      view,
-      canEdit,
-      shown,
-      withGroup,
-      selected,
-      setSelected,
-      latest,
-      history,
-      grid,
-      style,
-      viewerName,
-      commit,
-    });
+    if (
+      !handlePointerDown({
+        event,
+        editing,
+        toBoard,
+        tool,
+        space,
+        presenting,
+        setDrag,
+        view,
+        canEdit,
+        shown,
+        withGroup,
+        selected,
+        setSelected,
+        latest,
+        history,
+        grid,
+        style,
+        viewerName,
+        commit,
+      })
+    ) {
+      activePointerId.current = null;
+    }
   }
 
   function onMove(event: ReactPointerEvent<SVGSVGElement>) {
@@ -185,7 +189,6 @@ export function useBoardPointer({
   }
 
   function onDoubleClick(event: React.MouseEvent<SVGSVGElement>) {
-    if (!canEdit) return;
     const p = toBoard(event);
     const hit = topAt(shown, p, 8 / view.k);
 
@@ -194,7 +197,9 @@ export function useBoardPointer({
       return;
     }
 
-    if (hit && holdsLabel(hit)) {
+    if (!canEdit) return;
+
+    if (hit && !hit.locked && holdsLabel(hit)) {
       setSelected([hit.id]);
       setEditing({ id: hit.id, text: hit.text ?? "" });
       return;

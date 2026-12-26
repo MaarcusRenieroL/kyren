@@ -281,8 +281,9 @@ function BoardImage({
           width={box.w}
           height={box.h}
           rx={8}
-          fill="var(--canvas)"
-          stroke="var(--line)"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity={0.3}
           strokeDasharray="4 4"
         />
         <text

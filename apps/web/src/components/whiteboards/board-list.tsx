@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
@@ -58,21 +58,37 @@ export function BoardList() {
     title: string;
   } | null>(null);
   const [deleting, setDeleting] = useState<Board | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
+  const loadSeqRef = useRef(0);
+  const lastDeletingTitle = useRef("");
+  if (deleting) lastDeletingTitle.current = deleting.title;
+  const lastNamingIsRename = useRef(false);
+  if (naming) lastNamingIsRename.current = Boolean(naming.board);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     try {
       const [live, trashed] = await Promise.all([
         trpc.whiteboard.list.query(),
         trpc.whiteboard.trash.query(),
       ]);
 
+      if (seq !== loadSeqRef.current) return;
       setBoards(live);
       setTrash(trashed);
       setFailed(false);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      if (seq !== loadSeqRef.current) return;
+      setBoards((current) => {
+        if (current !== null) {
+          toastError("Could not refresh boards", message(error));
+          return current;
+        }
+        setFailed(true);
+        return current;
+      });
     }
   }, [trpc]);
 
@@ -109,12 +125,17 @@ export function BoardList() {
   }
 
   async function remove(board: Board) {
+    if (deletingBusy) return;
+    setDeletingBusy(true);
     try {
       await trpc.whiteboard.remove.mutate({ id: board.id });
+      setDeleting(null);
       toast.success("Board moved to the trash");
       await load();
     } catch (error) {
       toastError("Could not delete the board", message(error));
+    } finally {
+      setDeletingBusy(false);
     }
   }
 
@@ -267,7 +288,9 @@ export function BoardList() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {naming?.board ? "Rename board" : "New board"}
+              {(naming ? Boolean(naming.board) : lastNamingIsRename.current)
+                ? "Rename board"
+                : "New board"}
             </DialogTitle>
             <DialogDescription>
               Give the board a name your team can recognize.
@@ -282,6 +305,7 @@ export function BoardList() {
           >
             <Input
               autoFocus
+              maxLength={120}
               aria-label="Board name"
               value={naming?.title ?? ""}
               onChange={(event) => {
@@ -302,7 +326,9 @@ export function BoardList() {
                 loading={creating}
                 disabled={!naming?.title.trim()}
               >
-                {naming?.board ? "Save name" : "Create board"}
+                {(naming ? Boolean(naming.board) : lastNamingIsRename.current)
+                  ? "Save name"
+                  : "Create board"}
               </Button>
             </DialogFooter>
           </form>
@@ -311,22 +337,27 @@ export function BoardList() {
       <AlertDialog
         open={deleting !== null}
         onOpenChange={(open) => {
-          if (!open) setDeleting(null);
+          if (!open && !deletingBusy) setDeleting(null);
         }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              Move “{deleting?.title}” to the trash?
+              Move “{deleting?.title ?? lastDeletingTitle.current}” to the
+              trash?
             </AlertDialogTitle>
             <AlertDialogDescription>
               You can restore the board from the trash.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deletingBusy}>
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
+              disabled={deletingBusy}
+              onClick={(event) => {
+                event.preventDefault();
                 if (deleting) void remove(deleting);
               }}
             >

@@ -24,6 +24,7 @@ export function useBoardInserts({
   setTool,
   setMenu,
   latest,
+  selection,
   selectionBox,
   layerRef,
   resolvedTheme,
@@ -36,6 +37,7 @@ export function useBoardInserts({
   setTool: (tool: Tool) => void;
   setMenu: (menu: "templates" | "export" | null) => void;
   latest: RefObject<El[]>;
+  selection: El[];
   selectionBox: Box | null;
   layerRef: RefObject<SVGGElement | null>;
   resolvedTheme?: string;
@@ -146,10 +148,18 @@ export function useBoardInserts({
 
       const dark = resolvedTheme === "dark";
       const name = (title || "board").replace(/[^\w-]+/g, "-");
+      const selectedIds = selectionBox
+        ? new Set(selection.map((el) => el.id))
+        : undefined;
 
       try {
         if (format === "svg") {
-          const { markup } = await boardSvg(layerRef.current, area, dark);
+          const { markup } = await boardSvg(
+            layerRef.current,
+            area,
+            dark,
+            selectedIds,
+          );
           download(
             new Blob([markup], { type: "image/svg+xml" }),
             name + ".svg",
@@ -157,7 +167,7 @@ export function useBoardInserts({
           return;
         }
 
-        const png = await boardPng(layerRef.current, area, dark);
+        const png = await boardPng(layerRef.current, area, dark, selectedIds);
 
         if (format === "png") {
           download(png, name + ".png");
@@ -182,7 +192,7 @@ export function useBoardInserts({
         );
       }
     },
-    [latest, selectionBox, layerRef, resolvedTheme, title, setMenu],
+    [latest, selection, selectionBox, layerRef, resolvedTheme, title, setMenu],
   );
 
   return {

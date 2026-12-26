@@ -79,7 +79,7 @@ export function BoardEditor({ id }: { id: string }) {
             allLocked={b.allLocked}
             restyle={b.restyle}
             onElbowToggle={(elbow) => {
-              if (b.linearSingle) {
+              if (b.linearSingle && !b.linearSingle.locked) {
                 const next = touch(b.linearSingle, { elbow });
                 b.replace([
                   route(next, new Map(b.latest.current.map((o) => [o.id, o]))),

@@ -51,7 +51,7 @@ export function useBoardHotkeys({
   selection: El[];
   copy: () => void;
   removeSelected: () => void;
-  paste: (offset?: number) => void;
+  paste: (offset?: number) => boolean;
   group: (on: boolean) => void;
   lock: (on: boolean) => void;
   restack: (front: boolean) => void;
@@ -89,14 +89,29 @@ export function useBoardHotkeys({
       const key = event.key.toLowerCase();
 
       if (presenting !== null) {
-        if (key === "arrowright" || key === " ") {
-          present(Math.min(frames.length - 1, presenting + 1));
-        } else if (key === "arrowleft") {
-          present(Math.max(0, presenting - 1));
+        if (
+          key === "arrowright" ||
+          key === "arrowdown" ||
+          key === "pagedown" ||
+          key === " "
+        ) {
+          event.preventDefault();
+          present(
+            frames.length > 0
+              ? Math.min(frames.length - 1, presenting + 1)
+              : null,
+          );
+        } else if (
+          key === "arrowleft" ||
+          key === "arrowup" ||
+          key === "pageup"
+        ) {
+          event.preventDefault();
+          present(frames.length > 0 ? Math.max(0, presenting - 1) : null);
         } else if (key === "escape") {
+          event.preventDefault();
           present(null);
         }
-        event.preventDefault();
         return;
       }
 
@@ -127,7 +142,12 @@ export function useBoardHotkeys({
         return;
       }
 
-      if (event.shiftKey && key === "1") {
+      if (
+        event.shiftKey &&
+        !mod &&
+        (key === "1" || key === "!" || event.code === "Digit1")
+      ) {
+        event.preventDefault();
         fit();
         return;
       }
@@ -152,8 +172,7 @@ export function useBoardHotkeys({
         copy();
         removeSelected();
       } else if (mod && key === "v") {
-        event.preventDefault();
-        paste();
+        if (paste()) event.preventDefault();
       } else if (mod && key === "d") {
         event.preventDefault();
         copy();
@@ -177,6 +196,7 @@ export function useBoardHotkeys({
       } else if (
         key === "enter" &&
         selection.length === 1 &&
+        !selection[0]!.locked &&
         holdsLabel(selection[0]!)
       ) {
         event.preventDefault();
@@ -216,6 +236,10 @@ export function useBoardHotkeys({
       if (event.key === " ") space.current = false;
     }
 
+    function onBlur() {
+      space.current = false;
+    }
+
     function onPaste(event: ClipboardEvent) {
       if (
         !ready ||
@@ -237,11 +261,13 @@ export function useBoardHotkeys({
 
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("paste", onPaste);
 
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("paste", onPaste);
     };
   }, [

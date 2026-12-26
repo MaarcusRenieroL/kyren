@@ -81,6 +81,7 @@ export function useBoardMutations({
     setTool,
     setMenu,
     latest,
+    selection,
     selectionBox,
     layerRef,
     resolvedTheme,

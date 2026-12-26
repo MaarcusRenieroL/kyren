@@ -126,7 +126,11 @@ export function EditorCanvas({
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           <g ref={layerRef}>
             {shown.map((el) => (
-              <g key={el.id} data-testid={`shape-${el.type}`}>
+              <g
+                key={el.id}
+                data-testid={`shape-${el.type}`}
+                data-el-id={el.id}
+              >
                 <Shape
                   el={el}
                   live={editing?.id === el.id ? "" : undefined}
@@ -162,6 +166,7 @@ export function EditorCanvas({
         <Textarea
           autoFocus
           aria-label="Shape text"
+          maxLength={5000}
           value={editing.text}
           onChange={(event) =>
             setEditing({ id: editing.id, text: event.target.value })

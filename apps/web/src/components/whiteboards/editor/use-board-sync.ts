@@ -11,6 +11,7 @@ import { mergeIn } from "../canvas/sync";
 import {
   POLL_MS,
   PRESENCE_MS,
+  type Drag,
   type Other,
   type SaveState,
   type View,
@@ -24,6 +25,7 @@ export function useBoardSync({
   editing,
   drag,
   latest,
+  remote,
   setView,
   svgRef,
 }: {
@@ -32,8 +34,9 @@ export function useBoardSync({
   setElements: React.Dispatch<React.SetStateAction<El[]>>;
   selected: string[];
   editing: { id: string; text: string } | null;
-  drag: unknown;
+  drag: Drag | null;
   latest: RefObject<El[]>;
+  remote: RefObject<Map<string, number>>;
   setView: React.Dispatch<React.SetStateAction<View>>;
   svgRef: RefObject<SVGSVGElement | null>;
 }) {
@@ -51,9 +54,9 @@ export function useBoardSync({
   const dirty = useRef(false);
   const inFlight = useRef(false);
   const seen = useRef<string | null>(null);
-  const remote = useRef(new Map<string, number>());
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const needsInitialFit = useRef(false);
+  const [saveTick, setSaveTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,7 +107,14 @@ export function useBoardSync({
   const busyIds = useRef(() => new Set<string>());
   busyIds.current = () => {
     const ids = new Set<string>(editing ? [editing.id] : []);
-    if (drag) selected.forEach((one) => ids.add(one));
+    if (drag) {
+      selected.forEach((one) => ids.add(one));
+      if (drag.kind === "draw" || drag.kind === "pen" || drag.kind === "end") {
+        ids.add(drag.id);
+      } else if (drag.kind === "move" || drag.kind === "resize") {
+        for (const key of drag.originals.keys()) ids.add(key);
+      }
+    }
     return ids;
   };
   const busy = useCallback(() => busyIds.current(), []);
@@ -132,14 +142,17 @@ export function useBoardSync({
       setSave("error");
     } finally {
       inFlight.current = false;
+      if (dirty.current) {
+        setSaveTick((tick) => tick + 1);
+      }
     }
-  }, [trpc, id, busy, latest, setElements]);
+  }, [trpc, id, busy, latest, remote, setElements]);
 
   useEffect(() => {
     if (save !== "dirty" && save !== "error") return;
     const timer = setTimeout(() => void flush(), save === "dirty" ? 600 : 5000);
     return () => clearTimeout(timer);
-  }, [save, elements, flush]);
+  }, [save, saveTick, elements, flush]);
 
   useEffect(() => {
     if (state !== "ready") return;
@@ -174,7 +187,7 @@ export function useBoardSync({
       clearInterval(pull);
       clearInterval(ping);
     };
-  }, [state, trpc, id, busy, setElements]);
+  }, [state, trpc, id, busy, remote, setElements]);
 
   const hasTasks = elements.some((el) => !el.deleted && el.type === "task");
 
@@ -200,8 +213,16 @@ export function useBoardSync({
       if (dirty.current) event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      if (dirty.current && canEdit) {
+        dirty.current = false;
+        void trpc.whiteboard.save
+          .mutate({ id, elements: latest.current as never })
+          .catch(() => undefined);
+      }
+    };
+  }, [trpc, id, latest, canEdit]);
 
   return {
     title,
