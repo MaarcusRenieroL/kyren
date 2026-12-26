@@ -9,10 +9,13 @@ import { and, eq, inArray, isNull, or, sql } from "@kyren/db/drizzle";
 import { docs, projects, tasks } from "@kyren/db/schema";
 
 export type VisibleScopeProjectRow = ProjectAccessInfo;
+export type ProjectVisibilityRow = ProjectAccessInfo;
 
 /**
  * What the caller may see: projects hidden from them, and the tasks and docs
  * inside those projects, stay out of every query that uses these conditions.
+ * Callers that already loaded the project list pass it in so this does not
+ * query the same rows again on every page.
  */
 export async function visibleScope(
   organizationId: string,

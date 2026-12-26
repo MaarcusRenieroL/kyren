@@ -67,26 +67,31 @@ export async function getAuthorizedDashboardContext(permission: string) {
 export const getDashboardContext = cache(async () => {
   const requestHeaders = await headers();
 
+  // Both calls read the same headers and neither needs the other's result.
+  // Start them together; a signed-out request redirects after the session
+  // lookup, so swallow an organization lookup that fails on the way out.
+  const organizationsPromise = auth.api.listOrganizations({
+    headers: requestHeaders,
+  });
   const session = await auth.api.getSession({
     headers: requestHeaders,
   });
 
   if (!session?.user) {
+    void organizationsPromise.catch(() => []);
     redirect(paths.auth.signIn());
+  }
+
+  if (!session.user.emailVerified) {
+    void organizationsPromise.catch(() => []);
+    redirect(paths.auth.verifyEmail(session.user.email));
   }
 
   const sessionWithUser = {
     ...session,
     user: session.user,
   };
-
-  if (!sessionWithUser.user.emailVerified) {
-    redirect(paths.auth.verifyEmail(sessionWithUser.user.email));
-  }
-
-  const organizations = await auth.api.listOrganizations({
-    headers: requestHeaders,
-  });
+  const organizations = await organizationsPromise;
 
   // The organization is the one active in the session. A session without one
   // (for example one created before the user joined an organization) falls

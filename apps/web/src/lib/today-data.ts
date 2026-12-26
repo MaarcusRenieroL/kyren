@@ -56,6 +56,7 @@ export async function getTodayData({
   snapshot: PermissionSnapshot;
   /** The viewer's IANA zone, already checked with `safeTimeZone`. */
   timeZone: string;
+  /** The workspace project list, when the caller already loaded it. */
   projectRows?: readonly ProjectAccessInfo[];
 }): Promise<TodayData> {
   const now = new Date();

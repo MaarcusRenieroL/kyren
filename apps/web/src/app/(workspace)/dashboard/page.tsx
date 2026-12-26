@@ -17,15 +17,19 @@ type DashboardPageProps = {
 export default async function DashboardPage({
   searchParams,
 }: DashboardPageProps): Promise<JSX.Element> {
+  // The viewer's time zone only reads a cookie; overlap it with the workspace
+  // context so the dashboard data can start as soon as both are available.
+  const contextPromise = getDashboardContext();
+  const timeZonePromise = getViewerTimeZone();
   const resolvedParams = searchParams ? await searchParams : {};
   const { organization, session, enabledModules, projectList, snapshot, can } =
-    await getDashboardContext();
+    await contextPromise;
   const isAdmin =
     snapshot.baseRole === "owner" || snapshot.baseRole === "admin";
   const activeTab =
     isAdmin && resolvedParams.tab === "workspace" ? "workspace" : "home";
   const modules = new Set(enabledModules);
-  const timeZone = await getViewerTimeZone();
+  const timeZone = await timeZonePromise;
 
   if (activeTab === "workspace") {
     const { activity, overview, starter } = await loadWorkspaceOverview({

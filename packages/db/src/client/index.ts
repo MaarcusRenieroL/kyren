@@ -29,6 +29,8 @@ const pool =
       Number.isSafeInteger(configuredMax) && configuredMax > 0
         ? configuredMax
         : defaultMax,
+    // A saturated or cold database must fail fast rather than hold a page's
+    // response open indefinitely.
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: isVercel ? 5_000 : 30_000,
     ...(!isTest && {

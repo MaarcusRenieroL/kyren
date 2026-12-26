@@ -8,10 +8,7 @@ import {
   PencilIcon,
   Trash2Icon,
 } from "lucide-react";
-import {
-  RichTextEditor,
-  RichTextPreview,
-} from "@kyren/ui/components/rich-text-editor";
+import { RichTextPreview } from "@kyren/ui/components/rich-text/preview";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +21,7 @@ import {
 } from "@kyren/ui/shadcn/alert-dialog";
 import { Button } from "@kyren/ui/shadcn/button";
 import { useCurrentUserId } from "~/src/components/permissions/permission-provider";
+import { RichTextEditor } from "~/src/components/rich-text/lazy-rich-text-editor";
 import { AvatarInitials } from "../avatar-initials";
 import type { MemberOption, TaskActivityEvent, TaskComment } from "../types";
 import { formatActivityDate, getActivityLabel } from "./activity-helpers";

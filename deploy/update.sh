@@ -5,7 +5,7 @@
 set -eu
 
 compose="docker compose -f deploy/docker-compose.prod.yml --env-file deploy/.env"
-profile="${ZENTRO_PROFILE---profile db}"
+profile="${KYREN_PROFILE---profile db}"
 
 previous="$(cat deploy/.version 2>/dev/null || echo latest)"
 
