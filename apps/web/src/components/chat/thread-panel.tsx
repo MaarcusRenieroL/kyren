@@ -24,10 +24,12 @@ type Thread = { parent: MessageView; replies: MessageView[] };
 export function ThreadPanel({
   messageId,
   channelName,
+  channelKind = "channel",
   meId,
   people,
   canPost,
   canAttach,
+  canModerate = false,
   offline,
   actions,
   onClose,
@@ -35,10 +37,12 @@ export function ThreadPanel({
 }: {
   messageId: string;
   channelName: string;
+  channelKind?: "channel" | "dm";
   meId: string;
   people: Person[];
   canPost: boolean;
   canAttach: boolean;
+  canModerate?: boolean;
   offline: boolean;
   actions: Omit<MessageActions, "onReply">;
   onClose: () => void;
@@ -51,7 +55,11 @@ export function ThreadPanel({
   const [following, setFollowing] = useState(true);
   const [summary, setSummary] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
   const count = useRef(0);
+  const conversationLabel =
+    channelKind === "dm" ? channelName : `#${channelName}`;
 
   const load = useCallback(async () => {
     try {
@@ -99,7 +107,7 @@ export function ThreadPanel({
   useEffect(() => {
     const replies = thread?.replies.length ?? 0;
 
-    if (replies > count.current) {
+    if (replies > count.current && nearBottom.current) {
       end.current?.scrollIntoView({ block: "end" });
     }
 
@@ -107,19 +115,20 @@ export function ThreadPanel({
   }, [thread]);
 
   const send = async (draft: Draft) => {
-    try {
-      await trpc.chat.send.mutate({
-        channelId: thread!.parent.channelId,
-        parentId: messageId,
-        body: draft.body,
-        fileIds: draft.fileIds,
-        clientId: crypto.randomUUID(),
-      });
-      await load();
-      onChanged();
-    } catch (error) {
-      toastError(error, "Could not send your reply");
+    if (!thread) {
+      throw new Error("Thread is still loading.");
     }
+
+    await trpc.chat.send.mutate({
+      channelId: thread.parent.channelId,
+      parentId: messageId,
+      body: draft.body,
+      fileIds: draft.fileIds,
+      clientId: crypto.randomUUID(),
+    });
+    nearBottom.current = true;
+    await load();
+    onChanged();
   };
 
   const toggleFollow = async () => {
@@ -140,19 +149,62 @@ export function ThreadPanel({
   };
 
   const schedule = async (draft: Draft, at: Date) => {
-    if (!thread) return;
-
-    try {
-      await trpc.chat.schedule.mutate({
-        channelId: thread.parent.channelId,
-        parentId: messageId,
-        body: draft.body,
-        sendAt: at,
-      });
-      toastSuccess(`Reply scheduled for ${untilLabel(at)}`);
-    } catch (error) {
-      toastError(error, "Could not schedule the reply");
+    if (!thread) {
+      throw new Error("Thread is still loading.");
     }
+
+    await trpc.chat.schedule.mutate({
+      channelId: thread.parent.channelId,
+      parentId: messageId,
+      body: draft.body,
+      sendAt: at,
+    });
+    toastSuccess(`Reply scheduled for ${untilLabel(at)}`);
+  };
+
+  const wrappedActions: Omit<MessageActions, "onReply"> = {
+    ...actions,
+    onReact: async (message, emoji) => {
+      await actions.onReact(message, emoji);
+      await load();
+    },
+    onEdit: actions.onEdit
+      ? async (message, body) => {
+          await actions.onEdit?.(message, body);
+          await load();
+        }
+      : undefined,
+    onDelete: actions.onDelete
+      ? async (message) => {
+          await actions.onDelete?.(message);
+          await load();
+          onChanged();
+        }
+      : undefined,
+    onSave: actions.onSave
+      ? async (message, saved) => {
+          await actions.onSave?.(message, saved);
+          await load();
+        }
+      : undefined,
+    onRemind: actions.onRemind
+      ? async (message, at) => {
+          await actions.onRemind?.(message, at);
+          await load();
+        }
+      : undefined,
+    onVote: actions.onVote
+      ? async (pollId, optionIndex) => {
+          await actions.onVote?.(pollId, optionIndex);
+          await load();
+        }
+      : undefined,
+    onClosePoll: actions.onClosePoll
+      ? async (pollId) => {
+          await actions.onClosePoll?.(pollId);
+          await load();
+        }
+      : undefined,
   };
 
   return (
@@ -163,7 +215,9 @@ export function ThreadPanel({
       <header className="flex items-center gap-2 border-b border-hairline px-4 py-3">
         <div className="flex-1">
           <h2 className="font-semibold">Thread</h2>
-          <p className="font-mono text-[11px] text-ink-3">#{channelName}</p>
+          <p className="font-mono text-[11px] text-ink-3">
+            {conversationLabel}
+          </p>
         </div>
         <Button
           variant="ghost"
@@ -199,7 +253,15 @@ export function ThreadPanel({
         </Button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto py-2">
+      <div
+        ref={scroller}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          nearBottom.current =
+            el.scrollHeight - el.scrollTop - el.clientHeight < 64;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto py-2"
+      >
         {!thread && !failed ? (
           <div className="flex flex-col gap-4 px-4 py-3" aria-busy="true">
             <Skeleton className="h-12" />
@@ -225,8 +287,9 @@ export function ThreadPanel({
               message={thread.parent}
               meId={meId}
               canPost={canPost}
+              canModerate={canModerate}
               inThread
-              actions={{ ...actions, onPin: undefined }}
+              actions={{ ...wrappedActions, onPin: undefined }}
             />
             <div className="flex items-center gap-3 px-4 py-2 font-mono text-[11px] text-ink-3">
               <span>
@@ -241,6 +304,7 @@ export function ThreadPanel({
                 message={reply}
                 meId={meId}
                 canPost={canPost}
+                canModerate={canModerate}
                 inThread
                 grouped={
                   index > 0 &&
@@ -248,7 +312,7 @@ export function ThreadPanel({
                     reply.author?.memberId
                 }
                 actions={{
-                  ...actions,
+                  ...wrappedActions,
                   onPin: undefined,
                   onCreateTask: undefined,
                 }}
@@ -265,8 +329,12 @@ export function ThreadPanel({
           placeholder="Reply…"
           people={people}
           canAttach={canAttach}
-          disabled={!canPost}
-          disabledNote="You can read this thread but not reply."
+          disabled={!canPost || !thread}
+          disabledNote={
+            !canPost
+              ? "You can read this thread but not reply."
+              : "Loading thread…"
+          }
           offline={offline}
           onSend={send}
           draftScope={
@@ -285,7 +353,7 @@ export function ThreadPanel({
         <SummaryDialog
           channelId={thread.parent.channelId}
           parentId={messageId}
-          title={`Thread in #${channelName}`}
+          title={`Thread in ${conversationLabel}`}
           onClose={() => setSummary(false)}
         />
       ) : null}

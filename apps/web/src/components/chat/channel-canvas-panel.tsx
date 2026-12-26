@@ -11,6 +11,7 @@ type Props = {
   setEditing: (editing: boolean) => void;
   draft: string;
   setDraft: (draft: string) => void;
+  saving?: boolean;
   onSave: () => void;
 };
 
@@ -21,6 +22,7 @@ export function ChannelCanvasPanel({
   setEditing,
   draft,
   setDraft,
+  saving = false,
   onSave,
 }: Props) {
   return (
@@ -30,6 +32,7 @@ export function ChannelCanvasPanel({
           <Textarea
             value={draft}
             autoFocus
+            disabled={saving}
             maxLength={5000}
             rows={5}
             onChange={(event) => setDraft(event.target.value)}
@@ -38,12 +41,13 @@ export function ChannelCanvasPanel({
             placeholder="Goals, rules, links people keep asking for. Supports the same formatting as messages."
           />
           <div className="flex items-center gap-2">
-            <Button size="sm" onClick={onSave}>
-              Save note
+            <Button size="sm" disabled={saving} onClick={onSave}>
+              {saving ? "Saving…" : "Save note"}
             </Button>
             <Button
               size="sm"
               variant="ghost"
+              disabled={saving}
               onClick={() => {
                 setDraft(canvas ?? "");
                 setEditing(false);

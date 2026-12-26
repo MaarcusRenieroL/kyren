@@ -13,6 +13,7 @@ import {
 import { cn } from "@kyren/ui/lib/utils";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 
 import { StatusDialog } from "./chat-dialogs-extra";
 import { useChatSidebar, type SidebarChannel } from "./chat-store";
@@ -35,6 +36,8 @@ export function ChannelList({
   const pathname = usePathname();
   const { data, error, refresh } = useChatSidebar();
   const [statusOpen, setStatusOpen] = useState(false);
+  const canCreateChannel = usePermission("chat.channels.create");
+  const canPost = usePermission("chat.post");
   const extras = data?.extras;
   const channels = data?.channels ?? [];
   const live = channels.filter((channel) => !channel.archived);
@@ -95,22 +98,26 @@ export function ChannelList({
             <SmileIcon className="size-4" />
           )}
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="New direct message"
-          onClick={onNewDm}
-        >
-          <PencilIcon className="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="New channel"
-          onClick={onNewChannel}
-        >
-          <PlusIcon className="size-4" />
-        </Button>
+        {canPost ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New direct message"
+            onClick={onNewDm}
+          >
+            <PencilIcon className="size-4" />
+          </Button>
+        ) : null}
+        {canCreateChannel ? (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="New channel"
+            onClick={onNewChannel}
+          >
+            <PlusIcon className="size-4" />
+          </Button>
+        ) : null}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-4">
@@ -158,7 +165,9 @@ export function ChannelList({
           <>
             <Group
               label="Team channels"
-              action={plus("New channel", onNewChannel)}
+              action={
+                canCreateChannel ? plus("New channel", onNewChannel) : undefined
+              }
             >
               {team.map((channel) => (
                 <ChannelRow
@@ -181,7 +190,11 @@ export function ChannelList({
             {project.length ? (
               <Group
                 label="Project channels"
-                action={plus("New channel", onNewChannel)}
+                action={
+                  canCreateChannel
+                    ? plus("New channel", onNewChannel)
+                    : undefined
+                }
               >
                 {project.map((channel) => (
                   <ChannelRow
@@ -207,7 +220,7 @@ export function ChannelList({
 
             <Group
               label="Direct messages"
-              action={plus("New direct message", onNewDm)}
+              action={canPost ? plus("New direct message", onNewDm) : undefined}
             >
               {dms.length ? (
                 dms.map((channel) => (

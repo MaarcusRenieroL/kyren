@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SparklesIcon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
+import { Button } from "@kyren/ui/shadcn/button";
 import {
   Dialog,
   DialogContent,
@@ -31,9 +32,12 @@ export function SummaryDialog({
     null,
   );
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let live = true;
+    setResult(null);
+    setFailed(false);
 
     trpc.chat.summarize
       .mutate({ channelId, parentId })
@@ -43,7 +47,7 @@ export function SummaryDialog({
     return () => {
       live = false;
     };
-  }, [trpc, channelId, parentId]);
+  }, [trpc, channelId, parentId, attempt]);
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -56,9 +60,18 @@ export function SummaryDialog({
           <DialogDescription>{title}</DialogDescription>
         </DialogHeader>
         {failed ? (
-          <p role="alert" className="text-sm text-danger-text">
-            Could not summarize this right now. Try again in a moment.
-          </p>
+          <div role="alert" className="flex items-center justify-between gap-3">
+            <p className="text-sm text-danger-text">
+              Could not summarize this right now. Try again in a moment.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              Try again
+            </Button>
+          </div>
         ) : result ? (
           <>
             <div className="text-[15px] leading-6">

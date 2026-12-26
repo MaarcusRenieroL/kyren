@@ -9,7 +9,7 @@ import { Skeleton } from "@kyren/ui/shadcn/skeleton";
 export const where = (channelName: string | null, channelId: string) =>
   channelName ? `/chat/${channelName}` : `/chat/dm/${channelId}`;
 
-export const above = "relative [&_a]:relative";
+export const above = "relative [&_a]:relative [&_a]:pointer-events-auto";
 
 /** A page of one kind of list: icon, title, count and a body. */
 export function ListPage({

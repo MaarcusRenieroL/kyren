@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { HashIcon, LockIcon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
@@ -37,6 +38,7 @@ export function ChannelSettingsDialog({
   onChanged: () => void;
 }) {
   const trpc = useTrpcClient();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("members");
   const [name, setName] = useState(channel.name);
   const [topic, setTopic] = useState(channel.topic ?? "");
@@ -187,22 +189,28 @@ export function ChannelSettingsDialog({
               : "Changes save as you make them."}
           </span>
           <div className="flex gap-2">
-            {tab === "about" && dirty ? (
+            {tab === "about" && dirty && canManage && !channel.archivedAt ? (
               <Button
                 disabled={busy || name.trim().length < 2}
                 onClick={() =>
-                  void call(
-                    () =>
-                      trpc.chat.update.mutate({
-                        channelId: channel.id,
-                        name,
-                        topic: topic || null,
-                        description: description || null,
-                        visibility,
-                        ...(fixedLink ? {} : { link }),
-                      }),
-                    "Saved",
-                  )
+                  void call(async () => {
+                    const updated = await trpc.chat.update.mutate({
+                      channelId: channel.id,
+                      name,
+                      topic: topic || null,
+                      description: description || null,
+                      visibility,
+                      ...(fixedLink ? {} : { link }),
+                    });
+                    if (
+                      updated &&
+                      "name" in updated &&
+                      typeof updated.name === "string" &&
+                      updated.name !== channel.name
+                    ) {
+                      router.replace(`/chat/${updated.name}`);
+                    }
+                  }, "Saved")
                 }
               >
                 Save changes

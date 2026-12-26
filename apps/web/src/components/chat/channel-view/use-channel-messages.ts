@@ -34,10 +34,12 @@ export function useChannelMessages({
   const unfurled = useRef(new Set<string>());
   const loadingOlder = useRef(false);
   const anchoredWindow = useRef(false);
+  const requestSeq = useRef(0);
 
   const refresh = useCallback(
     async (initial = false) => {
       if (!channelId || !full) return;
+      const seq = ++requestSeq.current;
 
       if (initial) {
         anchoredWindow.current = Boolean(anchor);
@@ -61,11 +63,14 @@ export function useChannelMessages({
         }
 
         const data = await trpc.chat.messages.query(queryInput);
+        if (seq !== requestSeq.current) return;
 
         setLoadError(false);
+        if (!messagesRef.current || initial) {
+          setHasMore(data.hasMore);
+        }
         setMessages((current) => {
           if (!current || initial) {
-            setHasMore(data.hasMore);
             return data.messages;
           }
 
@@ -78,7 +83,7 @@ export function useChannelMessages({
           );
         });
       } catch {
-        setLoadError(true);
+        if (seq === requestSeq.current) setLoadError(true);
       }
     },
     [trpc, channelId, full, anchor],
@@ -103,6 +108,7 @@ export function useChannelMessages({
   const loadOlder = async (listEl: HTMLDivElement | null) => {
     if (!channelId || !messages?.length || loadingOlder.current) return;
     loadingOlder.current = true;
+    const seq = requestSeq.current;
     try {
       const first = messages[0]!;
       const previousHeight = listEl?.scrollHeight ?? 0;
@@ -110,8 +116,17 @@ export function useChannelMessages({
         channelId,
         before: first.createdAt,
       });
+      if (seq !== requestSeq.current) return;
 
-      setMessages((current) => [...data.messages, ...(current ?? [])]);
+      setMessages((current) => {
+        const byId = new Map<string, MessageView>();
+        for (const m of data.messages) byId.set(m.id, m);
+        for (const m of current ?? []) byId.set(m.id, m);
+        return [...byId.values()].sort(
+          (a, b) =>
+            new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        );
+      });
       setHasMore(data.hasMore);
       requestAnimationFrame(() => {
         if (listEl) {
@@ -202,7 +217,9 @@ export function useChannelMessages({
 
   const send = async (draft: Draft, onStickBottom: () => void) => {
     const me = people.find((p) => p.isMe);
-    if (!channelId || !me) return;
+    if (!channelId || !me) {
+      throw new Error("Channel is still loading. Try again.");
+    }
 
     const localId = crypto.randomUUID();
     const view = localView({
@@ -216,7 +233,7 @@ export function useChannelMessages({
 
     onStickBottom();
     setLocal((current) => [...current, item]);
-    await deliver(item);
+    void deliver(item);
   };
 
   return {

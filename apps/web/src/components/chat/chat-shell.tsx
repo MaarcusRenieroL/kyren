@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronLeftIcon } from "lucide-react";
 
@@ -14,13 +14,13 @@ import {
   NewChannelDialog,
   NewDmDialog,
 } from "./chat-dialogs";
-import { apiPath } from "~/src/lib/paths";
 
 type Dialog = "channel" | "dm" | "browse" | null;
 
 /** Chat's two columns: your conversations, and the one you're in. */
 export function ChatShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [dialog, setDialog] = useState<Dialog>(null);
   // On a phone the list and the conversation are separate screens.
   const onIndex = pathname === "/chat";
@@ -34,14 +34,14 @@ export function ChatShell({ children }: { children: ReactNode }) {
         event.key.toLowerCase() === "f"
       ) {
         event.preventDefault();
-        window.location.assign(apiPath("/chat/search"));
+        router.push("/chat/search");
       }
     };
 
     window.addEventListener("keydown", onKey);
 
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [router]);
 
   return (
     <CustomEmojiProvider>

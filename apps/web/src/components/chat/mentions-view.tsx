@@ -23,6 +23,7 @@ export function MentionsView() {
   const sidebar = useChatSidebar();
   const [items, setItems] = useState<Mention[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [marking, setMarking] = useState(false);
   const [tab, setTab] = useState<"all" | "unread">("all");
 
   const load = useCallback(async () => {
@@ -59,11 +60,15 @@ export function MentionsView() {
   }, [shown]);
 
   const markAll = async () => {
+    if (marking) return;
+    setMarking(true);
     try {
       await trpc.chat.markMentionsRead.mutate();
       await Promise.all([load(), sidebar.refresh()]);
     } catch (error) {
       toastError(error, "Could not mark them read");
+    } finally {
+      setMarking(false);
     }
   };
 
@@ -82,7 +87,7 @@ export function MentionsView() {
         <span className="flex-1" />
         <Button
           variant="outline"
-          disabled={!unread}
+          disabled={!unread || marking}
           onClick={() => void markAll()}
         >
           Mark all read
@@ -159,7 +164,7 @@ export function MentionsView() {
           {day.rows.map((item) => (
             <JumpRow
               key={item.id}
-              href={`/chat/${item.channelName ?? `dm/${item.channelId}`}?m=${item.id}`}
+              href={`/chat/${item.channelName ?? `dm/${item.channelId}`}?m=${item.id}${item.parentId ? `&thread=${item.parentId}` : ""}`}
               label={`Open message from ${item.author?.name ?? "someone"}`}
             >
               <span

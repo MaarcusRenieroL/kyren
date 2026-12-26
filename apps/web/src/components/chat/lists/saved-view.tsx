@@ -35,6 +35,7 @@ export function SavedView() {
   const sidebar = useChatSidebar();
   const [items, setItems] = useState<SavedItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [tab, setTab] = useState<"open" | "reminders" | "done">("open");
 
   const load = useCallback(async () => {
@@ -50,12 +51,20 @@ export function SavedView() {
     void load();
   }, [load]);
 
-  const change = async (action: () => Promise<unknown>, fail: string) => {
+  const change = async (
+    id: string,
+    action: () => Promise<unknown>,
+    fail: string,
+  ) => {
+    if (busyId) return;
+    setBusyId(id);
     try {
       await action();
       await Promise.all([load(), sidebar.refresh()]);
     } catch (error) {
       toastError(error, fail);
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -105,7 +114,7 @@ export function SavedView() {
         {shown.map((item) => (
           <JumpRow
             key={item.message.id}
-            href={`${where(item.channelName, item.message.channelId)}?m=${item.message.id}`}
+            href={`${where(item.channelName, item.message.channelId)}?m=${item.message.id}${item.message.parentId ? `&thread=${item.message.parentId}` : ""}`}
             label={`Open message from ${item.message.author?.name ?? "someone"}`}
           >
             <Avatar name={item.message.author?.name ?? "Someone"} size={32} />
@@ -150,10 +159,12 @@ export function SavedView() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                disabled={busyId === item.message.id}
                 aria-label={item.completedAt ? "Mark not done" : "Mark done"}
                 title={item.completedAt ? "Mark not done" : "Mark done"}
                 onClick={() =>
                   void change(
+                    item.message.id,
                     () =>
                       trpc.chat.completeSaved.mutate({
                         messageId: item.message.id,
@@ -168,10 +179,12 @@ export function SavedView() {
               <Button
                 variant="ghost"
                 size="icon-sm"
+                disabled={busyId === item.message.id}
                 aria-label="Remove from saved"
                 title="Remove from saved"
                 onClick={() =>
                   void change(
+                    item.message.id,
                     () =>
                       trpc.chat.saveMessage.mutate({
                         messageId: item.message.id,

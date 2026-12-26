@@ -51,18 +51,19 @@ export function parseBlocks(body: string): Block[] {
     if (!part) continue;
 
     if (part.startsWith("```") && part.endsWith("```") && part.length >= 6) {
-      const inner = part.slice(3, -3).replace(/^\n/, "");
-      const firstBreak = inner.indexOf("\n");
-      const first = firstBreak === -1 ? "" : inner.slice(0, firstBreak);
-      const hasLang = /^[a-z0-9+#.-]{1,20}$/i.test(first.trim());
+      const raw = part.slice(3, -3);
+      const firstBreak = raw.indexOf("\n");
+      const first = firstBreak === -1 ? "" : raw.slice(0, firstBreak);
+      const hasLang =
+        firstBreak !== -1 && /^[a-z0-9+#.-]{1,20}$/i.test(first.trim());
+      const code = (
+        hasLang ? raw.slice(firstBreak + 1) : raw.replace(/^\n/, "")
+      ).replace(/\n$/, "");
 
       blocks.push({
         type: "code",
         lang: hasLang ? first.trim() : "",
-        code: (hasLang ? inner.slice(firstBreak + 1) : inner).replace(
-          /\n$/,
-          "",
-        ),
+        code,
       });
       continue;
     }

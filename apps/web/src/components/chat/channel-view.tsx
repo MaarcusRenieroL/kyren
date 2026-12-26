@@ -31,7 +31,15 @@ export type { ChannelData };
 export { usePeople };
 
 /** One conversation: header, messages, composer and its thread. */
-export function ChannelView({ name, id }: { name?: string; id?: string }) {
+export function ChannelView({
+  name,
+  id,
+  openInChatHref,
+}: {
+  name?: string;
+  id?: string;
+  openInChatHref?: string;
+}) {
   const trpc = useTrpcClient();
   const router = useRouter();
   const search = useSearchParams();
@@ -108,18 +116,21 @@ export function ChannelView({ name, id }: { name?: string; id?: string }) {
   const actions: MessageActions = {
     onReply: (message) => setThread(message.id),
     onReact: (message, emoji) =>
-      void run(
+      run(
         () => trpc.chat.react.mutate({ messageId: message.id, emoji }),
         "Could not react",
       ),
-    onPin: (message) =>
-      void run(async () => {
-        await trpc.chat.pin.mutate({
-          messageId: message.id,
-          pinned: !message.pinned,
-        });
-        await cs.loadChannel();
-      }, "Could not pin the message"),
+    onPin:
+      cs.full?.joined && cs.full.canPost
+        ? (message) =>
+            run(async () => {
+              await trpc.chat.pin.mutate({
+                messageId: message.id,
+                pinned: !message.pinned,
+              });
+              await cs.loadChannel();
+            }, "Could not pin the message")
+        : undefined,
     onEdit: async (message, body) => {
       try {
         await trpc.chat.edit.mutate({ messageId: message.id, body });
@@ -130,7 +141,7 @@ export function ChannelView({ name, id }: { name?: string; id?: string }) {
       }
     },
     onDelete: (message) =>
-      void run(
+      run(
         () => trpc.chat.remove.mutate({ messageId: message.id }),
         "Could not delete the message",
       ),
@@ -145,13 +156,13 @@ export function ChannelView({ name, id }: { name?: string; id?: string }) {
         current.filter((entry) => entry.view.id !== message.id),
       ),
     onSave: (message, saved) =>
-      void run(async () => {
+      run(async () => {
         await trpc.chat.saveMessage.mutate({ messageId: message.id, saved });
         toastSuccess(saved ? "Saved for later" : "Removed from saved");
         void sidebar.refresh();
       }, "Could not save the message"),
     onRemind: (message, at) =>
-      void run(async () => {
+      run(async () => {
         await trpc.chat.setReminder.mutate({
           messageId: message.id,
           remindAt: at,
@@ -162,7 +173,7 @@ export function ChannelView({ name, id }: { name?: string; id?: string }) {
         void sidebar.refresh();
       }, "Could not set the reminder"),
     onMarkUnread: (message) =>
-      void run(async () => {
+      run(async () => {
         if (!cs.channelId) return;
         await trpc.chat.markUnread.mutate({
           channelId: cs.channelId,
@@ -176,12 +187,12 @@ export function ChannelView({ name, id }: { name?: string; id?: string }) {
       }, "Could not mark it unread"),
     onForward: (message) => setForwardOf(message),
     onVote: (pollId, optionIndex) =>
-      void run(
+      run(
         () => trpc.chat.votePoll.mutate({ pollId, optionIndex }),
         "Could not record your vote",
       ),
     onClosePoll: (pollId) =>
-      void run(
+      run(
         () => trpc.chat.closePoll.mutate({ pollId }),
         "Could not close the poll",
       ),
@@ -304,9 +315,17 @@ export function ChannelView({ name, id }: { name?: string; id?: string }) {
           onSummarize={() => setSummary(true)}
           onJumpPin={(msgId) => {
             setHighlight(msgId);
-            router.replace(`?m=${msgId}`);
+            const target = document.getElementById(`message-${msgId}`);
+            if (target) {
+              cs.stickToBottom.current = false;
+              target.scrollIntoView({ block: "center" });
+            }
+            const params = new URLSearchParams(search.toString());
+            params.set("m", msgId);
+            router.replace(`?${params.toString()}`);
           }}
           onChanged={() => void cs.loadChannel()}
+          openInChatHref={openInChatHref}
         />
 
         {!isDm ? (

@@ -67,6 +67,7 @@ export function StatusDialog({ onClose }: { onClose: () => void }) {
   const [dnd, setDnd] = useState<number | null>(null);
   const [dndUntil, setDndUntil] = useState<Date | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -80,9 +81,15 @@ export function StatusDialog({ onClose }: { onClose: () => void }) {
         setEmoji(status.emoji ?? "");
         setText(status.text ?? "");
         setDndUntil(status.dndUntil ? new Date(status.dndUntil) : null);
+        setLoadFailed(false);
         setLoaded(true);
       })
-      .catch(() => live && setLoaded(true));
+      .catch(() => {
+        if (live) {
+          setLoadFailed(true);
+          setLoaded(true);
+        }
+      });
 
     return () => {
       live = false;
@@ -133,10 +140,16 @@ export function StatusDialog({ onClose }: { onClose: () => void }) {
           </DialogDescription>
         </DialogHeader>
 
+        {loadFailed ? (
+          <p className="text-[13px] text-danger-text">
+            Couldn’t load your current status. Saving will overwrite it.
+          </p>
+        ) : null}
+
         <div className="flex items-center gap-2">
           <Input
             value={emoji}
-            maxLength={4}
+            maxLength={16}
             onChange={(event) => setEmoji(event.target.value)}
             aria-label="Status emoji"
             placeholder="🙂"
@@ -239,7 +252,7 @@ export function StatusDialog({ onClose }: { onClose: () => void }) {
         <DialogFooter>
           <Button
             variant="outline"
-            disabled={saving}
+            disabled={!loaded || saving}
             onClick={() => void save({ emoji: "", text: "" })}
           >
             Clear status

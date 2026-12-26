@@ -34,17 +34,32 @@ export function DataTab({
     enabled: boolean;
     events: string[];
   } | null>(null);
+  const [feedError, setFeedError] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const canEdit = canManage && !channel.archivedAt;
+
+  const loadFeed = () => {
+    setFeedError(false);
+    return trpc.chat.feedGet
+      .query({ channelId: channel.id })
+      .then((data) => setFeed(data))
+      .catch(() => setFeedError(true));
+  };
 
   useEffect(() => {
     if (channel.link?.type !== "project") return;
 
     let live = true;
+    setFeedError(false);
 
     trpc.chat.feedGet
       .query({ channelId: channel.id })
-      .then((data) => live && setFeed(data))
-      .catch(() => undefined);
+      .then((data) => {
+        if (live) setFeed(data);
+      })
+      .catch(() => {
+        if (live) setFeedError(true);
+      });
 
     return () => {
       live = false;
@@ -91,69 +106,100 @@ export function DataTab({
               Post what happens to {channel.link.name}’s tasks into this
               channel.
             </p>
-            <Label className="flex items-center gap-2.5 text-sm">
-              <Checkbox
-                disabled={!canManage || busy || !feed}
-                checked={feed?.enabled ?? false}
-                onCheckedChange={(checked) => {
-                  const next = {
-                    enabled: checked === true,
-                    events: feed?.events.length
-                      ? feed.events
-                      : ["created", "done"],
-                  };
+            {feedError ? (
+              <p className="text-[13px] text-danger-text">
+                Couldn’t load activity feed settings.{" "}
+                <Button
+                  variant="custom"
+                  type="button"
+                  onClick={() => void loadFeed()}
+                  className="text-signal-strong underline underline-offset-2"
+                >
+                  Try again
+                </Button>
+              </p>
+            ) : (
+              <>
+                <Label className="flex items-center gap-2.5 text-sm">
+                  <Checkbox
+                    disabled={!canEdit || busy || !feed}
+                    checked={feed?.enabled ?? false}
+                    onCheckedChange={(checked) => {
+                      const prev = feed;
+                      const next = {
+                        enabled: checked === true,
+                        events: feed?.events.length
+                          ? feed.events
+                          : ["created", "done"],
+                      };
 
-                  setFeed(next);
-                  void call(
-                    () =>
-                      trpc.chat.feedSet.mutate({
-                        channelId: channel.id,
-                        enabled: next.enabled,
-                        events: next.events as Array<
-                          "created" | "done" | "assigned" | "overdue"
-                        >,
-                      }),
-                    next.enabled ? "Activity feed on" : "Activity feed off",
-                  );
-                }}
-                className="size-4 accent-[var(--signal)]"
-              />
-              Send task activity here
-            </Label>
-            {feed?.enabled ? (
-              <div className="flex flex-col gap-1.5 pl-6">
-                {feedEvents.map(([event, label]) => (
-                  <Label
-                    key={event}
-                    className="flex items-center gap-2.5 text-sm"
-                  >
-                    <Checkbox
-                      disabled={!canManage || busy}
-                      checked={feed.events.includes(event)}
-                      onCheckedChange={(checked) => {
-                        const events =
-                          checked === true
-                            ? [...feed.events, event]
-                            : feed.events.filter((entry) => entry !== event);
+                      setFeed(next);
+                      void call(
+                        async () => {
+                          try {
+                            await trpc.chat.feedSet.mutate({
+                              channelId: channel.id,
+                              enabled: next.enabled,
+                              events: next.events as Array<
+                                "created" | "done" | "assigned" | "overdue"
+                              >,
+                            });
+                          } catch (error) {
+                            setFeed(prev);
+                            throw error;
+                          }
+                        },
+                        next.enabled ? "Activity feed on" : "Activity feed off",
+                      );
+                    }}
+                    className="size-4 accent-[var(--signal)]"
+                  />
+                  Send task activity here
+                </Label>
+                {feed?.enabled ? (
+                  <div className="flex flex-col gap-1.5 pl-6">
+                    {feedEvents.map(([event, label]) => (
+                      <Label
+                        key={event}
+                        className="flex items-center gap-2.5 text-sm"
+                      >
+                        <Checkbox
+                          disabled={!canEdit || busy}
+                          checked={feed.events.includes(event)}
+                          onCheckedChange={(checked) => {
+                            const prev = feed;
+                            const events =
+                              checked === true
+                                ? [...feed.events, event]
+                                : feed.events.filter(
+                                    (entry) => entry !== event,
+                                  );
 
-                        setFeed({ enabled: true, events });
-                        void call(() =>
-                          trpc.chat.feedSet.mutate({
-                            channelId: channel.id,
-                            enabled: true,
-                            events: events as Array<
-                              "created" | "done" | "assigned" | "overdue"
-                            >,
-                          }),
-                        );
-                      }}
-                      className="size-4 accent-[var(--signal)]"
-                    />
-                    {label}
-                  </Label>
-                ))}
-              </div>
-            ) : null}
+                            setFeed({ enabled: true, events });
+                            void call(async () => {
+                              try {
+                                await trpc.chat.feedSet.mutate({
+                                  channelId: channel.id,
+                                  enabled: true,
+                                  events: events as Array<
+                                    "created" | "done" | "assigned" | "overdue"
+                                  >,
+                                });
+                              } catch (error) {
+                                setFeed(prev);
+                                throw error;
+                              }
+                            });
+                          }}
+                          className="size-4 accent-[var(--signal)]"
+                        />
+                        {label}
+                      </Label>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
           </>
         ) : (
           <p className="text-[13px] text-ink-3">
@@ -172,7 +218,7 @@ export function DataTab({
           aria-label="Retention"
           size="sm"
           className="w-36 text-sm"
-          disabled={!canManage || busy}
+          disabled={!canEdit || busy}
           value={channel.retentionDays ? String(channel.retentionDays) : ""}
           onChange={(event) =>
             void call(

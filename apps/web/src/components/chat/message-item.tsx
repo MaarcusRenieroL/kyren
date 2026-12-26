@@ -140,7 +140,11 @@ export function MessageItem({
 
   const copyLink = () => {
     const url = new URL(window.location.href);
+    url.search = "";
     url.searchParams.set("m", message.id);
+    if (inThread && message.parentId) {
+      url.searchParams.set("thread", message.parentId);
+    }
     void copyText(url.toString()).then((done) => {
       if (done) toastSuccess("Link copied");
     });
@@ -155,7 +159,14 @@ export function MessageItem({
       aria-label={`Message from ${authorName}`}
       onKeyDown={(event) => {
         if (event.target !== event.currentTarget || editing || local) return;
-        if (event.key === "e" && message.mine && actions.onEdit) {
+        if (
+          event.key === "e" &&
+          canPost &&
+          message.mine &&
+          message.kind !== "poll" &&
+          message.kind !== "huddle" &&
+          actions.onEdit
+        ) {
           event.preventDefault();
           setDraft(message.body);
           setEditing(true);
@@ -187,7 +198,7 @@ export function MessageItem({
     >
       <span className="w-9 shrink-0">
         {grouped ? (
-          <span className="hidden pt-1 text-right font-mono text-[10px] text-ink-3 group-hover:block">
+          <span className="hidden pt-1 text-right font-mono text-[10px] text-ink-3 group-hover:block group-focus-within:block">
             {messageTime(message.createdAt)}
           </span>
         ) : (
@@ -242,7 +253,9 @@ export function MessageItem({
             poll={message.poll}
             canVote={canPost && Boolean(actions.onVote)}
             canClose={
-              (message.mine || canModerate) && Boolean(actions.onClosePoll)
+              canPost &&
+              (message.mine || canModerate) &&
+              Boolean(actions.onClosePoll)
             }
             onVote={(idx) => actions.onVote?.(message.poll!.id, idx)}
             onClose={() => actions.onClosePoll?.(message.poll!.id)}

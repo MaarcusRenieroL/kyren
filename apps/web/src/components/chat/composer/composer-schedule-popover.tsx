@@ -2,6 +2,7 @@
 
 import { Label } from "@kyren/ui/shadcn/label";
 import { Input } from "@kyren/ui/shadcn/input";
+import { toastError } from "@kyren/ui/index";
 import { ClockIcon, ChevronDownIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
@@ -59,7 +60,18 @@ export function ComposerSchedulePopover({
             event.preventDefault();
             const value = new FormData(event.currentTarget).get("at");
             if (typeof value === "string" && value) {
-              onSendLater(new Date(value));
+              const parsed = new Date(value);
+              if (
+                Number.isNaN(parsed.getTime()) ||
+                parsed.getTime() < Date.now() + 30_000
+              ) {
+                toastError(
+                  "Pick a time at least a minute in the future.",
+                  "Invalid time",
+                );
+                return;
+              }
+              onSendLater(parsed);
             }
           }}
         >

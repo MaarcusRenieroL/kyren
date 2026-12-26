@@ -47,34 +47,54 @@ export function ChannelInfoBar({
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      setBookmarks(await trpc.chat.bookmarks.query({ channelId }));
+      return await trpc.chat.bookmarks.query({ channelId });
     } catch {
-      setBookmarks([]);
+      return [] as Bookmark[];
     }
   }, [trpc, channelId]);
 
   useEffect(() => {
-    void load();
+    let live = true;
+    setOpen(false);
+    setEditing(false);
+    setAdding(false);
+    setTitle("");
+    setUrl("");
+    setBookmarks([]);
+
+    void load().then((rows) => {
+      if (live) setBookmarks(rows);
+    });
+
+    return () => {
+      live = false;
+    };
   }, [load]);
 
   useEffect(() => {
-    setDraft(canvas ?? "");
-  }, [canvas]);
+    if (!editing) setDraft(canvas ?? "");
+  }, [canvas, editing]);
 
   const saveCanvas = async () => {
+    if (busy) return;
+    setBusy(true);
     try {
       await trpc.chat.setCanvas.mutate({ channelId, canvas: draft });
       setEditing(false);
       onChanged();
     } catch (error) {
       toastError(error, "Could not save the note");
+    } finally {
+      setBusy(false);
     }
   };
 
   const addBookmark = async () => {
+    if (busy) return;
     const trimmedUrl = url.trim();
     const isInternalPath =
       trimmedUrl.startsWith("/") && !trimmedUrl.startsWith("//");
@@ -88,6 +108,7 @@ export function ChannelInfoBar({
       return;
     }
 
+    setBusy(true);
     try {
       await trpc.chat.addBookmark.mutate({
         channelId,
@@ -97,18 +118,24 @@ export function ChannelInfoBar({
       setTitle("");
       setUrl("");
       setAdding(false);
-      await load();
+      setBookmarks(await load());
     } catch (error) {
       toastError(error, "Could not add the bookmark");
+    } finally {
+      setBusy(false);
     }
   };
 
   const removeBookmark = async (id: string) => {
+    if (busy) return;
+    setBusy(true);
     try {
       await trpc.chat.removeBookmark.mutate({ id });
-      await load();
+      setBookmarks(await load());
     } catch (error) {
       toastError(error, "Could not remove the bookmark");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -117,21 +144,30 @@ export function ChannelInfoBar({
   return (
     <div className="flex flex-col gap-1.5 border-b border-hairline bg-sunken/40 px-5 py-1.5 text-[13px]">
       <div className="flex min-w-0 items-center gap-1.5">
-        <Button
-          variant="custom"
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-          className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-1 text-ink-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <NotebookPenIcon className="size-3.5" aria-hidden="true" />
-          <span className="font-medium">{canvas ? "Note" : "Add a note"}</span>
-          <ChevronDownIcon
-            className={cn("size-3 transition-transform", open && "rotate-180")}
-            aria-hidden="true"
-          />
-        </Button>
-        <span aria-hidden="true" className="h-4 w-px bg-hairline" />
+        {canvas || canEdit ? (
+          <>
+            <Button
+              variant="custom"
+              type="button"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+              className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-1 text-ink-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <NotebookPenIcon className="size-3.5" aria-hidden="true" />
+              <span className="font-medium">
+                {canvas ? "Note" : "Add a note"}
+              </span>
+              <ChevronDownIcon
+                className={cn(
+                  "size-3 transition-transform",
+                  open && "rotate-180",
+                )}
+                aria-hidden="true"
+              />
+            </Button>
+            <span aria-hidden="true" className="h-4 w-px bg-hairline" />
+          </>
+        ) : null}
         <ul className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {bookmarks.map((bookmark) => {
             const internal =
@@ -175,9 +211,10 @@ export function ChannelInfoBar({
                   <Button
                     variant="custom"
                     type="button"
+                    disabled={busy}
                     aria-label={`Remove bookmark ${bookmark.title}`}
                     onClick={() => void removeBookmark(bookmark.id)}
-                    className="hidden rounded-xs p-0.5 text-ink-3 hover:text-danger-text group-hover/bm:block focus-visible:block"
+                    className="rounded-xs p-0.5 text-ink-3 opacity-100 hover:text-danger-text focus-visible:opacity-100 sm:opacity-0 sm:group-hover/bm:opacity-100 group-focus-within/bm:opacity-100"
                   >
                     <XIcon className="size-3" />
                   </Button>
@@ -219,7 +256,7 @@ export function ChannelInfoBar({
               />
               <Button
                 size="sm"
-                disabled={!title.trim() || !url.trim()}
+                disabled={busy || !title.trim() || !url.trim()}
                 onClick={() => void addBookmark()}
               >
                 Add bookmark
@@ -237,6 +274,7 @@ export function ChannelInfoBar({
           setEditing={setEditing}
           draft={draft}
           setDraft={setDraft}
+          saving={busy}
           onSave={() => void saveCanvas()}
         />
       ) : null}

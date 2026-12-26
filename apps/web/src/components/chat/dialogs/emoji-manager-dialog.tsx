@@ -16,6 +16,7 @@ import {
 import { Input } from "@kyren/ui/shadcn/input";
 
 import { apiPath } from "~/src/lib/paths";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import { useCustomEmoji } from "../custom-emoji";
 
 /** Upload, list and remove the organization's custom emoji. */
@@ -28,13 +29,22 @@ export function EmojiManagerDialog({
 }) {
   const trpc = useTrpcClient();
   const custom = useCustomEmoji();
+  const canPost = usePermission("chat.post");
+  const canUpload = usePermission("chat.files.upload");
+  const canAdd = canPost && canUpload;
   const [name, setName] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const add = async () => {
-    if (!file) return;
+    if (!file || saving) return;
+
+    if (file.size > 256 * 1024) {
+      toastError("Images must be 256 KB or smaller.", "File too large");
+      return;
+    }
 
     setSaving(true);
 
@@ -47,7 +57,10 @@ export function EmojiManagerDialog({
         method: "POST",
         body: form,
       });
-      const data = (await response.json()) as { id?: string; error?: string };
+      const data = (await response.json().catch(() => ({}))) as {
+        id?: string;
+        error?: string;
+      };
 
       if (!response.ok || !data.id) {
         throw new Error(data.error ?? "Could not upload the image.");
@@ -69,11 +82,15 @@ export function EmojiManagerDialog({
   };
 
   const remove = async (emojiName: string) => {
+    if (deleting) return;
+    setDeleting(emojiName);
     try {
       await trpc.chat.emojiDelete.mutate({ name: emojiName });
       custom.reload();
     } catch (error) {
       toastError(error, "Could not remove the emoji");
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -88,39 +105,55 @@ export function EmojiManagerDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void add();
-          }}
-        >
-          <Label className="flex min-w-32 flex-1 flex-col items-stretch gap-1 text-sm font-medium">
-            Name
+        {canAdd ? (
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add();
+            }}
+          >
+            <Label className="flex min-w-32 flex-1 flex-col items-stretch gap-1 text-sm font-medium">
+              Name
+              <Input
+                value={name}
+                maxLength={32}
+                onChange={(event) =>
+                  setName(
+                    event.target.value
+                      .toLowerCase()
+                      .replace(/[^a-z0-9_+-]/g, ""),
+                  )
+                }
+                placeholder="shipit"
+              />
+            </Label>
             <Input
-              value={name}
-              maxLength={32}
-              onChange={(event) =>
-                setName(
-                  event.target.value.toLowerCase().replace(/[^a-z0-9_+-]/g, ""),
-                )
-              }
-              placeholder="shipit"
+              appearance="native"
+              ref={input}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              aria-label="Emoji image"
+              onChange={(event) => {
+                const picked = event.target.files?.[0] ?? null;
+                if (picked && picked.size > 256 * 1024) {
+                  toastError(
+                    "Images must be 256 KB or smaller.",
+                    "File too large",
+                  );
+                  event.target.value = "";
+                  setFile(null);
+                  return;
+                }
+                setFile(picked);
+              }}
+              className="max-w-48 text-sm"
             />
-          </Label>
-          <Input
-            appearance="native"
-            ref={input}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            aria-label="Emoji image"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-            className="max-w-48 text-sm"
-          />
-          <Button type="submit" disabled={saving || name.length < 2 || !file}>
-            {saving ? "Adding…" : "Add"}
-          </Button>
-        </form>
+            <Button type="submit" disabled={saving || name.length < 2 || !file}>
+              {saving ? "Adding…" : "Add"}
+            </Button>
+          </form>
+        ) : null}
 
         {custom.list.length ? (
           <ul className="grid max-h-60 grid-cols-2 gap-1.5 overflow-y-auto">
@@ -138,6 +171,7 @@ export function EmojiManagerDialog({
                   <Button
                     variant="custom"
                     type="button"
+                    disabled={deleting === item.name}
                     aria-label={`Remove :${item.name}:`}
                     onClick={() => void remove(item.name)}
                     className="rounded-xs text-ink-3 hover:text-danger-text"

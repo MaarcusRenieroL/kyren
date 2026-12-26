@@ -40,6 +40,7 @@ export function ChannelRow({
   active: boolean;
 }) {
   const unread = channel.unread > 0 && !channel.muted;
+  const mentions = channel.muted ? 0 : channel.mentions;
   const dm = channel.kind === "dm";
   const person = channel.people[0];
 
@@ -77,8 +78,8 @@ export function ChannelRow({
         </span>
       ) : null}
       <Count
-        value={channel.mentions || (unread ? channel.unread : 0)}
-        strong={channel.mentions > 0}
+        value={mentions || (unread ? channel.unread : 0)}
+        strong={mentions > 0}
       />
     </Link>
   );

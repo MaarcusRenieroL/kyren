@@ -8,6 +8,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 
 import { Avatar } from "./message-item";
 
@@ -21,6 +22,7 @@ type Channel = {
 export function NoAccessView({ channel }: { channel: Channel }) {
   const trpc = useTrpcClient();
   const router = useRouter();
+  const canPost = usePermission("chat.post");
   const [asking, setAsking] = useState(false);
   const [asked, setAsked] = useState(false);
   const first = channel.admins[0];
@@ -68,17 +70,19 @@ export function NoAccessView({ channel }: { channel: Channel }) {
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            disabled={asked || !first}
-            loading={asking}
-            onClick={() => void ask()}
-          >
-            {asked
-              ? "Request sent"
-              : first
-                ? `Ask ${first.name.split(" ")[0]} to add you`
-                : "No one can add you"}
-          </Button>
+          {canPost ? (
+            <Button
+              disabled={asked || !first}
+              loading={asking}
+              onClick={() => void ask()}
+            >
+              {asked
+                ? "Request sent"
+                : first
+                  ? `Ask ${first.name.split(" ")[0]} to add you`
+                  : "No one can add you"}
+            </Button>
+          ) : null}
           <Button variant="outline" onClick={() => router.back()}>
             <ArrowLeftIcon />
             Go back

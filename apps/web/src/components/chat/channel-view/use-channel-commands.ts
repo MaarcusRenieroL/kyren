@@ -75,19 +75,17 @@ export function useChannelCommands({
   };
 
   const schedule = async (draft: Draft, at: Date) => {
-    if (!channelId) return;
-
-    try {
-      await trpc.chat.schedule.mutate({
-        channelId,
-        body: draft.body,
-        sendAt: at,
-      });
-      toastSuccess(`Scheduled for ${untilLabel(at)}`);
-      void sidebar.refresh();
-    } catch (error) {
-      toastError(error, "Could not schedule the message");
+    if (!channelId) {
+      throw new Error("Channel is still loading.");
     }
+
+    await trpc.chat.schedule.mutate({
+      channelId,
+      body: draft.body,
+      sendAt: at,
+    });
+    toastSuccess(`Scheduled for ${untilLabel(at)}`);
+    void sidebar.refresh();
   };
 
   const commands: SlashCommand[] = [
@@ -194,23 +192,21 @@ export function useChannelCommands({
       usage: "<30m|2h|off>",
       description: "Pause notifications",
       run: async (args) => {
-        const until = parseWhen(args);
+        const trimmed = args.trim().toLowerCase();
+        const off = trimmed === "off";
+        const until = off ? null : parseWhen(trimmed);
+
+        if (!off && !until) {
+          throw new Error("Use /dnd 30m, 2h, tomorrow, or off.");
+        }
 
         await trpc.chat.statusSet.mutate({
-          dndMinutes:
-            args === "off" || !until
-              ? 0
-              : Math.max(
-                  1,
-                  Math.round((until.getTime() - Date.now()) / 60_000),
-                ),
+          dndMinutes: off
+            ? 0
+            : Math.max(1, Math.round((until!.getTime() - Date.now()) / 60_000)),
         });
         await sidebar.refresh();
-        toastSuccess(
-          args === "off" || !until
-            ? "Do not disturb is off"
-            : "Do not disturb is on",
-        );
+        toastSuccess(off ? "Do not disturb is off" : "Do not disturb is on");
       },
     },
     {

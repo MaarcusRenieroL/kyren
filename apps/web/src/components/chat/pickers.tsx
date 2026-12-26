@@ -2,7 +2,7 @@
 
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { XIcon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
@@ -119,7 +119,11 @@ export function LinkPicker({
   const [projects, setProjects] = useState<
     Array<{ id: string; name: string; key: string }>
   >([]);
-  const mode = value?.type ?? "none";
+  const [loading, setLoading] = useState(true);
+  const [pickedMode, setPickedMode] = useState<"none" | "team" | "project">(
+    value?.type ?? "none",
+  );
+  const mode = value?.type ?? pickedMode;
 
   useEffect(() => {
     let live = true;
@@ -140,6 +144,7 @@ export function LinkPicker({
             key: project.taskKeyPrefix,
           })),
       );
+      setLoading(false);
     });
 
     return () => {
@@ -147,7 +152,17 @@ export function LinkPicker({
     };
   }, [trpc]);
 
-  const options = mode === "team" ? teams : mode === "project" ? projects : [];
+  const options = useMemo(
+    () => (mode === "team" ? teams : mode === "project" ? projects : []),
+    [mode, teams, projects],
+  );
+
+  useEffect(() => {
+    if (!loading && mode !== "none" && !value && options.length > 0) {
+      onChange({ type: mode, id: options[0]!.id });
+    }
+  }, [loading, mode, value, options, onChange]);
+
   const key = value && projects.find((project) => project.id === value.id)?.key;
 
   return (
@@ -173,6 +188,7 @@ export function LinkPicker({
               aria-checked={mode === next}
               disabled={disabled}
               onClick={() => {
+                setPickedMode(next);
                 if (next === "none") onChange(null);
                 else {
                   const first = (next === "team" ? teams : projects)[0];
@@ -192,24 +208,32 @@ export function LinkPicker({
           ))}
         </div>
         {mode !== "none" ? (
-          <NativeSelect
-            aria-label={mode === "team" ? "Team" : "Project"}
-            value={value?.id ?? ""}
-            disabled={disabled}
-            onChange={(event) =>
-              onChange({
-                type: mode as "team" | "project",
-                id: event.target.value,
-              })
-            }
-            className="min-w-48 text-sm"
-          >
-            {options.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.name}
-              </option>
-            ))}
-          </NativeSelect>
+          loading ? (
+            <span className="text-sm text-ink-3">Loading…</span>
+          ) : options.length === 0 ? (
+            <span className="text-sm text-ink-3">
+              No {mode === "team" ? "teams" : "projects"} available.
+            </span>
+          ) : (
+            <NativeSelect
+              aria-label={mode === "team" ? "Team" : "Project"}
+              value={value?.id ?? ""}
+              disabled={disabled}
+              onChange={(event) =>
+                onChange({
+                  type: mode as "team" | "project",
+                  id: event.target.value,
+                })
+              }
+              className="min-w-48 text-sm"
+            >
+              {options.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </NativeSelect>
+          )
         ) : null}
       </div>
       <p className="text-[13px] text-ink-3">

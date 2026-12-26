@@ -52,7 +52,8 @@ export function MembersTab({
             className="pl-9"
           />
         </Label>
-        {canManage || channel.visibility === "public" ? (
+        {!channel.archivedAt &&
+        (canManage || (channel.visibility === "public" && channel.joined)) ? (
           <Button
             variant="outline"
             onClick={() => setAdding((value) => !value)}
@@ -63,7 +64,7 @@ export function MembersTab({
         ) : null}
       </div>
 
-      {adding ? (
+      {adding && !channel.archivedAt ? (
         <div className="flex flex-col gap-2 rounded-lg border border-hairline p-3">
           <PeoplePicker
             people={people.filter((person) => !memberIds.has(person.memberId))}
@@ -71,7 +72,14 @@ export function MembersTab({
             onChange={setToAdd}
           />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setToAdd([]);
+                setAdding(false);
+              }}
+            >
               Cancel
             </Button>
             <Button
@@ -110,7 +118,7 @@ export function MembersTab({
                   <span className="ml-1.5 text-xs text-ink-3">you</span>
                 ) : null}
               </span>
-              {canManage ? (
+              {canManage && !channel.archivedAt ? (
                 <NativeSelect
                   aria-label={`Role of ${person.name}`}
                   size="sm"
@@ -135,7 +143,7 @@ export function MembersTab({
                   {person.role === "admin" ? "Channel admin" : "Member"}
                 </span>
               )}
-              {canManage || mine ? (
+              {!channel.archivedAt && (canManage || mine) ? (
                 <Button
                   variant="ghost"
                   size="sm"

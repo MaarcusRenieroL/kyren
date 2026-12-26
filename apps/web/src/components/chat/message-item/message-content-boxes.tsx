@@ -27,13 +27,28 @@ export function MessageEditBox({
   onEdit,
 }: MessageEditBoxProps) {
   const [saving, setSaving] = useState(false);
-  const trimmed = draft.trim();
+  const [localText, setLocalText] = useState(() =>
+    draft
+      .replace(/<@([0-9a-f-]{36})>/g, (whole, id: string) =>
+        message.names[id] ? `@${message.names[id]}` : whole,
+      )
+      .replace(/<!(channel|here)>/g, "@$1"),
+  );
+  const trimmed = localText.trim();
 
   const submit = async () => {
     if (!trimmed || saving) return;
     setSaving(true);
     try {
-      await onEdit?.(message, trimmed);
+      let encoded = trimmed;
+      for (const [id, name] of Object.entries(message.names).sort(
+        (a, b) => b[1].length - a[1].length,
+      )) {
+        encoded = encoded.split(`@${name}`).join(`<@${id}>`);
+      }
+      encoded = encoded.replace(/@(channel|here)\b/g, "<!$1>");
+      setDraft(encoded);
+      await onEdit?.(message, encoded);
       setEditing(false);
     } catch {
       // Keep the edit box open on error.
@@ -45,13 +60,17 @@ export function MessageEditBox({
   return (
     <div className="mt-1 flex flex-col gap-2">
       <Textarea
-        value={draft}
+        value={localText}
         autoFocus
         disabled={saving}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => setLocalText(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Escape") setEditing(false);
-          if (event.key === "Enter" && !event.shiftKey) {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing
+          ) {
             event.preventDefault();
             void submit();
           }

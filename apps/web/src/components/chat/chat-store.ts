@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useTrpcClient } from "@kyren/api/react";
 
@@ -63,7 +63,7 @@ export function useChatSidebar({ poll = 15_000 }: { poll?: number } = {}): {
     };
   }, [refresh, poll]);
 
-  return { data, error, refresh };
+  return useMemo(() => ({ data, error, refresh }), [data, error, refresh]);
 }
 
 /** Total badge for the sidebar item; 0 until loaded or when chat is off. */
@@ -72,7 +72,10 @@ export function useChatBadge(enabled: boolean) {
   const [count, setCount] = useState(0);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      setCount(0);
+      return;
+    }
 
     let live = true;
     const load = () =>

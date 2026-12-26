@@ -85,10 +85,14 @@ export function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<Awaited<
     ReturnType<typeof trpc.chat.browse.query>
   > | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [joining, setJoining] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
+    setRows(null);
+    setFailed(false);
     void trpc.chat.browse
       .query()
       .then((data) => {
@@ -96,7 +100,7 @@ export function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
       })
       .catch((error) => {
         if (live) {
-          setRows([]);
+          setFailed(true);
           toastError(error, "Could not load channels");
         }
       });
@@ -104,9 +108,10 @@ export function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
     return () => {
       live = false;
     };
-  }, [trpc]);
+  }, [trpc, attempt]);
 
   const join = async (id: string, name: string) => {
+    if (joining) return;
     setJoining(id);
 
     try {
@@ -127,7 +132,20 @@ export function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle className="text-xl">Browse channels</DialogTitle>
         </DialogHeader>
-        {rows === null ? (
+        {failed ? (
+          <div className="flex flex-col items-center gap-3 py-6 text-center">
+            <p className="text-[15px] text-ink-2">
+              Couldn’t load public channels.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAttempt((n) => n + 1)}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : rows === null ? (
           <Skeleton className="h-24" />
         ) : rows.length === 0 ? (
           <p className="py-6 text-center text-[15px] text-ink-2">
@@ -151,6 +169,7 @@ export function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={joining !== null}
                   loading={joining === row.id}
                   onClick={() => void join(row.id, row.name)}
                 >

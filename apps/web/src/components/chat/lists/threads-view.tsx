@@ -47,8 +47,11 @@ export function ThreadsView() {
 
   const unread = items?.filter((item) => item.unread) ?? [];
   const shown = (tab === "unread" ? unread : items) ?? [];
+  const [marking, setMarking] = useState(false);
 
   const markAll = async () => {
+    if (marking || !unread.length) return;
+    setMarking(true);
     try {
       await Promise.all(
         unread.map((item) =>
@@ -58,6 +61,8 @@ export function ThreadsView() {
       await Promise.all([load(), sidebar.refresh()]);
     } catch (error) {
       toastError(error, "Could not mark them read");
+    } finally {
+      setMarking(false);
     }
   };
 
@@ -69,7 +74,7 @@ export function ThreadsView() {
       actions={
         <Button
           variant="outline"
-          disabled={!unread.length}
+          disabled={!unread.length || marking}
           onClick={() => void markAll()}
         >
           Mark all read

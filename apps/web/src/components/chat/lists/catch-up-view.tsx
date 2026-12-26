@@ -21,6 +21,7 @@ export function CatchUpView() {
   const sidebar = useChatSidebar();
   const [items, setItems] = useState<CatchUpItem[] | null>(null);
   const [failed, setFailed] = useState(false);
+  const [marking, setMarking] = useState(false);
   const [summarize, setSummarize] = useState<CatchUpItem | null>(null);
 
   const load = useCallback(async () => {
@@ -37,6 +38,8 @@ export function CatchUpView() {
   }, [load]);
 
   const markRead = async (channelIds: string[]) => {
+    if (marking || !channelIds.length) return;
+    setMarking(true);
     try {
       await Promise.all(
         channelIds.map((channelId) => trpc.chat.markRead.mutate({ channelId })),
@@ -44,6 +47,8 @@ export function CatchUpView() {
       await Promise.all([load(), sidebar.refresh()]);
     } catch (error) {
       toastError(error, "Could not mark it read");
+    } finally {
+      setMarking(false);
     }
   };
 
@@ -55,7 +60,7 @@ export function CatchUpView() {
       actions={
         <Button
           variant="outline"
-          disabled={!items?.length}
+          disabled={!items?.length || marking}
           onClick={() =>
             void markRead(items?.map((item) => item.channelId) ?? [])
           }
@@ -139,6 +144,7 @@ export function CatchUpView() {
               <Button
                 size="sm"
                 variant="ghost"
+                disabled={marking}
                 onClick={() => void markRead([item.channelId])}
               >
                 Mark read

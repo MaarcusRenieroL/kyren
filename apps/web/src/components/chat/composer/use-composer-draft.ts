@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import type { Person } from "./composer-types";
 
@@ -29,7 +29,7 @@ export function useComposerDraft({
   const draftKey = draftScope?.key;
   const draftChannel = draftScope?.channelId;
   const restored = useRef<string | null>(null);
-  const loaded = useRef<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const lastSaved = useRef("");
 
   const fromBody = useCallback(
@@ -53,30 +53,47 @@ export function useComposerDraft({
     return body.replace(/@(channel|here)\b/g, "<!$1>");
   }, []);
 
+  const fromBodyRef = useRef(fromBody);
+  fromBodyRef.current = fromBody;
+
   useEffect(() => {
-    if (!draftKey || !draftScope || restored.current === draftKey) return;
+    if (!draftKey || !draftChannel) return;
+    if (restored.current === draftKey) return;
 
     restored.current = draftKey;
+    setLoadedKey(null);
+    lastSaved.current = "";
+    chosen.current.clear();
+    setText("");
     let live = true;
 
     trpc.chat.draftGet
       .query({ scope: draftKey })
       .then((data) => {
-        if (live && data.body)
-          setText((current) => current || fromBody(data.body));
+        if (live && data.body) {
+          lastSaved.current = data.body;
+          setText((current) => current || fromBodyRef.current(data.body));
+        }
       })
       .catch(() => undefined)
       .finally(() => {
-        loaded.current = draftKey;
+        if (live) setLoadedKey(draftKey);
       });
 
     return () => {
       live = false;
     };
-  }, [draftKey, draftScope, trpc, fromBody, setText]);
+  }, [draftKey, draftChannel, trpc, setText]);
 
   useEffect(() => {
-    if (!draftChannel || !draftKey || loaded.current !== draftKey) return;
+    if (!people.length) return;
+    setText((current) =>
+      /<@[0-9a-f-]{36}>/.test(current) ? fromBody(current) : current,
+    );
+  }, [people, fromBody, setText]);
+
+  useEffect(() => {
+    if (!draftChannel || !draftKey || loadedKey !== draftKey) return;
     const body = toBody(text);
     if (body === lastSaved.current) return;
 
@@ -88,20 +105,20 @@ export function useComposerDraft({
     }, 900);
 
     return () => clearTimeout(timer);
-  }, [text, draftChannel, draftKey, trpc, toBody]);
+  }, [text, draftChannel, draftKey, loadedKey, trpc, toBody]);
 
   const clearDraftRemote = useCallback(() => {
-    if (draftScope) {
+    if (draftChannel && draftKey) {
       lastSaved.current = "";
       void trpc.chat.draftSet
         .mutate({
-          channelId: draftScope.channelId,
-          scope: draftScope.key,
+          channelId: draftChannel,
+          scope: draftKey,
           body: "",
         })
         .catch(() => undefined);
     }
-  }, [draftScope, trpc]);
+  }, [draftChannel, draftKey, trpc]);
 
   return {
     chosen,

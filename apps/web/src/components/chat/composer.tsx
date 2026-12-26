@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
 import { cn } from "@kyren/ui/lib/utils";
 import { ComposerAttachments } from "./composer/composer-attachments";
@@ -47,6 +47,13 @@ export function Composer({
   onManageEmoji,
 }: ComposerProps) {
   const listboxId = useId();
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimer.current) clearTimeout(blurTimer.current);
+    };
+  }, []);
   const dragCounter = useRef(0);
   const {
     text,
@@ -161,7 +168,21 @@ export function Composer({
         }}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
-        onBlur={() => setTimeout(() => setTrigger(null), 120)}
+        onFocus={() => {
+          if (blurTimer.current) {
+            clearTimeout(blurTimer.current);
+            blurTimer.current = null;
+          }
+        }}
+        onBlur={() => {
+          if (blurTimer.current) clearTimeout(blurTimer.current);
+          blurTimer.current = setTimeout(() => {
+            blurTimer.current = null;
+            if (document.activeElement !== areaRef.current) {
+              setTrigger(null);
+            }
+          }, 120);
+        }}
         className="block min-h-0 max-h-56 w-full resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 shadow-none outline-none placeholder:text-ink-3 focus-visible:ring-0"
       />
 

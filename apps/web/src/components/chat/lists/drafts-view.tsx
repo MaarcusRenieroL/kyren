@@ -34,6 +34,7 @@ export function DraftsView() {
     null,
   );
   const [failed, setFailed] = useState(false);
+  const [canceling, setCanceling] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -54,12 +55,16 @@ export function DraftsView() {
   }, [load]);
 
   const cancel = async (id: string) => {
+    if (canceling) return;
+    setCanceling(id);
     try {
       await trpc.chat.scheduledCancel.mutate({ id });
       toastSuccess("Scheduled message canceled");
       await Promise.all([load(), sidebar.refresh()]);
     } catch (error) {
       toastError(error, "Could not cancel it");
+    } finally {
+      setCanceling(null);
     }
   };
 
@@ -109,7 +114,7 @@ export function DraftsView() {
                 <p className="text-sm">
                   <span className="text-ink-2">To</span>{" "}
                   <Link
-                    href={where(item.channelName, item.channelId)}
+                    href={`${where(item.channelName, item.channelId)}${item.parentId ? `?thread=${item.parentId}` : ""}`}
                     className="font-mono text-[13px] text-signal-strong hover:underline"
                   >
                     {item.channelName
@@ -131,6 +136,7 @@ export function DraftsView() {
               <Button
                 variant="outline"
                 size="sm"
+                disabled={canceling === item.id}
                 onClick={() => void cancel(item.id)}
               >
                 Cancel
@@ -145,8 +151,8 @@ export function DraftsView() {
           <h3 className="eyebrow px-3 pb-1.5">Drafts · {drafts.length}</h3>
           {drafts.map((draft) => (
             <JumpRow
-              key={`${draft.channelId}-${draft.inThread}-${draft.updatedAt.toString()}`}
-              href={where(draft.channelName, draft.channelId)}
+              key={`${draft.channelId}-${draft.parentId ?? "root"}-${draft.updatedAt.toString()}`}
+              href={`${where(draft.channelName, draft.channelId)}${draft.parentId ? `?thread=${draft.parentId}` : ""}`}
               label="Continue this draft"
             >
               <FileEditIcon

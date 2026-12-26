@@ -45,6 +45,7 @@ export function useChannelState({
   const stickToBottom = useRef(true);
   const lastCount = useRef(0);
   const lastNewestId = useRef<string | null>(null);
+  const loadSeq = useRef(0);
 
   const channelId = channel?.id;
   const full = channel?.access === "full" ? channel : null;
@@ -61,10 +62,14 @@ export function useChannelState({
   const { setMessages, setLocal, loadError, refresh: refreshMessages } = msgs;
 
   const loadChannel = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
-      setChannel(await trpc.chat.get.query(id ? { id } : { name }));
+      const data = await trpc.chat.get.query(id ? { id } : { name });
+      if (seq !== loadSeq.current) return;
+      setChannel(data);
       setError(null);
     } catch (caught) {
+      if (seq !== loadSeq.current) return;
       const code = (caught as { data?: { code?: string } }).data?.code;
       setError(code === "NOT_FOUND" ? "missing" : "failed");
     }
@@ -97,18 +102,35 @@ export function useChannelState({
 
   useEffect(() => {
     if (online && !loadError) return;
-    setRetryIn(8);
+    let remaining = 8;
+    setRetryIn(remaining);
     const intervalId = setInterval(() => {
-      setRetryIn((v) => {
-        if (v <= 1) {
-          void refreshMessages();
-          return 8;
-        }
-        return v - 1;
-      });
+      remaining -= 1;
+      if (remaining <= 0) {
+        remaining = 8;
+        setRetryIn(remaining);
+        void refreshMessages();
+      } else {
+        setRetryIn(remaining);
+      }
     }, 1000);
     return () => clearInterval(intervalId);
   }, [online, loadError, refreshMessages]);
+
+  useEffect(() => {
+    if (!channelId || !full?.joined) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || markedUnread.current) {
+        return;
+      }
+      void trpc.chat.markRead
+        .mutate({ channelId })
+        .then(() => sidebar.refresh())
+        .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [channelId, full?.joined, trpc, sidebar]);
 
   useEffect(() => {
     if (!channelId || !msgs.messages || !full?.joined) return;
@@ -229,6 +251,7 @@ export function useChannelState({
     deliver: msgs.deliver,
     send: (draft: Draft) =>
       msgs.send(draft, () => {
+        markedUnread.current = false;
         stickToBottom.current = true;
       }),
     typed,

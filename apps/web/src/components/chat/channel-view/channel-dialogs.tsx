@@ -1,3 +1,4 @@
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import { CreateTaskModal } from "~/src/features/tasks/components/create-task-modal";
 import { ChannelSettingsDialog } from "../channel-settings-dialog";
 import {
@@ -79,6 +80,8 @@ export function ChannelDialogs({
   taskFrom: MessageView | null;
   setTaskFrom: (m: MessageView | null) => void;
 }) {
+  const canManageEmoji = usePermission("chat.channels.manage");
+
   return (
     <>
       {thread ? (
@@ -87,10 +90,12 @@ export function ChannelDialogs({
             key={thread}
             messageId={thread}
             channelName={isDm ? data.title : data.name}
+            channelKind={isDm ? "dm" : "channel"}
             meId={meId}
             people={people}
             canPost={canPost}
             canAttach={canUpload && canPost}
+            canModerate={data.canManage}
             offline={offline}
             actions={actions}
             onClose={() => setThread(null)}
@@ -135,7 +140,7 @@ export function ChannelDialogs({
 
       {emojiManager ? (
         <EmojiManagerDialog
-          canManage={data.canManage}
+          canManage={canManageEmoji}
           onClose={() => setEmojiManager(false)}
         />
       ) : null}

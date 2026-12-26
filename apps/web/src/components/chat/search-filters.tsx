@@ -12,15 +12,17 @@ export const ranges = [
 export function Filter({
   label,
   value,
+  defaultValue,
   onChange,
   options,
 }: {
   label: string;
   value: string;
+  defaultValue?: string;
   onChange: (value: string) => void;
   options: Array<[string, string]>;
 }) {
-  const active = value !== options[0]![0];
+  const active = value !== (defaultValue ?? options[0]![0]);
 
   return (
     <Label

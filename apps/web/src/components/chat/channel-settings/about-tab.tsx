@@ -40,14 +40,23 @@ export function AboutTab({
   setLink: (v: { type: "team" | "project"; id: string } | null) => void;
   canManage: boolean;
 }) {
+  const canEdit = canManage && !channel.archivedAt;
+
   return (
     <div className="flex flex-col gap-4">
       <Label className="flex flex-col items-stretch gap-1.5 text-sm font-medium">
         Name
         <Input
           value={name}
-          disabled={!canManage}
-          onChange={(event) => setName(event.target.value)}
+          disabled={!canEdit}
+          onChange={(event) =>
+            setName(
+              event.target.value
+                .toLowerCase()
+                .replace(/[^a-z0-9-\s]/g, "")
+                .replace(/\s+/g, "-"),
+            )
+          }
           maxLength={80}
         />
       </Label>
@@ -55,7 +64,7 @@ export function AboutTab({
         Topic
         <Input
           value={topic}
-          disabled={!canManage}
+          disabled={!canEdit}
           onChange={(event) => setTopic(event.target.value)}
           maxLength={250}
           placeholder="What’s this channel for?"
@@ -65,13 +74,13 @@ export function AboutTab({
         Description
         <Textarea
           value={description}
-          disabled={!canManage}
+          disabled={!canEdit}
           onChange={(event) => setDescription(event.target.value)}
           rows={3}
           maxLength={2000}
         />
       </Label>
-      <FieldSet className="flex flex-col gap-2" disabled={!canManage}>
+      <FieldSet className="flex flex-col gap-2" disabled={!canEdit}>
         <FieldLegend className="mb-1 text-sm font-medium">
           Who can see it
         </FieldLegend>
@@ -80,7 +89,7 @@ export function AboutTab({
           aria-label="Who can see it"
           className="grid gap-2 sm:grid-cols-2"
           onKeyDown={(event) => {
-            if (!canManage) return;
+            if (!canEdit) return;
             if (
               !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
                 event.key,
@@ -155,10 +164,14 @@ export function AboutTab({
             . It follows that {channel.link.type}.
           </p>
         ) : (
-          <LinkPicker value={link} onChange={setLink} disabled={!canManage} />
+          <LinkPicker value={link} onChange={setLink} disabled={!canEdit} />
         )}
       </div>
-      {!canManage ? (
+      {channel.archivedAt ? (
+        <p className="text-[13px] text-ink-3">
+          Restore this channel to edit its details.
+        </p>
+      ) : !canManage ? (
         <p className="text-[13px] text-ink-3">
           Only channel admins can change these.
         </p>

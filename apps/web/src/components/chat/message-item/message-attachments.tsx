@@ -57,7 +57,7 @@ export function Attachments({
                   images.length === 1 ? "max-h-72" : "aspect-[4/3]",
                 )}
               />
-              <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-scrim to-transparent px-2 pt-4 pb-1 text-left font-mono text-[11px] text-on-signal opacity-0 group-hover:opacity-100">
+              <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-scrim to-transparent px-2 pt-4 pb-1 text-left font-mono text-[11px] text-on-signal opacity-100 sm:opacity-0 sm:group-hover:opacity-100 group-focus-visible:opacity-100">
                 {file.name}
               </span>
             </Button>

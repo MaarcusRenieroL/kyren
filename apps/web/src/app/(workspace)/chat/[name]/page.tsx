@@ -11,10 +11,16 @@ export default async function ChannelPage({
   params: Promise<{ name: string }>;
 }) {
   const { name } = await params;
+  let decoded = name;
+  try {
+    decoded = decodeURIComponent(name);
+  } catch {
+    decoded = name;
+  }
 
   return (
     <Suspense>
-      <ChannelView key={name} name={decodeURIComponent(name)} />
+      <ChannelView key={name} name={decoded} />
     </Suspense>
   );
 }

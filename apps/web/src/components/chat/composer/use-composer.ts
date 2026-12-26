@@ -81,16 +81,17 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
   const [text, setText] = useState("");
   const [later, setLater] = useState(false);
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const sending = useRef(false);
 
   const {
     pending,
-    setPending,
     dragging,
     setDragging,
     reading,
     ready,
     addFiles,
     removeFile,
+    clearPending,
     onPaste,
     onDrop,
   } = useComposerFiles({ canAttach });
@@ -137,12 +138,11 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
       text.slice(0, start) + before + selected + after + text.slice(end);
 
     setText(next);
+    const caretPos = start + before.length + selected.length;
+    detectTrigger(next, caretPos);
     requestAnimationFrame(() => {
       element.focus();
-      element.setSelectionRange(
-        start + before.length,
-        start + before.length + selected.length,
-      );
+      element.setSelectionRange(start + before.length, caretPos);
     });
   };
 
@@ -179,8 +179,10 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
   };
 
   const send = async () => {
-    if (empty || reading || disabled) return;
-    const body = toBody(text);
+    if (empty || reading || disabled || sending.current) return;
+    sending.current = true;
+    const snapshot = text;
+    const body = toBody(snapshot);
     const command = /^\/([a-z]+)(?:\s+([\s\S]*))?$/.exec(body);
     const match = command
       ? commands.find((entry) => entry.name === command[1])
@@ -189,12 +191,14 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
     if (match) {
       setText("");
       setTrigger(null);
-      chosen.current?.clear();
       try {
         await match.run((command![2] ?? "").trim());
+        chosen.current?.clear();
       } catch (error) {
         toastError(error, `Could not run /${match.name}`);
-        setText(text);
+        setText(snapshot);
+      } finally {
+        sending.current = false;
       }
       areaRef.current?.focus();
       return;
@@ -205,18 +209,20 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
     try {
       await onSend(draft);
       setText("");
-      setPending([]);
+      clearPending();
       setTrigger(null);
       chosen.current?.clear();
       clearDraftRemote();
     } catch (error) {
       toastError(error, "Could not send message");
+    } finally {
+      sending.current = false;
     }
     areaRef.current?.focus();
   };
 
   const sendLater = async (at: Date) => {
-    if (empty || reading || disabled || !onSchedule) return;
+    if (empty || reading || disabled || !onSchedule || sending.current) return;
     const draft = {
       body: toBody(text),
       fileIds: ready.map((file) => file.id!),
@@ -227,16 +233,27 @@ export function useComposer(props: UseComposerProps): UseComposerReturn {
       return;
     }
 
+    if (draft.fileIds.length) {
+      toastError(
+        "Remove attachments before scheduling a message.",
+        "Attachments can't be scheduled",
+      );
+      return;
+    }
+
+    sending.current = true;
     try {
       await onSchedule(draft, at);
       setLater(false);
       setText("");
-      setPending([]);
+      clearPending();
       setTrigger(null);
       chosen.current?.clear();
       clearDraftRemote();
     } catch (error) {
       toastError(error, "Could not schedule message");
+    } finally {
+      sending.current = false;
     }
     areaRef.current?.focus();
   };

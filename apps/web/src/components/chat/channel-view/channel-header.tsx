@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   BarChart3Icon,
+  ExternalLinkIcon,
   HashIcon,
   LockIcon,
   MoreHorizontalIcon,
@@ -31,6 +32,7 @@ export function ChannelHeader({
   onSummarize,
   onJumpPin,
   onChanged,
+  openInChatHref,
 }: {
   data: ChannelData;
   isDm: boolean;
@@ -46,6 +48,7 @@ export function ChannelHeader({
   onSummarize: () => void;
   onJumpPin: (messageId: string) => void;
   onChanged: () => void;
+  openInChatHref?: string;
 }) {
   return (
     <header className="flex items-center gap-3 border-b border-hairline px-5 py-3">
@@ -158,6 +161,15 @@ export function ChannelHeader({
         onJump={onJumpPin}
       />
       <NotifyButton channel={data} onChanged={onChanged} />
+      {openInChatHref ? (
+        <Link
+          href={openInChatHref}
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:text-ink"
+        >
+          Open in chat
+          <ExternalLinkIcon className="size-3" aria-hidden="true" />
+        </Link>
+      ) : null}
       <Button
         asChild
         variant="ghost"

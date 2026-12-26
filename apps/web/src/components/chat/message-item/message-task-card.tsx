@@ -7,12 +7,16 @@ import { useTrpcClient } from "@kyren/api/react";
 import { toastError } from "@kyren/ui/index";
 import { StatusGlyph } from "@kyren/ui/components/status-glyph";
 import { cn } from "@kyren/ui/lib/utils";
+import { useReachable } from "~/src/components/permissions/permission-provider";
 import { ActorAvatar } from "~/src/components/actor-avatar";
 import { paths } from "~/src/lib/paths";
 import { statusLabels, type MessageView } from "./message-item-types";
 
 export function TaskCard({ task }: { task: MessageView["tasks"][number] }) {
   const trpc = useTrpcClient();
+  const canUpdateAny = useReachable("tasks.update_any");
+  const canUpdateOwn = useReachable("tasks.update_own");
+  const canEditTask = canUpdateAny || canUpdateOwn;
   const [currentStatus, setCurrentStatus] = useState(task.status);
   const [loading, setLoading] = useState(false);
 
@@ -44,15 +48,21 @@ export function TaskCard({ task }: { task: MessageView["tasks"][number] }) {
 
   return (
     <div className="mt-1.5 flex max-w-md items-center gap-2.5 rounded-lg border border-hairline bg-surface px-3 py-2 outline-none hover:border-ink-3 transition-colors shadow-xs">
-      <Button
-        variant="custom"
-        type="button"
-        onClick={toggleStatus}
-        aria-label={`Mark task ${task.key} ${currentStatus === "done" ? "to do" : "done"}`}
-        className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-hover transition-colors"
-      >
-        <StatusGlyph status={currentStatus} size={15} decorative />
-      </Button>
+      {canEditTask ? (
+        <Button
+          variant="custom"
+          type="button"
+          onClick={toggleStatus}
+          aria-label={`Mark task ${task.key} ${currentStatus === "done" ? "to do" : "done"}`}
+          className="flex size-5 shrink-0 items-center justify-center rounded hover:bg-hover transition-colors"
+        >
+          <StatusGlyph status={currentStatus} size={15} decorative />
+        </Button>
+      ) : (
+        <span className="flex size-5 shrink-0 items-center justify-center">
+          <StatusGlyph status={currentStatus} size={15} decorative />
+        </span>
+      )}
       <Link
         href={paths.task(task.key)}
         className="flex min-w-0 flex-1 items-center gap-2 outline-none"

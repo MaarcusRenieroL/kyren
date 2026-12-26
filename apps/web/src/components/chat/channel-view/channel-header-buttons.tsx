@@ -12,9 +12,9 @@ import {
   PopoverTrigger,
 } from "@kyren/ui/shadcn/popover";
 import { Skeleton } from "@kyren/ui/shadcn/skeleton";
-import { MessageBody, messageTime } from "../message-body";
+import { messageTime } from "../message-body";
 import type { MessageView } from "../message-item";
-import type { ChannelData } from "./channel-view-types";
+import { plainText, type ChannelData } from "./channel-view-types";
 
 /** The pinned messages of the channel. */
 export function PinsButton({
@@ -91,8 +91,8 @@ export function PinsButton({
                   {messageTime(pin.createdAt)}
                 </span>
               </span>
-              <span className="line-clamp-2 text-sm">
-                <MessageBody body={pin.body} names={pin.names} />
+              <span className="line-clamp-2 text-sm text-ink-2">
+                {plainText(pin.body, pin.names) || "Attachment"}
               </span>
             </Button>
           ))

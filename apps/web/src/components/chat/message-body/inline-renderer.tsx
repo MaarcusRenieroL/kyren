@@ -7,7 +7,33 @@ import { paths } from "~/src/lib/paths";
 import { builtinShortcodes } from "../custom-emoji";
 
 export const token =
-  /(<@[0-9a-f-]{36}>|<!(?:channel|here)>|`[^`\n]+`|\*\*[^*\n]+\*\*|_[^_\n]+_|https?:\/\/[^\s<]+|\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b|:[a-z0-9_+-]{2,32}:)/g;
+  /(<@[0-9a-f-]{36}>|<!(?:channel|here)>|`[^`\n]+`|\*\*[^*\n]+\*\*|(?<![a-zA-Z0-9])_[^_\n]+_(?![a-zA-Z0-9])|https?:\/\/[^\s<]+|\b[A-Z][A-Z0-9]{1,9}-\d{1,6}\b|:[a-z0-9_+-]{2,32}:)/g;
+
+function splitTrailingUrlPunctuation(raw: string): [string, string] {
+  let url = raw;
+  let trailing = "";
+
+  while (url.length > 0) {
+    const last = url[url.length - 1]!;
+    if (/[.,;:!?'"}\]]/.test(last)) {
+      url = url.slice(0, -1);
+      trailing = last + trailing;
+      continue;
+    }
+    if (last === ")") {
+      const opens = (url.match(/\(/g) ?? []).length;
+      const closes = (url.match(/\)/g) ?? []).length;
+      if (closes > opens) {
+        url = url.slice(0, -1);
+        trailing = last + trailing;
+        continue;
+      }
+    }
+    break;
+  }
+
+  return [url, trailing];
+}
 
 export function MentionChip({
   children,
@@ -41,20 +67,18 @@ export function renderMarked(
 
   if (!words.length) return text;
 
-  return text
-    .split(new RegExp(`(${words.join("|")})`, "ig"))
-    .map((part, i) =>
-      i % 2 ? (
-        <mark
-          key={`${base}-${i}`}
-          className="rounded-xs bg-tint-sun px-0.5 text-ink"
-        >
-          {part}
-        </mark>
-      ) : (
-        part
-      ),
-    );
+  return text.split(new RegExp(`(${words.join("|")})`, "ig")).map((part, i) =>
+    i % 2 ? (
+      <mark
+        key={`${base}-${i}`}
+        className="rounded-xs bg-tint-sun px-0.5 text-ink"
+      >
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
 }
 
 export function renderInline(
@@ -111,16 +135,19 @@ export function renderInline(
     }
 
     if (/^https?:\/\//.test(part)) {
+      const [href, trailing] = splitTrailingUrlPunctuation(part);
       return (
-        <a
-          key={key}
-          href={part}
-          target="_blank"
-          rel="noreferrer noopener"
-          className="text-signal-strong underline-offset-2 hover:underline"
-        >
-          {part}
-        </a>
+        <span key={key}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-signal-strong underline-offset-2 hover:underline"
+          >
+            {href}
+          </a>
+          {trailing}
+        </span>
       );
     }
 

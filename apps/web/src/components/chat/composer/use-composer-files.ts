@@ -25,6 +25,7 @@ export interface UseComposerFilesReturn {
   ready: PendingFile[];
   addFiles: (list: FileList | File[]) => void;
   removeFile: (key: string) => void;
+  clearPending: () => void;
   onPaste: (event: ClipboardEvent) => void;
   onDrop: (event: DragEvent) => void;
 }
@@ -35,10 +36,16 @@ export function useComposerFiles({
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [dragging, setDragging] = useState(false);
   const previewUrls = useRef(new Set<string>());
+  const controllers = useRef(new Map<string, AbortController>());
 
   useEffect(() => {
     const urls = previewUrls.current;
+    const active = controllers.current;
     return () => {
+      for (const controller of active.values()) {
+        controller.abort();
+      }
+      active.clear();
       for (const url of urls) {
         URL.revokeObjectURL(url);
       }
@@ -53,6 +60,8 @@ export function useComposerFiles({
         ? URL.createObjectURL(file)
         : undefined;
       if (previewUrl) previewUrls.current.add(previewUrl);
+      const controller = new AbortController();
+      controllers.current.set(key, controller);
 
       setPending((current) => [
         ...current,
@@ -65,21 +74,27 @@ export function useComposerFiles({
           previewUrl,
         },
       ]);
-      uploadFile(file, (progress) =>
-        setPending((current) =>
-          current.map((item) =>
-            item.key === key ? { ...item, progress } : item,
+      uploadFile(
+        file,
+        (progress) =>
+          setPending((current) =>
+            current.map((item) =>
+              item.key === key ? { ...item, progress } : item,
+            ),
           ),
-        ),
+        controller.signal,
       )
-        .then(({ id }) =>
+        .then(({ id }) => {
+          controllers.current.delete(key);
           setPending((current) =>
             current.map((item) =>
               item.key === key ? { ...item, id, progress: 1 } : item,
             ),
-          ),
-        )
+          );
+        })
         .catch((error: Error) => {
+          controllers.current.delete(key);
+          if (error.name === "AbortError") return;
           setPending((current) =>
             current.map((item) =>
               item.key === key ? { ...item, error: error.message } : item,
@@ -91,6 +106,8 @@ export function useComposerFiles({
   }, []);
 
   const removeFile = useCallback((key: string) => {
+    controllers.current.get(key)?.abort();
+    controllers.current.delete(key);
     setPending((current) => {
       const target = current.find((item) => item.key === key);
       if (target?.previewUrl) {
@@ -99,6 +116,18 @@ export function useComposerFiles({
       }
       return current.filter((item) => item.key !== key);
     });
+  }, []);
+
+  const clearPending = useCallback(() => {
+    for (const controller of controllers.current.values()) {
+      controller.abort();
+    }
+    controllers.current.clear();
+    for (const url of previewUrls.current) {
+      URL.revokeObjectURL(url);
+    }
+    previewUrls.current.clear();
+    setPending([]);
   }, []);
 
   const onPaste = (event: ClipboardEvent) => {
@@ -129,6 +158,7 @@ export function useComposerFiles({
     ready,
     addFiles,
     removeFile,
+    clearPending,
     onPaste,
     onDrop,
   };

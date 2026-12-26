@@ -14,6 +14,10 @@ import { usePeople } from "./channel-view";
 import { Filter, ranges } from "./search-filters";
 import { SearchResultRow, type SearchResult } from "./search-result-row";
 
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+const VALID_HAS = new Set(["any", "file", "link", "task"]);
+const VALID_RANGES = new Set<string>(ranges.map(([value]) => value));
+
 /** Search every conversation you can read, with filters. */
 export function SearchView() {
   const trpc = useTrpcClient();
@@ -21,14 +25,37 @@ export function SearchView() {
   const params = useSearchParams();
   const sidebar = useChatSidebar();
   const people = usePeople();
-  const [q, setQ] = useState(params.get("q") ?? "");
-  const [from, setFrom] = useState(params.get("from") ?? "any");
-  const [place, setPlace] = useState(params.get("in") ?? "any");
-  const [has, setHas] = useState(params.get("has") ?? "any");
-  const [range, setRange] = useState(params.get("range") ?? "30");
+  const paramQ = (params.get("q") ?? "").slice(0, 200);
+  const paramFrom = params.get("from");
+  const paramPlace = params.get("in");
+  const paramHas = params.get("has");
+  const paramRange = params.get("range");
+  const [q, setQ] = useState(paramQ);
+  const [from, setFrom] = useState(
+    paramFrom && UUID_RE.test(paramFrom) ? paramFrom : "any",
+  );
+  const [place, setPlace] = useState(
+    paramPlace && UUID_RE.test(paramPlace) ? paramPlace : "any",
+  );
+  const [has, setHas] = useState(
+    paramHas && VALID_HAS.has(paramHas) ? paramHas : "any",
+  );
+  const [range, setRange] = useState(
+    paramRange && VALID_RANGES.has(paramRange) ? paramRange : "30",
+  );
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [debounced, setDebounced] = useState(q);
+  const [attempt, setAttempt] = useState(0);
+  const [debounced, setDebounced] = useState(paramQ);
+
+  useEffect(() => {
+    setQ(paramQ);
+    setDebounced(paramQ);
+    setFrom(paramFrom && UUID_RE.test(paramFrom) ? paramFrom : "any");
+    setPlace(paramPlace && UUID_RE.test(paramPlace) ? paramPlace : "any");
+    setHas(paramHas && VALID_HAS.has(paramHas) ? paramHas : "any");
+    setRange(paramRange && VALID_RANGES.has(paramRange) ? paramRange : "30");
+  }, [paramQ, paramFrom, paramPlace, paramHas, paramRange]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(q), 250);
@@ -43,6 +70,7 @@ export function SearchView() {
   useEffect(() => {
     if (!debounced.trim() && from === "any" && has === "any") {
       setResults(null);
+      setFailed(false);
 
       return;
     }
@@ -65,7 +93,7 @@ export function SearchView() {
     return () => {
       live = false;
     };
-  }, [trpc, debounced, from, place, has, days]);
+  }, [trpc, debounced, from, place, has, days, attempt]);
 
   const groups = useMemo(() => {
     const byChannel = new Map<
@@ -121,6 +149,7 @@ export function SearchView() {
           appearance="native"
           autoFocus
           value={q}
+          maxLength={200}
           onChange={(event) => setQ(event.target.value)}
           onKeyDown={(event) => event.key === "Escape" && router.push("/chat")}
           placeholder="Search messages"
@@ -181,6 +210,7 @@ export function SearchView() {
         <Filter
           label="Date"
           value={range}
+          defaultValue="30"
           onChange={setRange}
           options={ranges.map(([value, label]): [string, string] => [
             value,
@@ -219,15 +249,26 @@ export function SearchView() {
       ) : null}
 
       {failed ? (
-        <p className="pt-10 text-center text-[15px] text-ink-2">
-          Search didn’t answer. Try again in a moment.
-        </p>
+        <div className="flex flex-col items-center gap-3 pt-10 text-center">
+          <p className="text-[15px] text-ink-2">
+            Search didn’t answer. Try again in a moment.
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            Try again
+          </Button>
+        </div>
       ) : null}
 
       {results && results.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-14 text-center">
           <p className="font-display text-[2rem] leading-10">
-            No messages match “{debounced.trim()}”.
+            {debounced.trim()
+              ? `No messages match “${debounced.trim()}”.`
+              : "No messages match those filters."}
           </p>
           <p className="max-w-md text-[15px] text-ink-2">
             {filtering

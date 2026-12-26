@@ -122,7 +122,7 @@ export function MessageActionsMenu({
             Mark unread from here
           </DropdownMenuItem>
         ) : null}
-        {actions.onForward ? (
+        {canPost && actions.onForward ? (
           <DropdownMenuItem onClick={() => actions.onForward?.(message)}>
             <CornerUpRightIcon className="size-4" />
             Forward…
@@ -157,13 +157,17 @@ export function MessageActionsMenu({
           <CopyIcon className="size-4" />
           Copy link
         </DropdownMenuItem>
-        {message.mine && actions.onEdit ? (
+        {canPost &&
+        message.mine &&
+        message.kind !== "poll" &&
+        message.kind !== "huddle" &&
+        actions.onEdit ? (
           <DropdownMenuItem onClick={onStartEdit}>
             <PencilIcon className="size-4" />
             Edit
           </DropdownMenuItem>
         ) : null}
-        {(message.mine || canModerate) && actions.onDelete ? (
+        {canPost && (message.mine || canModerate) && actions.onDelete ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem

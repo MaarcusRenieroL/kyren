@@ -48,24 +48,30 @@ export function FilePreviewDialog({
   );
   const current = all[index] ?? file;
   const [info, setInfo] = useState<Info | null>(null);
+  const [infoError, setInfoError] = useState(false);
 
   useEffect(() => {
     let live = true;
     setInfo(null);
+    setInfoError(false);
     void trpc.files.get
       .query({ id: current.id })
       .then((data) => {
         if (live) setInfo(data as Info);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (live) setInfoError(true);
+      });
 
     return () => {
       live = false;
     };
   }, [current.id, trpc]);
 
-  const go = (step: number) =>
+  const go = (step: number) => {
+    if (all.length <= 1) return;
     setIndex((value) => (value + step + all.length) % all.length);
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -167,22 +173,30 @@ export function FilePreviewDialog({
             <dd>
               {info
                 ? `${info.uploadedBy ?? "Someone"}, ${new Date(info.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`
-                : "…"}
+                : infoError
+                  ? "Unavailable"
+                  : "…"}
             </dd>
             <dt className="text-ink-3">Shared in</dt>
             <dd>
-              {info?.sharedIn ? (
-                info.sharedIn.kind === "dm" ? (
-                  "Direct message"
+              {info ? (
+                info.sharedIn ? (
+                  info.sharedIn.kind === "dm" ? (
+                    "Direct message"
+                  ) : (
+                    <Link
+                      href={`/chat/${info.sharedIn.name}`}
+                      onClick={onClose}
+                      className="text-signal-strong hover:underline"
+                    >
+                      #{info.sharedIn.name}
+                    </Link>
+                  )
                 ) : (
-                  <Link
-                    href={`/chat/${info.sharedIn.name}`}
-                    onClick={onClose}
-                    className="text-signal-strong hover:underline"
-                  >
-                    #{info.sharedIn.name}
-                  </Link>
+                  "—"
                 )
+              ) : infoError ? (
+                "Unavailable"
               ) : (
                 "…"
               )}
@@ -191,7 +205,9 @@ export function FilePreviewDialog({
             <dd>
               {info
                 ? `${info.usedIn.messages} ${info.usedIn.messages === 1 ? "message" : "messages"}`
-                : "…"}
+                : infoError
+                  ? "Unavailable"
+                  : "…"}
             </dd>
           </dl>
           <div className="mt-auto flex flex-col gap-2">

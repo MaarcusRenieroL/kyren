@@ -52,6 +52,8 @@ export function NewChannelDialog({
   const clean = toName(name).replace(/^-|-$/g, "");
 
   const submit = async () => {
+    if (saving) return;
+
     if (clean.length < 2) {
       setError("Use at least 2 letters or numbers.");
 

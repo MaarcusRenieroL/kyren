@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { SmileIcon } from "lucide-react";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
@@ -22,8 +23,10 @@ export function ComposerEmojiPopover({
   onInsert,
   toolClass,
 }: ComposerEmojiPopoverProps) {
+  const [open, setOpen] = useState(false);
+
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           type="button"
@@ -72,7 +75,10 @@ export function ComposerEmojiPopover({
           <Button
             variant="custom"
             type="button"
-            onClick={onManageEmoji}
+            onClick={() => {
+              setOpen(false);
+              onManageEmoji();
+            }}
             className="rounded-sm px-1 py-1 text-left text-xs text-signal-strong hover:bg-hover"
           >
             Add or remove custom emoji…

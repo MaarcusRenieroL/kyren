@@ -20,7 +20,7 @@ export function SearchResultRow({
   return (
     <div className="group relative flex gap-3 rounded-lg px-3 py-2.5 hover:bg-hover">
       <Link
-        href={`${result.channel.name ? `/chat/${result.channel.name}` : `/chat/dm/${result.channelId}`}?m=${result.id}`}
+        href={`${result.channel.name ? `/chat/${result.channel.name}` : `/chat/dm/${result.channelId}`}?m=${result.id}${result.parentId ? `&thread=${result.parentId}` : ""}`}
         className="absolute inset-0 rounded-lg"
         aria-label={`Jump to message from ${result.author?.name ?? "someone"}`}
       />
