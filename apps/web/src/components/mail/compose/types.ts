@@ -6,9 +6,14 @@ export type ComposeDraft = {
   id?: string;
   to: string[];
   cc: string[];
+  bcc?: string[];
+  externalTo?: string[];
+  externalCc?: string[];
+  externalBcc?: string[];
   subject: string;
   body: string;
   replyToId?: string;
+  scheduledFor?: Date | null;
   files?: Attachment[];
 };
 

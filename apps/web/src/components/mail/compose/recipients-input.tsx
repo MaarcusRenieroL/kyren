@@ -3,20 +3,26 @@
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 import { useMemo, useState } from "react";
-import { XIcon } from "lucide-react";
+import { MailIcon, XIcon } from "lucide-react";
 import { Label } from "@kyren/ui/shadcn/label";
 import type { Person } from "./types";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function Recipients({
   label,
   value,
+  externalValue = [],
   people,
   onChange,
+  onExternalChange,
 }: {
   label: string;
   value: string[];
+  externalValue?: string[];
   people: Person[];
   onChange: (next: string[]) => void;
+  onExternalChange?: (next: string[]) => void;
 }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -34,12 +40,25 @@ export function Recipients({
       .slice(0, 6);
   }, [people, query, value]);
 
+  const trimmedEmail = query.trim().toLowerCase();
+  const canAddExternal =
+    Boolean(onExternalChange) &&
+    EMAIL_RE.test(trimmedEmail) &&
+    !externalValue.includes(trimmedEmail);
+
   const safeIndex = matches.length
     ? Math.min(activeIndex, matches.length - 1)
     : 0;
 
   const add = (id: string) => {
     onChange([...value, id]);
+    setQuery("");
+    setActiveIndex(0);
+  };
+
+  const addExternal = (email: string) => {
+    if (!onExternalChange || externalValue.includes(email)) return;
+    onExternalChange([...externalValue, email]);
     setQuery("");
     setActiveIndex(0);
   };
@@ -68,6 +87,28 @@ export function Recipients({
             </span>
           );
         })}
+        {externalValue.map((email) => (
+          <span
+            key={email}
+            className="flex items-center gap-1 rounded-full border border-hairline bg-sunken px-2 py-0.5 text-xs"
+          >
+            <MailIcon className="size-3 text-ink-3" aria-hidden />
+            {email}
+            <Button
+              variant="custom"
+              type="button"
+              aria-label={`Remove ${email}`}
+              onClick={() =>
+                onExternalChange?.(
+                  externalValue.filter((item) => item !== email),
+                )
+              }
+              className="rounded-full p-0.5 text-ink-3 hover:text-ink"
+            >
+              <XIcon className="size-3" aria-hidden />
+            </Button>
+          </span>
+        ))}
         <Input
           appearance="native"
           id={`mail-${label}`}
@@ -82,7 +123,11 @@ export function Recipients({
           }
           value={query}
           autoComplete="off"
-          placeholder={value.length ? "" : "Search people"}
+          placeholder={
+            value.length || externalValue.length
+              ? ""
+              : "Search people or type external email"
+          }
           onChange={(event) => {
             setQuery(event.target.value);
             setActiveIndex(0);
@@ -99,10 +144,22 @@ export function Recipients({
             } else if (event.key === "Enter" && matches[safeIndex]) {
               event.preventDefault();
               add(matches[safeIndex].id);
+            } else if (
+              (event.key === "Enter" || event.key === ",") &&
+              canAddExternal
+            ) {
+              event.preventDefault();
+              addExternal(trimmedEmail);
             } else if (event.key === "Escape" && matches.length) {
               event.preventDefault();
               setQuery("");
               setActiveIndex(0);
+            } else if (
+              event.key === "Backspace" &&
+              !query &&
+              externalValue.length
+            ) {
+              onExternalChange?.(externalValue.slice(0, -1));
             } else if (event.key === "Backspace" && !query && value.length) {
               onChange(value.slice(0, -1));
             }
@@ -134,6 +191,16 @@ export function Recipients({
             </li>
           ))}
         </ul>
+      ) : canAddExternal ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start text-xs"
+          onClick={() => addExternal(trimmedEmail)}
+        >
+          Add external recipient: {trimmedEmail}
+        </Button>
       ) : null}
     </div>
   );

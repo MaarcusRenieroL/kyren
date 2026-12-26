@@ -1,9 +1,7 @@
 "use client";
 
-import {
-  Dialog,
-  DialogContent,
-} from "@kyren/ui/shadcn/dialog";
+import { Dialog, DialogContent } from "@kyren/ui/shadcn/dialog";
+import type { TemplateItem } from "./app/mail-types";
 import type { ComposeDraft, Person, Attachment } from "./compose/types";
 import { ComposeForm } from "./compose/compose-form";
 
@@ -12,9 +10,19 @@ export type { Person, ComposeDraft, Attachment };
 type Props = {
   draft: ComposeDraft | null;
   people: Person[];
+  templates?: TemplateItem[];
+  signature?: { content: string; enabled: boolean };
   onSend: (draft: ComposeDraft) => Promise<void>;
+  onScheduleSend?: (draft: ComposeDraft, when: Date) => Promise<void>;
+  onCreateTemplate?: (
+    name: string,
+    subject: string,
+    body: string,
+  ) => Promise<void>;
+  onDeleteTemplate?: (id: string) => Promise<void>;
   /** Called when the window closes with something typed in it. */
   onKeep: (draft: ComposeDraft) => Promise<void>;
+  onAutosave?: (draft: ComposeDraft) => Promise<string | undefined>;
   onDiscard: () => void;
 };
 
