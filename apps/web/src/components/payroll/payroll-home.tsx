@@ -33,7 +33,11 @@ export function PayrollHome({
         title="Payroll"
         description="Pay runs built from employee records, approved before anyone is paid."
       />
-      <div role="tablist" aria-label="Payroll sections" className="flex gap-1">
+      <div
+        role="tablist"
+        aria-label="Payroll sections"
+        className="flex gap-1 border-b border-hairline"
+      >
         {tabs.map((item, index) => (
           <Button
             variant="custom"
@@ -41,7 +45,9 @@ export function PayrollHome({
             id={`payroll-tab-${item.id}`}
             role="tab"
             aria-selected={tab === item.id}
-            aria-controls={`payroll-panel-${item.id}`}
+            aria-controls={
+              tab === item.id ? `payroll-panel-${item.id}` : undefined
+            }
             tabIndex={tab === item.id ? 0 : -1}
             onClick={() => setTab(item.id)}
             onKeyDown={(event) => {
@@ -65,10 +71,10 @@ export function PayrollHome({
               setTab(next.id);
               document.getElementById(`payroll-tab-${next.id}`)?.focus();
             }}
-            className={`rounded-lg px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`-mb-px rounded-none border-b-2 px-3 py-2 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
               tab === item.id
-                ? "bg-sunken font-medium text-ink"
-                : "text-ink-2 hover:bg-sunken"
+                ? "border-primary font-medium text-ink"
+                : "border-transparent text-ink-2 hover:border-hairline-strong hover:text-ink"
             }`}
           >
             {item.label}

@@ -1,9 +1,9 @@
 "use client";
 
-import { Checkbox } from "@kyren/ui/shadcn/checkbox";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/shadcn/button";
+import { Checkbox } from "@kyren/ui/shadcn/checkbox";
 import {
   DialogDescription,
   DialogFooter,
@@ -12,8 +12,12 @@ import {
 } from "@kyren/ui/shadcn/dialog";
 import { Input } from "@kyren/ui/shadcn/input";
 import { Label } from "@kyren/ui/shadcn/label";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
+
+import { useAsyncData } from "~/src/lib/use-async-data";
 
 import { messageOf } from "../../tickets/labels";
+import type { Salaries } from "./payroll-types";
 
 /** A correction or one-off payment for some people, on one date. */
 export function OffCycleForm({
@@ -24,7 +28,11 @@ export function OffCycleForm({
   onCreated: (id: string) => void;
 }) {
   const trpc = useTrpcClient();
-  const [people, setPeople] = useState<Array<{ id: string; name: string }>>([]);
+  const {
+    data: salaries,
+    status: peopleStatus,
+    reload: reloadPeople,
+  } = useAsyncData<Salaries>(() => trpc.payroll.salaries.query(), [trpc]);
   const [chosen, setChosen] = useState<string[]>([]);
   const [label, setLabel] = useState("");
   const [payDate, setPayDate] = useState("");
@@ -33,31 +41,37 @@ export function OffCycleForm({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void trpc.payroll.salaries.query().then(
-      (data) => setPeople(data.people),
-      () => undefined,
-    );
-  }, [trpc]);
+  const people = salaries?.people ?? [];
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy) return;
 
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) return setError("Enter a name for this run.");
     if (!payDate) return setError("Pick the pay date.");
 
     const parsedRate = rate.trim() === "" ? NaN : Number(rate.trim());
-
     if (!Number.isFinite(parsedRate) || parsedRate < 0 || parsedRate > 100) {
       return setError("Enter a tax rate between 0 and 100.");
+    }
+
+    const trimmedCurrency = currency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(trimmedCurrency)) {
+      return setError("Use a 3-letter currency code such as USD.");
+    }
+
+    if (chosen.length === 0) {
+      return setError("Pick at least one person to include.");
     }
 
     setBusy(true);
     setError(null);
     try {
       const { id } = await trpc.payroll.createOffCycleRun.mutate({
-        label,
+        label: trimmedLabel,
         payDate,
-        currency,
+        currency: trimmedCurrency,
         deductionRateBps: Math.round(parsedRate * 100),
         employeeIds: chosen,
       });
@@ -75,7 +89,7 @@ export function OffCycleForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>New off-cycle run</DialogTitle>
         <DialogDescription>
@@ -110,7 +124,7 @@ export function OffCycleForm({
             type="number"
             min={0}
             max={100}
-            step="0.1"
+            step="0.01"
             value={rate}
             onChange={(e) => setRate(e.target.value)}
           />
@@ -128,7 +142,24 @@ export function OffCycleForm({
       <div className="flex flex-col gap-1.5">
         <Label>Who is paid?</Label>
         <div className="max-h-48 divide-y divide-hairline overflow-y-auto rounded-lg border border-hairline">
-          {people.length === 0 ? (
+          {peopleStatus === "error" ? (
+            <div className="flex items-center justify-between gap-2 p-3 text-sm text-ink-2">
+              <span>Couldn&apos;t load employees.</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={reloadPeople}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : !salaries ? (
+            <div className="flex flex-col gap-2 p-3">
+              <Skeleton className="h-5 w-full" />
+              <Skeleton className="h-5 w-3/4" />
+            </div>
+          ) : people.length === 0 ? (
             <p className="p-3 text-sm text-ink-2">No people found.</p>
           ) : (
             people.map((person) => (
@@ -153,7 +184,7 @@ export function OffCycleForm({
         </p>
       ) : null}
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy || !chosen.length}>

@@ -52,8 +52,19 @@ export function RunForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy) return;
 
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) return setError("Enter a name for this pay run.");
     if (!periodStart || !periodEnd) return setError("Pick the period.");
+    if (periodEnd < periodStart) {
+      return setError("The period end can't be before the start.");
+    }
+    const diffDays =
+      (Date.parse(periodEnd) - Date.parse(periodStart)) / 86_400_000 + 1;
+    if (diffDays > 366) {
+      return setError("Pick a period of up to 366 days.");
+    }
 
     const parsedRate = rate.trim() === "" ? NaN : Number(rate.trim());
 
@@ -61,15 +72,20 @@ export function RunForm({
       return setError("Enter a tax rate between 0 and 100.");
     }
 
+    const trimmedCurrency = currency.trim().toUpperCase();
+    if (trimmedCurrency && !/^[A-Z]{3}$/.test(trimmedCurrency)) {
+      return setError("Use a 3-letter currency code such as USD.");
+    }
+
     setBusy(true);
     setError(null);
     try {
       const { id } = await trpc.payroll.createRun.mutate({
-        label,
+        label: trimmedLabel,
         periodStart,
         periodEnd,
         deductionRateBps: Math.round(parsedRate * 100),
-        ...(currency.trim() ? { currency: currency.trim() } : {}),
+        ...(trimmedCurrency ? { currency: trimmedCurrency } : {}),
       });
       onCreated(id);
     } catch (err) {
@@ -79,7 +95,7 @@ export function RunForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>New pay run</DialogTitle>
         <DialogDescription>
@@ -125,7 +141,7 @@ export function RunForm({
           type="number"
           min={0}
           max={100}
-          step="0.1"
+          step="0.01"
           value={rate}
           onChange={(e) => setRate(e.target.value)}
         />

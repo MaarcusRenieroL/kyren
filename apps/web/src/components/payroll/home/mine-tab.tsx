@@ -1,47 +1,60 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
+
 import { useTrpcClient } from "@kyren/api/react";
 import { EmptyState } from "@kyren/ui/components/empty-state";
+import { Button } from "@kyren/ui/shadcn/button";
+import { Skeleton } from "@kyren/ui/shadcn/skeleton";
+
+import { useAsyncData } from "~/src/lib/use-async-data";
 
 import { formatMoney, formatPeriod, runTone } from "../money";
 import type { Mine } from "./payroll-types";
 
 export function MineTab() {
   const trpc = useTrpcClient();
-  const [slips, setSlips] = useState<Mine | null>(null);
-  const [failed, setFailed] = useState(false);
+  const {
+    data: slips,
+    status,
+    reload,
+  } = useAsyncData<Mine>(() => trpc.payroll.mine.query(), [trpc]);
 
-  useEffect(() => {
-    trpc.payroll.mine.query().then(setSlips, () => setFailed(true));
-  }, [trpc]);
-
-  if (failed)
+  if (status === "error") {
     return (
       <EmptyState
         title="Payslips did not load"
         description="Check your connection and try again."
+        action={<Button onClick={reload}>Retry</Button>}
       />
     );
+  }
 
-  if (!slips)
+  if (!slips) {
     return (
-      <p role="status" className="text-sm text-ink-2">
-        Loading payslips…
-      </p>
+      <div
+        className="flex flex-col gap-2"
+        role="status"
+        aria-label="Loading payslips"
+      >
+        <span className="sr-only">Loading payslips…</span>
+        <Skeleton className="h-16 rounded-xl" />
+        <Skeleton className="h-16 rounded-xl" />
+      </div>
     );
+  }
 
-  if (!slips.length)
+  if (!slips.length) {
     return (
       <EmptyState
         title="No payslips yet"
         description="Your payslips appear here once a pay run that includes you is approved."
       />
     );
+  }
 
   return (
-    <ul className="divide-y divide-hairline rounded-xl border border-hairline">
+    <ul className="divide-y divide-hairline rounded-xl border border-hairline bg-surface">
       {slips.map((slip) => (
         <li
           key={slip.id}
