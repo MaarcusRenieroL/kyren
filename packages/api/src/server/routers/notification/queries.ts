@@ -57,6 +57,7 @@ export async function fetchNotificationSources({
     taskCommentRows,
     docCommentRows,
     reads,
+    { chatRows, mentionLinks },
   ] = await Promise.all([
     taskProjects.length
       ? db
@@ -68,18 +69,12 @@ export async function fetchNotificationSources({
             name: tasks.name,
           })
           .from(activityEvents)
-          .innerJoin(
-            tasks,
-            sql`${tasks.id}::text = ${activityEvents.targetId}`,
-          )
+          .innerJoin(tasks, sql`${tasks.id}::text = ${activityEvents.targetId}`)
           .leftJoin(users, eq(users.id, activityEvents.actorUserId))
           .where(
             and(
               eq(activityEvents.organizationId, activeOrganization.id),
-              inArray(activityEvents.action, [
-                "task.created",
-                "task.assigned",
-              ]),
+              inArray(activityEvents.action, ["task.created", "task.assigned"]),
               sql`${activityEvents.metadata}->>'assignedToMemberId' = ${me.id}`,
               or(
                 isNull(activityEvents.actorUserId),
@@ -105,10 +100,7 @@ export async function fetchNotificationSources({
             metadata: activityEvents.metadata,
           })
           .from(activityEvents)
-          .innerJoin(
-            tasks,
-            sql`${tasks.id}::text = ${activityEvents.targetId}`,
-          )
+          .innerJoin(tasks, sql`${tasks.id}::text = ${activityEvents.targetId}`)
           .leftJoin(users, eq(users.id, activityEvents.actorUserId))
           .where(
             and(
@@ -215,18 +207,24 @@ export async function fetchNotificationSources({
         and(
           eq(notificationReads.organizationId, activeOrganization.id),
           eq(notificationReads.userId, user.id),
+          or(
+            eq(notificationReads.itemKey, "*"),
+            gte(notificationReads.readAt, since),
+          ),
         ),
-      ),
-  ]);
+      )
+      .orderBy(desc(notificationReads.readAt))
+      .limit(500),
 
-  const { chatRows, mentionLinks } = await fetchChatAndLinks({
-    db,
-    activeOrganization,
-    me,
-    since,
-    taskProjects,
-    canChat,
-  });
+    fetchChatAndLinks({
+      db,
+      activeOrganization,
+      me,
+      since,
+      taskProjects,
+      canChat,
+    }),
+  ]);
 
   return {
     assignmentRows,

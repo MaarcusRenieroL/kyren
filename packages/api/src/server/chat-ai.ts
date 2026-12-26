@@ -2,11 +2,12 @@ import { eq } from "@kyren/db/drizzle";
 import type { db as Database } from "@kyren/db";
 import { organizations } from "@kyren/db/schema";
 
+import { completeWithAi, resolveAiConfig } from "./ai-provider";
 import type { AuditContext } from "./audit";
 
 /**
- * Summaries and translations. They call the Claude API only when
- * ANTHROPIC_API_KEY is set AND the organization has turned AI on, because
+ * Summaries and translations. They call the configured AI provider only when
+ * credentials are present AND the organization has turned AI on, because
  * using it sends workplace text to a third party. Each use is audited by
  * feature name only, never by content.
  */
@@ -19,7 +20,9 @@ export type AiContext = {
 };
 
 export async function aiAvailable(db: typeof Database, organizationId: string) {
-  if (!process.env.ANTHROPIC_API_KEY) return false;
+  const cfg = resolveAiConfig();
+
+  if (!cfg.configured) return false;
 
   const [row] = await db
     .select({ enabled: organizations.aiEnabled })
@@ -41,9 +44,7 @@ export async function askClaude(
   system: string,
   prompt: string,
 ) {
-  const key = process.env.ANTHROPIC_API_KEY;
-
-  if (!key || !(await aiAvailable(ctx.db, ctx.activeOrganization.id))) {
+  if (!(await aiAvailable(ctx.db, ctx.activeOrganization.id))) {
     ctx.audit.skipped("ai.used");
 
     return null;
@@ -55,35 +56,14 @@ export async function askClaude(
   });
 
   try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": key,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 700,
-        system,
-        messages: [{ role: "user", content: prompt }],
-      }),
-      signal: AbortSignal.timeout(25_000),
+    const result = await completeWithAi({
+      system,
+      prompt,
+      maxTokens: 700,
+      model: process.env.AI_MODEL ?? MODEL,
     });
 
-    if (!response.ok) return null;
-
-    const data = (await response.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-    };
-
-    return (
-      data.content
-        ?.filter((part) => part.type === "text")
-        .map((part) => part.text)
-        .join("")
-        .trim() || null
-    );
+    return result?.text.trim() || null;
   } catch {
     // A slow or unreachable model must not break the feature; callers fall back.
     return null;

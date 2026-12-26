@@ -4,6 +4,7 @@ import { jobs } from "@kyren/db/schema";
 import type { db as database } from "@kyren/db";
 
 import { reportError } from "./error-report";
+import { runWithConcurrency } from "./resilience";
 
 type Db = typeof database;
 type Job = typeof jobs.$inferSelect;
@@ -80,22 +81,20 @@ export async function runDueJobs(db: Db, now = new Date()) {
     if (!due.length) return [];
 
     const lease = new Date(now.getTime() + LEASE_MS);
-    const rows = [];
 
-    for (const { id } of due) {
-      const [row] = await tx
-        .update(jobs)
-        .set({ runAt: lease })
-        .where(eq(jobs.id, id))
-        .returning();
-
-      rows.push(row!);
-    }
-
-    return rows;
+    return tx
+      .update(jobs)
+      .set({ runAt: lease })
+      .where(
+        inArray(
+          jobs.id,
+          due.map((row) => row.id),
+        ),
+      )
+      .returning();
   });
 
-  for (const job of claimed) {
+  await runWithConcurrency(claimed, 5, async (job) => {
     const attempts = job.attempts + 1;
 
     try {
@@ -131,7 +130,7 @@ export async function runDueJobs(db: Db, now = new Date()) {
         result.retried += 1;
       }
     }
-  }
+  });
 
   return result;
 }

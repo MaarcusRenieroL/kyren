@@ -93,9 +93,11 @@ export const aiDocsProcedures = {
         throw new TRPCError({ code: "NOT_FOUND", message: "Doc not found." });
       }
 
-      // Find all tasks linked to this document via workLinks
+      // Find all tasks linked to this document via workLinks (in either direction)
       const links = await ctx.db
         .select({
+          sourceType: workLinks.sourceType,
+          sourceId: workLinks.sourceId,
           targetId: workLinks.targetId,
           kind: workLinks.kind,
         })
@@ -103,13 +105,30 @@ export const aiDocsProcedures = {
         .where(
           and(
             eq(workLinks.organizationId, orgId),
-            eq(workLinks.sourceId, doc.id),
+            or(
+              and(
+                eq(workLinks.sourceType, "doc"),
+                eq(workLinks.sourceId, doc.id),
+                eq(workLinks.targetType, "task"),
+              ),
+              and(
+                eq(workLinks.targetType, "doc"),
+                eq(workLinks.targetId, doc.id),
+                eq(workLinks.sourceType, "task"),
+              ),
+            ),
           ),
         );
 
-      const taskIds = links.map((l) => l.targetId);
-      const taskProjects =
-        await ctx.permissions.viewableProjectIds("tasks.view");
+      const taskIds = Array.from(
+        new Set(
+          links.map((l) => (l.sourceType === "task" ? l.sourceId : l.targetId)),
+        ),
+      );
+      const tasksEnabled = (await ctx.enabledModules()).has("tasks");
+      const taskProjects = tasksEnabled
+        ? await ctx.permissions.viewableProjectIds("tasks.view")
+        : [];
       const linkedTasks =
         taskIds.length && taskProjects.length
           ? await ctx.db

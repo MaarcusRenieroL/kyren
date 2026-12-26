@@ -12,9 +12,17 @@ import { activityEvents, automations, projects, tasks } from "@kyren/db/schema";
 
 import { taskPrioritySchema } from "../../types/zod-schema";
 import type { DbHandle } from "../access";
+import { loadEnabledModules } from "../modules";
+import { organizationStatus } from "../platform-policy";
 
 const DEFAULT_WITHIN_HOURS = 24;
 const MAX_WITHIN_HOURS = 24 * 90;
+const PRIORITY_RANK = { low: 1, medium: 2, high: 3 } as const;
+const LOWER_THAN: Record<keyof typeof PRIORITY_RANK, ("low" | "medium")[]> = {
+  low: [],
+  medium: ["low"],
+  high: ["low", "medium"],
+};
 
 /**
  * Applies the organisation's enabled "due date approaching" rules: an open
@@ -33,6 +41,11 @@ export async function escalateDueTasks(
   },
 ) {
   const now = options.now ?? new Date();
+  const status = await organizationStatus(db as never, options.organizationId);
+  if (status.suspended) return [];
+  const enabled = await loadEnabledModules(db as never, options.organizationId);
+  if (!enabled.has("tasks")) return [];
+
   const rules = await db
     .select()
     .from(automations)
@@ -41,6 +54,7 @@ export async function escalateDueTasks(
         eq(automations.organizationId, options.organizationId),
         eq(automations.enabled, true),
         eq(automations.triggerEvent, "task.due_date_approaching"),
+        eq(automations.actionType, "set_priority"),
         eq(automations.actionType, "set_priority"),
       ),
     );
@@ -52,6 +66,8 @@ export async function escalateDueTasks(
     );
 
     if (!priority.success) continue;
+    const lowerPriorities = LOWER_THAN[priority.data];
+    if (!lowerPriorities.length) continue;
 
     const hoursSetting = Number(
       (rule.triggerConfig as Record<string, unknown> | null)?.withinHours,
@@ -86,7 +102,7 @@ export async function escalateDueTasks(
           ne(tasks.status, "done"),
           isNotNull(tasks.dueAt),
           lte(tasks.dueAt, horizon),
-          ne(tasks.priority, priority.data),
+          inArray(tasks.priority, lowerPriorities),
         ),
       );
     let count = 0;
@@ -96,7 +112,14 @@ export async function escalateDueTasks(
       const updated = await db
         .update(tasks)
         .set({ priority: priority.data, updatedAt: new Date() })
-        .where(and(eq(tasks.id, task.id), ne(tasks.priority, priority.data)))
+        .where(
+          and(
+            eq(tasks.id, task.id),
+            isNull(tasks.deletedAt),
+            ne(tasks.status, "done"),
+            inArray(tasks.priority, lowerPriorities),
+          ),
+        )
         .returning({ id: tasks.id });
 
       if (!updated.length) continue;
@@ -145,6 +168,7 @@ export async function organizationsWithDueRules(db: DbHandle) {
       and(
         eq(automations.enabled, true),
         eq(automations.triggerEvent, "task.due_date_approaching"),
+        eq(automations.actionType, "set_priority"),
       ),
     )
     .groupBy(automations.organizationId);

@@ -3,13 +3,7 @@ import { docs, tasks } from "@kyren/db/schema";
 import { visibleDocsCondition } from "../../access";
 import { protectedProcedure } from "../../trpc";
 import { getCurrentMember } from "../task-helpers";
-import {
-  excerpt,
-  mutedKindsFor,
-  InboxItem,
-  LIMIT,
-  WINDOW_DAYS,
-} from "./types";
+import { excerpt, mutedKindsFor, InboxItem, LIMIT, WINDOW_DAYS } from "./types";
 import { fetchNotificationSources } from "./queries";
 
 export const notificationListProcedure = protectedProcedure.query(
@@ -18,7 +12,9 @@ export const notificationListProcedure = protectedProcedure.query(
     const me = await getCurrentMember(ctx);
     const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000);
     const firstName = (user.name ?? "").trim().split(/\s+/)[0] ?? "";
-    const mentionPattern = firstName.length >= 2 ? `%@${firstName}%` : null;
+    const escapedFirstName = firstName.replace(/[\\%_]/g, "\\$&");
+    const mentionPattern =
+      firstName.length >= 2 ? `%@${escapedFirstName}%` : null;
     const mentions = (body: string) =>
       mentionPattern !== null &&
       new RegExp(
@@ -26,14 +22,19 @@ export const notificationListProcedure = protectedProcedure.query(
         "i",
       ).test(body);
 
-    const enabled = await ctx.enabledModules();
+    const [enabled, mutedKinds] = await Promise.all([
+      ctx.enabledModules(),
+      mutedKindsFor(ctx),
+    ]);
+    const muted = new Set(mutedKinds);
     const taskProjects = enabled.has("tasks")
       ? await ctx.permissions.viewableProjectIds("tasks.view")
       : [];
     const docsVisible = enabled.has("docs")
       ? await visibleDocsCondition(ctx.permissions, "docs.view")
       : null;
-    const canChat = await ctx.permissions.can("chat.view");
+    const canChat =
+      enabled.has("chat") && (await ctx.permissions.can("chat.view"));
 
     const {
       assignmentRows,
@@ -136,7 +137,8 @@ export const notificationListProcedure = protectedProcedure.query(
         title: null,
         quote: excerpt(
           row.body
-            .replace(/<@[0-9a-f-]{36}>/g, "@you")
+            .replaceAll(`<@${me.id}>`, "@you")
+            .replace(/<@[0-9a-f-]{36}>/g, "@someone")
             .replace(/<!(channel|here)>/g, "@$1"),
         ),
         createdAt: row.createdAt,
@@ -161,6 +163,7 @@ export const notificationListProcedure = protectedProcedure.query(
             .from(docs)
             .where(
               and(
+                eq(docs.organizationId, activeOrganization.id),
                 inArray(docs.id, sourceDocIds),
                 isNull(docs.deletedAt),
                 docsVisible,
@@ -173,6 +176,7 @@ export const notificationListProcedure = protectedProcedure.query(
             .from(tasks)
             .where(
               and(
+                eq(tasks.organizationId, activeOrganization.id),
                 inArray(tasks.id, sourceTaskIds),
                 isNull(tasks.deletedAt),
                 inArray(tasks.projectId, taskProjects),
@@ -226,8 +230,6 @@ export const notificationListProcedure = protectedProcedure.query(
         href: `/docs/${row.slug}`,
       });
     }
-
-    const muted = new Set(await mutedKindsFor(ctx));
 
     return items
       .filter((item) => !muted.has(item.kind))

@@ -11,6 +11,7 @@ import { aiAvailable, askClaude } from "../../chat-ai";
 import {
   currentMemberId,
   memberProfiles,
+  mentionedMemberIds,
   plainBody,
   readableChannel,
 } from "../../chat";
@@ -34,7 +35,10 @@ export const chatFeedProcedures = {
       };
     }),
 
-  feedSet: chatProcedure("chat.post", { audit: ["chat.channel_updated"] })
+  feedSet: chatProcedure("chat.view", {
+    also: ["chat.channels.manage"],
+    audit: ["chat.channel_updated"],
+  })
     .input(
       z.object({
         channelId: uuid,
@@ -46,6 +50,13 @@ export const chatFeedProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const access = await manageableChannel(ctx, input.channelId);
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
+        });
+      }
 
       if (access.channel.linkType !== "project") {
         throw new TRPCError({
@@ -102,45 +113,53 @@ export const chatFeedProcedures = {
       )
       .orderBy(desc(chatChannels.lastMessageAt))
       .limit(12);
-    const result = [];
+    const channelUnreads = await Promise.all(
+      rows.map(async (row) => {
+        const unread = await ctx.db
+          .select()
+          .from(chatMessages)
+          .where(
+            and(
+              eq(chatMessages.channelId, row.channelId),
+              isNull(chatMessages.parentId),
+              isNull(chatMessages.deletedAt),
+              gt(chatMessages.createdAt, row.lastReadAt),
+              sql`${chatMessages.authorMemberId} is distinct from ${memberId}`,
+            ),
+          )
+          .orderBy(desc(chatMessages.createdAt))
+          .limit(40);
 
-    for (const row of rows) {
-      const unread = await ctx.db
-        .select()
-        .from(chatMessages)
-        .where(
-          and(
-            eq(chatMessages.channelId, row.channelId),
-            isNull(chatMessages.parentId),
-            isNull(chatMessages.deletedAt),
-            gt(chatMessages.createdAt, row.lastReadAt),
-            sql`${chatMessages.authorMemberId} is distinct from ${memberId}`,
-          ),
-        )
-        .orderBy(desc(chatMessages.createdAt))
-        .limit(40);
+        return { row, unread };
+      }),
+    );
 
-      if (!unread.length) continue;
+    const nonEmpty = channelUnreads.filter((entry) => entry.unread.length > 0);
 
-      const profiles = await memberProfiles(
-        ctx,
-        unread
-          .map((message) => message.authorMemberId)
-          .filter((id): id is string => Boolean(id)),
-      );
-      const names = new Map(
-        [...profiles.values()].map((profile) => [
-          profile.memberId,
-          profile.name,
-        ]),
-      );
+    if (nonEmpty.length === 0) {
+      return [];
+    }
+
+    const allPeopleIds = new Set<string>();
+    for (const entry of nonEmpty) {
+      for (const message of entry.unread) {
+        if (message.authorMemberId) allPeopleIds.add(message.authorMemberId);
+        for (const id of mentionedMemberIds(message.body)) allPeopleIds.add(id);
+      }
+    }
+    const profiles = await memberProfiles(ctx, [...allPeopleIds]);
+    const names = new Map(
+      [...profiles.values()].map((profile) => [profile.memberId, profile.name]),
+    );
+
+    return nonEmpty.map(({ row, unread }) => {
       const mentioned = unread.filter(
         (message) =>
           message.body.includes(`<@${memberId}>`) ||
           /<!(channel|here)>/.test(message.body),
       ).length;
 
-      result.push({
+      return {
         channelId: row.channelId,
         channelName: row.name,
         kind: row.kind as "channel" | "dm",
@@ -166,9 +185,7 @@ export const chatFeedProcedures = {
             ),
           ),
         ].slice(0, 5),
-      });
-    }
-
-    return result;
+      };
+    });
   }),
 };

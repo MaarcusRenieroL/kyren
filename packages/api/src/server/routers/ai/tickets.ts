@@ -60,8 +60,7 @@ async function canViewTickets(ctx: OrganizationContext) {
  * Assistant helpers. These are keyword heuristics and database summaries, not
  * calls to a model. Every result is limited to what the caller may see.
  */
-  /** Keyword search across the tasks, docs and tickets the caller can see. */
-
+/** Keyword search across the tasks, docs and tickets the caller can see. */
 
 export const aiTicketsProcedures = {
   triageTicket: permissionProcedure("tickets.view", undefined, {
@@ -188,7 +187,7 @@ export const aiTicketsProcedures = {
         .where(
           and(
             eq(tickets.organizationId, orgId),
-            ne(tickets.status, "resolved"),
+            inArray(tickets.status, ["open", "pending"]),
           ),
         )
         .orderBy(desc(tickets.createdAt))

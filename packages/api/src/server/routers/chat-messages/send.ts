@@ -63,6 +63,7 @@ export const chatMessageSendProcedures = {
           .from(chatMessages)
           .where(
             and(
+              eq(chatMessages.channelId, input.channelId),
               eq(chatMessages.authorMemberId, access.memberId),
               eq(chatMessages.clientId, input.clientId),
             ),
@@ -89,10 +90,23 @@ export const chatMessageSendProcedures = {
         }
       }
 
-      const fileIds = await claimFiles(ctx, access.memberId, input.fileIds);
       const row = await ctx.db
-        .transaction((tx) =>
-          postChatMessage(tx, {
+        .transaction(async (tx) => {
+          const fileIds = await claimFiles(
+            ctx,
+            access.memberId,
+            input.fileIds,
+            tx,
+          );
+
+          if (!body && !fileIds.length) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Write something or attach a valid file.",
+            });
+          }
+
+          return postChatMessage(tx, {
             organizationId: ctx.activeOrganization.id,
             channelId: input.channelId,
             memberId: access.memberId,
@@ -101,8 +115,8 @@ export const chatMessageSendProcedures = {
             clientId: input.clientId,
             fileIds,
             join: !access.membership,
-          }),
-        )
+          });
+        })
         .catch(async (error: unknown) => {
           if (input.clientId && isUniqueViolation(error)) {
             const [winner] = await ctx.db
@@ -110,6 +124,7 @@ export const chatMessageSendProcedures = {
               .from(chatMessages)
               .where(
                 and(
+                  eq(chatMessages.channelId, input.channelId),
                   eq(chatMessages.authorMemberId, access.memberId),
                   eq(chatMessages.clientId, input.clientId),
                 ),
@@ -153,6 +168,13 @@ export const chatMessageSendProcedures = {
       const message = await loadMessage(ctx, input.messageId);
       const access = await channelAccess(ctx, message.channelId);
       const memberId = access.memberId;
+
+      if (!access.canRead && message.authorMemberId !== memberId) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Message not found.",
+        });
+      }
 
       if (message.authorMemberId !== memberId || message.deletedAt) {
         throw new TRPCError({

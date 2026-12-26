@@ -4,6 +4,8 @@ import {
   chatChannels,
   chatMembers,
   chatMessages,
+  chatStatuses,
+  chatThreadFollows,
   jobs,
   members,
   notificationPreferences,
@@ -158,7 +160,11 @@ export async function deliverMentionEmail(
   }
 
   const [membership] = await db
-    .select({ lastReadAt: chatMembers.lastReadAt, notify: chatMembers.notify })
+    .select({
+      lastReadAt: chatMembers.lastReadAt,
+      notify: chatMembers.notify,
+      mutedUntil: chatMembers.mutedUntil,
+    })
     .from(chatMembers)
     .where(
       and(
@@ -176,13 +182,44 @@ export async function deliverMentionEmail(
     return "unreadable";
   }
 
-  if (membership?.notify === "mute") return "muted";
+  const now = new Date();
+
+  if (
+    membership?.notify === "mute" ||
+    (membership?.mutedUntil && membership.mutedUntil > now)
+  ) {
+    return "muted";
+  }
+
+  const [status] = await db
+    .select({ dndUntil: chatStatuses.dndUntil })
+    .from(chatStatuses)
+    .where(eq(chatStatuses.memberId, payload.memberId))
+    .limit(1);
+
+  if (status?.dndUntil && status.dndUntil > now) return "muted";
+
   // Read since they were named (an edit can name someone later).
   const namedAt = payload.namedAt
     ? new Date(payload.namedAt)
     : message.createdAt;
 
-  if (membership && membership.lastReadAt >= namedAt) return "read";
+  if (message.parentId) {
+    const [threadFollow] = await db
+      .select({ lastReadAt: chatThreadFollows.lastReadAt })
+      .from(chatThreadFollows)
+      .where(
+        and(
+          eq(chatThreadFollows.parentId, message.parentId),
+          eq(chatThreadFollows.memberId, payload.memberId),
+        ),
+      )
+      .limit(1);
+
+    if (threadFollow && threadFollow.lastReadAt >= namedAt) return "read";
+  } else if (membership && membership.lastReadAt >= namedAt) {
+    return "read";
+  }
 
   const [preferences] = await db
     .select({ mutedKinds: notificationPreferences.mutedKinds })

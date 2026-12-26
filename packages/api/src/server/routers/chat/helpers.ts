@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, inArray } from "@kyren/db/drizzle";
+import { and, eq, inArray, isNull } from "@kyren/db/drizzle";
 import { chatMembers, docs, projects, tasks, teams } from "@kyren/db/schema";
 import { z } from "zod";
 
@@ -54,9 +54,15 @@ export async function resolveLink(
   if (!value) return null;
 
   if (value.type === "project") {
+    const enabled = await ctx.enabledModules();
+
+    if (!enabled.has("projects")) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
+    }
+
     const project = await loadProjectById(ctx, value.id);
 
-    if (!project) {
+    if (!project || project.status === "archived") {
       throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
     }
 
@@ -103,14 +109,15 @@ export async function linkLabels(
     .filter((row) => row.linkType === "doc" && row.linkId)
     .map((row) => row.linkId!);
 
+  const enabled = await ctx.enabledModules();
   const [taskProjects, projectProjects, docsVisible] = await Promise.all([
-    taskIds.length
+    taskIds.length && enabled.has("tasks")
       ? ctx.permissions.viewableProjectIds("tasks.view")
       : Promise.resolve([] as string[]),
-    projectIds.length
+    projectIds.length && enabled.has("projects")
       ? ctx.permissions.viewableProjectIds("projects.view")
       : Promise.resolve([] as string[]),
-    docIds.length
+    docIds.length && enabled.has("docs")
       ? visibleDocsCondition(ctx.permissions, "docs.view")
       : Promise.resolve(null),
   ]);
@@ -124,6 +131,7 @@ export async function linkLabels(
             and(
               inArray(tasks.id, taskIds),
               inArray(tasks.projectId, taskProjects),
+              isNull(tasks.deletedAt),
             ),
           )
       : [],
@@ -131,7 +139,14 @@ export async function linkLabels(
       ? ctx.db
           .select({ id: docs.id, title: docs.title, slug: docs.slug })
           .from(docs)
-          .where(and(inArray(docs.id, docIds), docsVisible))
+          .where(
+            and(
+              inArray(docs.id, docIds),
+              eq(docs.organizationId, ctx.activeOrganization.id),
+              isNull(docs.deletedAt),
+              docsVisible,
+            ),
+          )
       : [],
   ]);
 
@@ -149,6 +164,7 @@ export async function linkLabels(
             and(
               inArray(projects.id, projectIds),
               inArray(projects.id, projectProjects),
+              isNull(projects.deletedAt),
             ),
           )
       : [],
@@ -156,7 +172,12 @@ export async function linkLabels(
       ? ctx.db
           .select({ id: teams.id, name: teams.name })
           .from(teams)
-          .where(inArray(teams.id, teamIds))
+          .where(
+            and(
+              inArray(teams.id, teamIds),
+              eq(teams.organizationId, ctx.activeOrganization.id),
+            ),
+          )
       : [],
   ]);
 

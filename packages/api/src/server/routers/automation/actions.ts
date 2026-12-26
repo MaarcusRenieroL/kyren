@@ -14,7 +14,10 @@ import {
 } from "@kyren/db/drizzle";
 import { automations, projects, tasks } from "@kyren/db/schema";
 import { escalateDueTasks } from "../../automations/due-escalation";
-import { taskPrioritySchema, taskStatusSchema } from "../../../types/zod-schema";
+import {
+  taskPrioritySchema,
+  taskStatusSchema,
+} from "../../../types/zod-schema";
 import { channelAccess } from "../../chat";
 import { loadProjectById, projectFromInput } from "../../resources";
 import {
@@ -86,7 +89,6 @@ const smallConfig = z
   })
   .optional()
   .default({});
-
 
 export const automationActionsProcedures = {
   toggle: permissionProcedure("tasks.update_any", automationById, {
@@ -236,6 +238,7 @@ export const automationActionsProcedures = {
         .limit(1);
 
       if (existing.length > 0) {
+        ctx.audit.skipped("automation.presets_added");
         return { count: 0, message: "Presets already configured." };
       }
 

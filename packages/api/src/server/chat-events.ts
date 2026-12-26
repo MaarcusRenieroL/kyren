@@ -1,10 +1,11 @@
-import { and, eq, isNull, sql } from "@kyren/db/drizzle";
+import { and, eq, isNull, ne, or, sql } from "@kyren/db/drizzle";
 import {
   chatChannels,
   chatFeedRules,
   chatMembers,
   chatMessages,
   members,
+  projects,
   tasks,
   users,
   workLinks,
@@ -13,10 +14,20 @@ import {
 import type { DbHandle } from "./access";
 import { normalizeChannelName } from "./chat";
 import { postChatMessage } from "./chat-post";
+import { loadEnabledModules } from "./modules";
+import { organizationStatus } from "./platform-policy";
 
 export type TaskEvent = "created" | "done" | "assigned" | "overdue";
 
-type Handle = DbHandle & { transaction: unknown };
+type Handle = DbHandle & {
+  transaction: <T>(
+    run: (
+      tx: DbHandle & {
+        execute?: (query: ReturnType<typeof sql>) => Promise<unknown>;
+      },
+    ) => Promise<T>,
+  ) => Promise<T>;
+};
 
 /**
  * Tells chat about something that happened to a task: it posts to project
@@ -35,7 +46,23 @@ export async function postTaskEvent(
   },
 ) {
   try {
+    const enabled = await loadEnabledModules(db as never, input.organizationId);
+    if (!enabled.has("chat") || !enabled.has("tasks")) return;
+
     const { task, event } = input;
+    const [project] = await db
+      .select({ visibility: projects.visibility })
+      .from(projects)
+      .where(
+        and(
+          eq(projects.id, task.projectId),
+          eq(projects.organizationId, input.organizationId),
+          isNull(projects.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (!project) return;
+    const isWorkspaceProject = project.visibility === "organization";
     const text =
       event === "created"
         ? `created ${task.key} · ${task.name}`
@@ -59,6 +86,9 @@ export async function postTaskEvent(
             isNull(chatChannels.archivedAt),
             eq(chatFeedRules.enabled, true),
             sql`${chatFeedRules.events} ? ${event}`,
+            isWorkspaceProject
+              ? undefined
+              : ne(chatChannels.visibility, "public"),
           ),
         );
 
@@ -84,6 +114,7 @@ export async function postTaskEvent(
         })
         .from(workLinks)
         .innerJoin(chatMessages, eq(chatMessages.id, workLinks.sourceId))
+        .innerJoin(chatChannels, eq(chatChannels.id, chatMessages.channelId))
         .where(
           and(
             eq(workLinks.organizationId, input.organizationId),
@@ -92,6 +123,10 @@ export async function postTaskEvent(
             eq(workLinks.targetId, task.id),
             eq(workLinks.kind, "relates"),
             isNull(chatMessages.deletedAt),
+            isNull(chatChannels.archivedAt),
+            isWorkspaceProject
+              ? undefined
+              : ne(chatChannels.visibility, "public"),
           ),
         );
 
@@ -123,22 +158,57 @@ export async function postOverdueEvents(db: DbHandle & Handle) {
     })
     .from(chatFeedRules)
     .innerJoin(chatChannels, eq(chatChannels.id, chatFeedRules.channelId))
+    .innerJoin(projects, eq(projects.id, chatChannels.linkId))
     .where(
       and(
         eq(chatChannels.linkType, "project"),
         isNull(chatChannels.archivedAt),
+        isNull(projects.deletedAt),
+        ne(projects.status, "archived"),
         eq(chatFeedRules.enabled, true),
         sql`${chatFeedRules.events} ? 'overdue'`,
+        or(
+          eq(projects.visibility, "organization"),
+          ne(chatChannels.visibility, "public"),
+        ),
       ),
     );
   let posted = 0;
+  const orgAllowed = new Map<string, boolean>();
 
   for (const rule of rules) {
     if (!rule.projectId) continue;
 
-    // Someone to post as: the channel's creator, else any channel member.
-    const [poster] = rule.createdBy
-      ? [{ id: rule.createdBy }]
+    let allowed = orgAllowed.get(rule.organizationId);
+
+    if (allowed === undefined) {
+      const status = await organizationStatus(db as never, rule.organizationId);
+      const enabled = status.suspended
+        ? new Set<string>()
+        : await loadEnabledModules(db as never, rule.organizationId);
+
+      allowed =
+        !status.suspended && enabled.has("chat") && enabled.has("tasks");
+      orgAllowed.set(rule.organizationId, allowed);
+    }
+
+    if (!allowed) continue;
+
+    // Someone to post as: the channel's creator if still in the channel, else any channel member.
+    const [creatorStillIn] = rule.createdBy
+      ? await db
+          .select({ id: chatMembers.memberId })
+          .from(chatMembers)
+          .where(
+            and(
+              eq(chatMembers.channelId, rule.channelId),
+              eq(chatMembers.memberId, rule.createdBy),
+            ),
+          )
+          .limit(1)
+      : [];
+    const [poster] = creatorStillIn
+      ? [creatorStillIn]
       : await db
           .select({ id: chatMembers.memberId })
           .from(chatMembers)
@@ -154,6 +224,7 @@ export async function postOverdueEvents(db: DbHandle & Handle) {
         and(
           eq(tasks.projectId, rule.projectId),
           isNull(tasks.deletedAt),
+          isNull(tasks.archivedAt),
           sql`${tasks.status} <> 'done'`,
           sql`${tasks.dueAt} < now()`,
           sql`not exists (select 1 from ${chatMessages} m where m."channelId" = ${rule.channelId} and m.kind = 'event' and m.meta->>'event' = 'overdue' and m.meta->>'taskId' = ${tasks.id}::text)`,
@@ -162,15 +233,41 @@ export async function postOverdueEvents(db: DbHandle & Handle) {
       .limit(20);
 
     for (const task of due) {
-      await postChatMessage(db, {
-        organizationId: rule.organizationId,
-        channelId: rule.channelId,
-        memberId: poster.id,
-        body: `${task.key} is overdue · ${task.name}`,
-        kind: "event",
-        meta: { event: "overdue", taskId: task.id },
+      const didPost = await db.transaction(async (tx) => {
+        if (tx.execute) {
+          await tx.execute(
+            sql`select pg_advisory_xact_lock(hashtext('chat_overdue:' || ${rule.channelId} || ':' || ${task.id}))`,
+          );
+        }
+
+        const [already] = await tx
+          .select({ id: chatMessages.id })
+          .from(chatMessages)
+          .where(
+            and(
+              eq(chatMessages.channelId, rule.channelId),
+              eq(chatMessages.kind, "event"),
+              sql`${chatMessages.meta}->>'event' = 'overdue'`,
+              sql`${chatMessages.meta}->>'taskId' = ${task.id}`,
+            ),
+          )
+          .limit(1);
+
+        if (already) return false;
+
+        await postChatMessage(tx, {
+          organizationId: rule.organizationId,
+          channelId: rule.channelId,
+          memberId: poster.id,
+          body: `${task.key} is overdue · ${task.name}`,
+          kind: "event",
+          meta: { event: "overdue", taskId: task.id },
+        });
+
+        return true;
       });
-      posted += 1;
+
+      if (didPost) posted += 1;
     }
   }
 

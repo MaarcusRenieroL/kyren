@@ -1,9 +1,13 @@
+import { CircuitBreaker, withRetry } from "./resilience";
+
 export type AiProviderKind = "anthropic" | "openai" | "openrouter" | "ollama";
 
 export type AiCompletionRequest = {
   system?: string;
   prompt: string;
   maxTokens?: number;
+  /** Optional model override (e.g. `CHAT_AI_MODEL`). */
+  model?: string;
 };
 
 export type AiCompletionResult = {
@@ -11,6 +15,41 @@ export type AiCompletionResult = {
   model: string;
   text: string;
 };
+
+const AI_TIMEOUT_MS = 30_000;
+
+const breakers = new Map<AiProviderKind, CircuitBreaker>();
+
+function breakerFor(provider: AiProviderKind): CircuitBreaker {
+  let breaker = breakers.get(provider);
+
+  if (!breaker) {
+    breaker = new CircuitBreaker(`ai:${provider}`, {
+      failureThreshold: 5,
+      resetTimeoutMs: 30_000,
+    });
+    breakers.set(provider, breaker);
+  }
+
+  return breaker;
+}
+
+class RetryableAiHttpError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function isRetryableAiError(error: unknown): boolean {
+  if (error instanceof RetryableAiHttpError) {
+    return error.status === 429 || error.status >= 500;
+  }
+
+  return error instanceof Error && error.name !== "AbortError";
+}
 
 /**
  * Provider-agnostic AI completion adapter supporting Anthropic, OpenAI,
@@ -63,66 +102,94 @@ export async function completeWithAi(
     return null;
   }
 
-  if (cfg.provider === "anthropic") {
-    const res = await fetch(`${cfg.baseUrl}/messages`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": cfg.apiKey ?? "",
-        "anthropic-version": "2023-06-01",
+  const model = request.model ?? cfg.model;
+
+  return breakerFor(cfg.provider).execute(() =>
+    withRetry(
+      async () => {
+        if (cfg.provider === "anthropic") {
+          const res = await fetch(`${cfg.baseUrl}/messages`, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-api-key": cfg.apiKey ?? "",
+              "anthropic-version": "2023-06-01",
+            },
+            body: JSON.stringify({
+              model,
+              max_tokens: request.maxTokens ?? 1024,
+              ...(request.system ? { system: request.system } : {}),
+              messages: [{ role: "user", content: request.prompt }],
+            }),
+            signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+          });
+
+          if (!res.ok) {
+            if (res.status === 429 || res.status >= 500) {
+              throw new RetryableAiHttpError(
+                res.status,
+                `Anthropic API error: ${res.status}`,
+              );
+            }
+            throw new Error(`Anthropic API error: ${res.status}`);
+          }
+
+          const json = (await res.json()) as {
+            content?: Array<{ type: string; text?: string }>;
+          };
+
+          return {
+            provider: cfg.provider,
+            model,
+            text: json.content?.find((c) => c.type === "text")?.text ?? "",
+          };
+        }
+
+        const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}),
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: request.maxTokens ?? 1024,
+            messages: [
+              ...(request.system
+                ? [{ role: "system", content: request.system }]
+                : []),
+              { role: "user", content: request.prompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+        });
+
+        if (!res.ok) {
+          if (res.status === 429 || res.status >= 500) {
+            throw new RetryableAiHttpError(
+              res.status,
+              `AI provider (${cfg.provider}) error: ${res.status}`,
+            );
+          }
+          throw new Error(`AI provider (${cfg.provider}) error: ${res.status}`);
+        }
+
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+
+        return {
+          provider: cfg.provider,
+          model,
+          text: json.choices?.[0]?.message?.content ?? "",
+        };
       },
-      body: JSON.stringify({
-        model: cfg.model,
-        max_tokens: request.maxTokens ?? 1024,
-        ...(request.system ? { system: request.system } : {}),
-        messages: [{ role: "user", content: request.prompt }],
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Anthropic API error: ${res.status}`);
-    }
-
-    const json = (await res.json()) as {
-      content?: Array<{ type: string; text?: string }>;
-    };
-
-    return {
-      provider: cfg.provider,
-      model: cfg.model,
-      text: json.content?.find((c) => c.type === "text")?.text ?? "",
-    };
-  }
-
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}),
-    },
-    body: JSON.stringify({
-      model: cfg.model,
-      max_tokens: request.maxTokens ?? 1024,
-      messages: [
-        ...(request.system
-          ? [{ role: "system", content: request.system }]
-          : []),
-        { role: "user", content: request.prompt },
-      ],
-    }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`AI provider (${cfg.provider}) error: ${res.status}`);
-  }
-
-  const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-
-  return {
-    provider: cfg.provider,
-    model: cfg.model,
-    text: json.choices?.[0]?.message?.content ?? "",
-  };
+      {
+        maxAttempts: 3,
+        baseDelayMs: 300,
+        maxDelayMs: 4_000,
+        shouldRetry: isRetryableAiError,
+      },
+    ),
+  );
 }

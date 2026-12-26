@@ -4,10 +4,7 @@ import { chatAttachments, chatMessages, files } from "@kyren/db/schema";
 
 import { type OrganizationContext } from "../../trpc";
 
-export async function loadMessage(
-  ctx: OrganizationContext,
-  messageId: string,
-) {
+export async function loadMessage(ctx: OrganizationContext, messageId: string) {
   const [row] = await ctx.db
     .select()
     .from(chatMessages)
@@ -31,23 +28,35 @@ export async function claimFiles(
   ctx: OrganizationContext,
   memberId: string,
   fileIds: string[],
+  db: Pick<OrganizationContext["db"], "select"> = ctx.db,
 ) {
-  if (!fileIds.length) return [];
+  const uniqueIds = [...new Set(fileIds)];
 
-  const rows = await ctx.db
+  if (!uniqueIds.length) return [];
+
+  const lockedRows = await db
     .select({ id: files.id })
     .from(files)
-    .leftJoin(chatAttachments, eq(chatAttachments.fileId, files.id))
     .where(
       and(
-        inArray(files.id, fileIds),
+        inArray(files.id, uniqueIds),
         eq(files.organizationId, ctx.activeOrganization.id),
         eq(files.uploadedByMemberId, memberId),
+        eq(files.source, "chat"),
         isNull(files.deletedAt),
-        isNull(chatAttachments.id),
       ),
-    );
-  const owned = new Set(rows.map((row) => row.id));
+    )
+    .for("update");
 
-  return fileIds.filter((id) => owned.has(id));
+  if (!lockedRows.length) return [];
+
+  const lockedIds = lockedRows.map((row) => row.id);
+  const alreadyAttached = await db
+    .select({ fileId: chatAttachments.fileId })
+    .from(chatAttachments)
+    .where(inArray(chatAttachments.fileId, lockedIds));
+  const attachedSet = new Set(alreadyAttached.map((row) => row.fileId));
+  const available = new Set(lockedIds.filter((id) => !attachedSet.has(id)));
+
+  return uniqueIds.filter((id) => available.has(id));
 }

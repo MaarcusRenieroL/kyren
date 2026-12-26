@@ -65,6 +65,11 @@ export async function viewableItem(
     code: "NOT_FOUND",
     message: "That item was not found.",
   });
+  const enabled = await ctx.enabledModules();
+  const requiredModule =
+    type === "task" ? "tasks" : type === "doc" ? "docs" : "projects";
+
+  if (!enabled.has(requiredModule)) throw missing;
 
   if (type === "task") {
     const [task] = await ctx.db

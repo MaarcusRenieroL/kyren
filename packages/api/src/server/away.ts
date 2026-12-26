@@ -46,7 +46,8 @@ export async function awayUntilByMember(
         eq(activityEvents.action, "member.out_of_office"),
       ),
     )
-    .orderBy(desc(activityEvents.createdAt));
+    .orderBy(desc(activityEvents.createdAt))
+    .limit(500);
 
   const latest = new Map<
     string,
@@ -84,7 +85,8 @@ export async function awayUntilByMember(
         lte(leaveRequests.startDate, today),
         gte(leaveRequests.endDate, today),
       ),
-    );
+    )
+    .limit(500);
 
   for (const leave of onLeave) {
     if (!leave.memberId) continue;

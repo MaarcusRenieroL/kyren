@@ -128,28 +128,25 @@ export async function resolveEntities(
     );
 
     for (const row of linked) {
+      if (row.deletedAt || !readable.has(row.channelId)) {
+        found.set(`messages:${row.id}`, { type: "missing", href: "" });
+        continue;
+      }
+
       const href = row.channelName
         ? `/chat/${row.channelName}?m=${row.id}`
         : `/chat/dm/${row.channelId}?m=${row.id}`;
 
-      found.set(
-        `messages:${row.id}`,
-        row.deletedAt || !readable.has(row.channelId)
-          ? { type: "missing", href }
-          : {
-              type: "message",
-              id: row.id,
-              title:
-                (row.authorMemberId
-                  ? authors.get(row.authorMemberId)?.name
-                  : null) ?? "Someone",
-              subtitle: row.channelName
-                ? `#${row.channelName}`
-                : "Direct message",
-              excerpt: excerptOf(row.body),
-              href,
-            },
-      );
+      found.set(`messages:${row.id}`, {
+        type: "message",
+        id: row.id,
+        title:
+          (row.authorMemberId ? authors.get(row.authorMemberId)?.name : null) ??
+          "Someone",
+        subtitle: row.channelName ? `#${row.channelName}` : "Direct message",
+        excerpt: excerptOf(row.body),
+        href,
+      });
     }
   }
 

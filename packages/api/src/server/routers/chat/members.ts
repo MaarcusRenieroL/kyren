@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "@kyren/db/drizzle";
+import { and, eq, sql } from "@kyren/db/drizzle";
 import { chatMembers } from "@kyren/db/schema";
 import { z } from "zod";
 
@@ -16,6 +16,14 @@ export const chatMemberProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const access = await channelAccess(ctx, input.channelId);
+
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Channel not found.",
+        });
+      }
+
       const allowed =
         access.canManage ||
         (access.membership && access.channel.visibility === "public");
@@ -62,11 +70,22 @@ export const chatMemberProcedures = {
       const access = await channelAccess(ctx, input.channelId);
       const self = input.memberId === access.memberId;
 
-      if (access.channel.kind !== "channel" || (!self && !access.canManage)) {
+      if (
+        access.channel.kind !== "channel" ||
+        !access.canRead ||
+        (!self && !access.canManage)
+      ) {
         throw new TRPCError({
-          code: "FORBIDDEN",
-          message: "Only channel admins can remove people.",
+          code: access.canRead ? "FORBIDDEN" : "NOT_FOUND",
+          message: access.canRead
+            ? "Only channel admins can remove people."
+            : "Channel not found.",
         });
+      }
+
+      if (self && !access.membership) {
+        ctx.audit.skipped("chat.member_removed");
+        return { ok: true };
       }
 
       if (access.channel.archivedAt) {
@@ -76,39 +95,51 @@ export const chatMemberProcedures = {
         });
       }
 
-      const admins = await ctx.db
-        .select({ memberId: chatMembers.memberId })
-        .from(chatMembers)
-        .where(
-          and(
-            eq(chatMembers.channelId, input.channelId),
-            eq(chatMembers.role, "admin"),
-          ),
+      await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`chat-members:${input.channelId}`}, 0))`,
         );
 
-      if (
-        admins.length === 1 &&
-        admins[0]!.memberId === input.memberId &&
-        access.channel.visibility === "private"
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "Make someone else a channel admin first.",
-        });
-      }
+        const admins = await tx
+          .select({ memberId: chatMembers.memberId })
+          .from(chatMembers)
+          .where(
+            and(
+              eq(chatMembers.channelId, input.channelId),
+              eq(chatMembers.role, "admin"),
+            ),
+          );
 
-      await ctx.db
-        .delete(chatMembers)
-        .where(
-          and(
-            eq(chatMembers.channelId, input.channelId),
-            eq(chatMembers.memberId, input.memberId),
-          ),
-        );
-      await ctx.audit.record(ctx.db, {
-        action: "chat.member_removed",
-        target: { id: input.channelId, label: `#${access.channel.name}` },
-        metadata: { left: self },
+        if (
+          admins.length === 1 &&
+          admins[0]!.memberId === input.memberId &&
+          access.channel.visibility === "private"
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Make someone else a channel admin first.",
+          });
+        }
+
+        const removed = await tx
+          .delete(chatMembers)
+          .where(
+            and(
+              eq(chatMembers.channelId, input.channelId),
+              eq(chatMembers.memberId, input.memberId),
+            ),
+          )
+          .returning({ id: chatMembers.id });
+
+        if (removed.length) {
+          await ctx.audit.record(tx, {
+            action: "chat.member_removed",
+            target: { id: input.channelId, label: `#${access.channel.name}` },
+            metadata: { left: self },
+          });
+        } else {
+          ctx.audit.skipped("chat.member_removed");
+        }
       });
 
       return { ok: true };
@@ -128,6 +159,13 @@ export const chatMemberProcedures = {
     .mutation(async ({ ctx, input }) => {
       const access = await channelAccess(ctx, input.channelId);
 
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Channel not found.",
+        });
+      }
+
       if (!access.canManage) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -142,47 +180,53 @@ export const chatMemberProcedures = {
         });
       }
 
-      if (input.role === "member") {
-        const admins = await ctx.db
-          .select({ memberId: chatMembers.memberId })
-          .from(chatMembers)
+      await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`chat-members:${input.channelId}`}, 0))`,
+        );
+
+        if (input.role === "member") {
+          const admins = await tx
+            .select({ memberId: chatMembers.memberId })
+            .from(chatMembers)
+            .where(
+              and(
+                eq(chatMembers.channelId, input.channelId),
+                eq(chatMembers.role, "admin"),
+              ),
+            );
+
+          if (admins.length === 1 && admins[0]!.memberId === input.memberId) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "A channel needs at least one admin.",
+            });
+          }
+        }
+
+        const updated = await tx
+          .update(chatMembers)
+          .set({ role: input.role })
           .where(
             and(
               eq(chatMembers.channelId, input.channelId),
-              eq(chatMembers.role, "admin"),
+              eq(chatMembers.memberId, input.memberId),
             ),
-          );
+          )
+          .returning({ id: chatMembers.id });
 
-        if (admins.length === 1 && admins[0]!.memberId === input.memberId) {
+        if (!updated.length) {
           throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "A channel needs at least one admin.",
+            code: "NOT_FOUND",
+            message: "They aren't in this channel.",
           });
         }
-      }
 
-      const updated = await ctx.db
-        .update(chatMembers)
-        .set({ role: input.role })
-        .where(
-          and(
-            eq(chatMembers.channelId, input.channelId),
-            eq(chatMembers.memberId, input.memberId),
-          ),
-        )
-        .returning({ id: chatMembers.id });
-
-      if (!updated.length) {
-        throw new TRPCError({
-          code: "NOT_FOUND",
-          message: "They aren't in this channel.",
+        await ctx.audit.record(tx, {
+          action: "chat.member_role_changed",
+          target: { id: input.channelId, label: `#${access.channel.name}` },
+          metadata: { role: input.role },
         });
-      }
-
-      await ctx.audit.record(ctx.db, {
-        action: "chat.member_role_changed",
-        target: { id: input.channelId, label: `#${access.channel.name}` },
-        metadata: { role: input.role },
       });
 
       return { ok: true };
@@ -192,6 +236,13 @@ export const chatMemberProcedures = {
     .input(z.object({ channelId: uuid }))
     .mutation(async ({ ctx, input }) => {
       const access = await readableChannel(ctx, input.channelId);
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
+        });
+      }
 
       if (access.membership) {
         ctx.audit.skipped("chat.member_added");
@@ -226,9 +277,17 @@ export const chatMemberProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { channelId, ...values } = input;
       const memberId = await currentMemberId(ctx);
+      const definedValues = Object.fromEntries(
+        Object.entries(values).filter(([, value]) => value !== undefined),
+      );
+
+      if (Object.keys(definedValues).length === 0) {
+        return { ok: true };
+      }
+
       const updated = await ctx.db
         .update(chatMembers)
-        .set(values)
+        .set(definedValues)
         .where(
           and(
             eq(chatMembers.channelId, channelId),

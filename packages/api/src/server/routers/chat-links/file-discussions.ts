@@ -23,6 +23,7 @@ import {
 } from "@kyren/db/schema";
 import { z } from "zod";
 import { visibleDocsCondition } from "../../access";
+import { loadEnabledModules } from "../../modules";
 import {
   currentMemberId,
   memberProfiles,
@@ -80,6 +81,13 @@ export const chatLinksFileDiscussionsProcedures = {
   /** Tasks with the most chat around them, for the overview. */
   mostDiscussed: chatProcedure("chat.view", { also: ["tasks.view"] }).query(
     async ({ ctx }) => {
+      const enabledModules = await loadEnabledModules(
+        ctx.db,
+        ctx.activeOrganization.id,
+      );
+
+      if (!enabledModules.has("tasks")) return [];
+
       const memberId = await currentMemberId(ctx);
       const readable = await readableChannelIds(ctx, memberId);
       const viewable = await ctx.permissions.viewableProjectIds("tasks.view");
@@ -103,6 +111,7 @@ export const chatLinksFileDiscussionsProcedures = {
             sql`, `,
           )})
           and t."deletedAt" is null
+          and t."archivedAt" is null
         group by t."key", t."name", t."status"
         order by messages desc
         limit 5

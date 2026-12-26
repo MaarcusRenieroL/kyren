@@ -11,11 +11,11 @@ import { aiAvailable, askClaude } from "../../chat-ai";
 import {
   currentMemberId,
   memberProfiles,
+  mentionedMemberIds,
   plainBody,
   readableChannel,
 } from "../../chat";
 import { uuid, chatProcedure, manageableChannel } from "../chat-extras-shared";
-
 
 export const chatAiProcedures = {
   aiStatus: chatProcedure("chat.view").query(async ({ ctx }) => ({
@@ -47,15 +47,17 @@ export const chatAiProcedures = {
         .limit(60);
       const ordered = rows.reverse();
 
-      if (!ordered.length)
+      if (!ordered.length) {
+        ctx.audit.skipped("ai.used");
         return { summary: "Nothing to summarize yet.", ai: false };
+      }
 
-      const profiles = await memberProfiles(
-        ctx,
-        ordered
-          .map((row) => row.authorMemberId)
-          .filter((id): id is string => Boolean(id)),
-      );
+      const peopleIds = new Set<string>();
+      for (const row of ordered) {
+        if (row.authorMemberId) peopleIds.add(row.authorMemberId);
+        for (const id of mentionedMemberIds(row.body)) peopleIds.add(id);
+      }
+      const profiles = await memberProfiles(ctx, [...peopleIds]);
       const names = new Map(
         [...profiles.values()].map((profile) => [
           profile.memberId,

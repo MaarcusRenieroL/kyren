@@ -1,5 +1,5 @@
 import { and, eq } from "@kyren/db/drizzle";
-import { chatChannels } from "@kyren/db/schema";
+import { chatChannels, chatMembers } from "@kyren/db/schema";
 import { postChatMessage } from "../chat-post";
 import type { Db } from "./types";
 
@@ -21,6 +21,8 @@ export async function postFromAutomation(
   const [channel] = await db
     .select({
       id: chatChannels.id,
+      kind: chatChannels.kind,
+      visibility: chatChannels.visibility,
       createdBy: chatChannels.createdByMemberId,
       archivedAt: chatChannels.archivedAt,
     })
@@ -35,6 +37,22 @@ export async function postFromAutomation(
   const poster = input.actorMemberId ?? channel?.createdBy;
 
   if (!channel || channel.archivedAt || !poster) return false;
+
+  const isPublicChannel =
+    channel.kind === "channel" && channel.visibility === "public";
+  if (!isPublicChannel) {
+    const [membership] = await db
+      .select({ id: chatMembers.id })
+      .from(chatMembers)
+      .where(
+        and(
+          eq(chatMembers.channelId, channel.id),
+          eq(chatMembers.memberId, poster),
+        ),
+      )
+      .limit(1);
+    if (!membership) return false;
+  }
 
   await postChatMessage(db, {
     organizationId: input.organizationId,

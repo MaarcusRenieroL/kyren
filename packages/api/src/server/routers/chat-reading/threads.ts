@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq, gt, inArray, isNull, ne } from "@kyren/db/drizzle";
+import { and, desc, eq, gt, inArray, isNull, ne } from "@kyren/db/drizzle";
 import { chatMembers, chatMessages, chatThreadFollows } from "@kyren/db/schema";
 import { z } from "zod";
 import {
@@ -40,6 +40,7 @@ export const chatReadingThreadsProcedures = {
           isNull(chatMessages.deletedAt),
         ),
       )
+      .orderBy(desc(chatMessages.createdAt))
       .limit(500);
 
     for (const row of mine) {
@@ -141,7 +142,13 @@ export const chatReadingThreadsProcedures = {
       const [parent] = await ctx.db
         .select({ channelId: chatMessages.channelId })
         .from(chatMessages)
-        .where(eq(chatMessages.id, input.parentId))
+        .where(
+          and(
+            eq(chatMessages.id, input.parentId),
+            isNull(chatMessages.parentId),
+            isNull(chatMessages.deletedAt),
+          ),
+        )
         .limit(1);
 
       if (!parent) {
@@ -172,9 +179,18 @@ export const chatReadingThreadsProcedures = {
     .mutation(async ({ ctx, input }) => {
       const memberId = await currentMemberId(ctx);
       const [parent] = await ctx.db
-        .select({ channelId: chatMessages.channelId })
+        .select({
+          channelId: chatMessages.channelId,
+          authorMemberId: chatMessages.authorMemberId,
+        })
         .from(chatMessages)
-        .where(eq(chatMessages.id, input.parentId))
+        .where(
+          and(
+            eq(chatMessages.id, input.parentId),
+            isNull(chatMessages.parentId),
+            isNull(chatMessages.deletedAt),
+          ),
+        )
         .limit(1);
 
       if (!parent) {
@@ -186,13 +202,52 @@ export const chatReadingThreadsProcedures = {
 
       await readableChannel(ctx, parent.channelId);
 
-      await ctx.db
-        .insert(chatThreadFollows)
-        .values({ memberId, parentId: input.parentId })
-        .onConflictDoUpdate({
-          target: [chatThreadFollows.memberId, chatThreadFollows.parentId],
-          set: { lastReadAt: new Date() },
-        });
+      const now = new Date();
+      const updated = await ctx.db
+        .update(chatThreadFollows)
+        .set({ lastReadAt: now })
+        .where(
+          and(
+            eq(chatThreadFollows.memberId, memberId),
+            eq(chatThreadFollows.parentId, input.parentId),
+          ),
+        )
+        .returning({ parentId: chatThreadFollows.parentId });
+
+      if (!updated.length) {
+        const isParticipant =
+          parent.authorMemberId === memberId ||
+          Boolean(
+            (
+              await ctx.db
+                .select({ id: chatMessages.id })
+                .from(chatMessages)
+                .where(
+                  and(
+                    eq(chatMessages.parentId, input.parentId),
+                    eq(chatMessages.authorMemberId, memberId),
+                    isNull(chatMessages.deletedAt),
+                  ),
+                )
+                .limit(1)
+            ).length,
+          );
+
+        if (isParticipant) {
+          await ctx.db
+            .insert(chatThreadFollows)
+            .values({
+              memberId,
+              parentId: input.parentId,
+              following: true,
+              lastReadAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [chatThreadFollows.memberId, chatThreadFollows.parentId],
+              set: { lastReadAt: now },
+            });
+        }
+      }
 
       return { ok: true };
     }),

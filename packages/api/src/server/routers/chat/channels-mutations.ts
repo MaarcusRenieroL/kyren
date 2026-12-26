@@ -116,6 +116,13 @@ export const chatChannelMutationProcedures = {
     .mutation(async ({ ctx, input }) => {
       const access = await channelAccess(ctx, input.channelId);
 
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Channel not found.",
+        });
+      }
+
       if (!access.canManage) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -188,6 +195,16 @@ export const chatChannelMutationProcedures = {
       }
 
       await ctx.db.transaction(async (tx) => {
+        if (values.visibility === "private" && !access.membership) {
+          await tx
+            .insert(chatMembers)
+            .values({
+              channelId: input.channelId,
+              memberId: access.memberId,
+              role: "admin",
+            })
+            .onConflictDoNothing();
+        }
         await tx
           .update(chatChannels)
           .set(values)

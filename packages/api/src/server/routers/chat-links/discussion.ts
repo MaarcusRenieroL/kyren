@@ -59,74 +59,70 @@ export const chatLinksDiscussionProcedures = {
       const id = input.id ?? (await itemIdFromRef(ctx, input.type, input.ref!));
       const item = await viewableItem(ctx, input.type, id);
       const memberId = await currentMemberId(ctx);
-      let channel = await discussionChannel(ctx, item, memberId);
-      let created = false;
+      const { channel, created } = await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${`chat-discuss:${ctx.activeOrganization.id}:${item.type}:${item.id}`}, 0))`,
+        );
 
-      if (!channel) {
+        const existing = await discussionChannel(
+          { ...ctx, db: tx as unknown as typeof ctx.db },
+          item,
+          memberId,
+        );
+
+        if (existing) {
+          ctx.audit.skipped("chat.channel_created");
+          return { channel: existing, created: false };
+        }
+
         const base = normalizeChannelName(item.slug) || "discussion";
-        let name = base;
-        let resolved = false;
+        let inserted: typeof chatChannels.$inferSelect | undefined;
 
-        for (let attempt = 2; attempt < 6; attempt += 1) {
-          const [taken] = await ctx.db
-            .select({ id: chatChannels.id })
-            .from(chatChannels)
-            .where(
-              and(
-                eq(chatChannels.organizationId, ctx.activeOrganization.id),
-                eq(chatChannels.name, name),
-              ),
-            )
-            .limit(1);
+        for (let attempt = 1; attempt <= 8; attempt += 1) {
+          const candidate =
+            attempt === 1
+              ? base
+              : attempt <= 5
+                ? `${base.slice(0, 76)}-${attempt}`
+                : `${base.slice(0, 71)}-${crypto.randomUUID().slice(0, 8)}`;
 
-          if (!taken) {
-            resolved = true;
+          const [row] = await tx
+            .insert(chatChannels)
+            .values({
+              organizationId: ctx.activeOrganization.id,
+              kind: "channel",
+              name: candidate,
+              topic: item.title.slice(0, 250),
+              visibility: "private",
+              linkType: item.type,
+              linkId: item.id,
+              discussion: true,
+              createdByMemberId: memberId,
+            })
+            .onConflictDoNothing()
+            .returning();
+
+          if (row) {
+            inserted = row;
             break;
           }
-
-          name = `${base.slice(0, 76)}-${attempt}`;
         }
 
-        if (!resolved) {
-          name = `${base.slice(0, 71)}-${crypto.randomUUID().slice(0, 8)}`;
-        }
-
-        const [row] = await ctx.db
-          .insert(chatChannels)
-          .values({
-            organizationId: ctx.activeOrganization.id,
-            kind: "channel",
-            name,
-            topic: item.title.slice(0, 250),
-            visibility: "private",
-            linkType: item.type,
-            linkId: item.id,
-            discussion: true,
-            createdByMemberId: memberId,
-          })
-          .onConflictDoNothing()
-          .returning();
-
-        channel = row ?? (await discussionChannel(ctx, item, memberId));
-        created = Boolean(row);
-
-        if (row) {
-          await ctx.audit.record(ctx.db, {
-            action: "chat.channel_created",
-            target: { id: row.id, label: `#${row.name}` },
-            metadata: { visibility: "private", link: item.type },
+        if (!inserted) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not open the discussion.",
           });
         }
-      }
 
-      if (!created) ctx.audit.skipped("chat.channel_created");
-
-      if (!channel) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "Could not open the discussion.",
+        await ctx.audit.record(tx, {
+          action: "chat.channel_created",
+          target: { id: inserted.id, label: `#${inserted.name}` },
+          metadata: { visibility: "private", link: item.type },
         });
-      }
+
+        return { channel: inserted, created: true };
+      });
 
       const joined = await ctx.db
         .insert(chatMembers)
@@ -198,6 +194,7 @@ export const chatLinksDiscussionProcedures = {
             .where(
               and(
                 eq(chatMessages.channelId, channel.id),
+                isNull(chatMessages.parentId),
                 isNull(chatMessages.deletedAt),
                 sql`${chatMessages.createdAt} > ${mine.lastReadAt}`,
                 sql`${chatMessages.authorMemberId} is distinct from ${memberId}`,

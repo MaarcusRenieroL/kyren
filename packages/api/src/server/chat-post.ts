@@ -5,6 +5,7 @@ import {
   chatMembers,
   chatMessages,
   chatThreadFollows,
+  members,
 } from "@kyren/db/schema";
 
 import type { DbHandle } from "./access";
@@ -126,11 +127,31 @@ export async function postChatMessage(tx: DbHandle, input: PostInput) {
       .onConflictDoNothing();
   }
 
+  const [channelInfo] = await tx
+    .select({ kind: chatChannels.kind, visibility: chatChannels.visibility })
+    .from(chatChannels)
+    .where(eq(chatChannels.id, input.channelId))
+    .limit(1);
+
+  let allowedUserIds: string[] | undefined;
+  if (
+    channelInfo &&
+    (channelInfo.kind === "dm" || channelInfo.visibility !== "public")
+  ) {
+    const audience = await tx
+      .select({ userId: members.userId })
+      .from(chatMembers)
+      .innerJoin(members, eq(members.id, chatMembers.memberId))
+      .where(eq(chatMembers.channelId, input.channelId));
+    allowedUserIds = audience.map((a) => a.userId);
+  }
+
   void publishOrgEvent(input.organizationId, {
     type: "chat.message",
     channelId: input.channelId,
     messageId: message!.id,
     parentId: input.parentId ?? null,
+    allowedUserIds,
   });
 
   return message!;

@@ -11,6 +11,7 @@ import { postChatMessage } from "../../chat-post";
 import {
   currentMemberId,
   memberProfiles,
+  mentionedMemberIds,
   plainBody,
   readableChannel,
 } from "../../chat";
@@ -20,7 +21,6 @@ import {
   postableChannel,
   manageableChannel,
 } from "../chat-extras-shared";
-
 
 export const chatChannelToolsProcedures = {
   setCanvas: chatProcedure("chat.post")
@@ -69,7 +69,9 @@ export const chatChannelToolsProcedures = {
           .trim()
           .max(500)
           .refine(
-            (value) => /^https?:\/\//.test(value) || value.startsWith("/"),
+            (value) =>
+              /^https?:\/\//.test(value) ||
+              (value.startsWith("/") && !value.startsWith("//")),
             "Use a web address or a page in Kyren.",
           ),
       }),
@@ -113,7 +115,13 @@ export const chatChannelToolsProcedures = {
       const [row] = await ctx.db
         .select({ channelId: chatBookmarks.channelId })
         .from(chatBookmarks)
-        .where(eq(chatBookmarks.id, input.id))
+        .innerJoin(chatChannels, eq(chatChannels.id, chatBookmarks.channelId))
+        .where(
+          and(
+            eq(chatBookmarks.id, input.id),
+            eq(chatChannels.organizationId, ctx.activeOrganization.id),
+          ),
+        )
         .limit(1);
 
       if (!row) return { ok: true };
@@ -129,7 +137,10 @@ export const chatChannelToolsProcedures = {
       return { ok: true };
     }),
 
-  setRetention: chatProcedure("chat.post", { audit: ["chat.channel_updated"] })
+  setRetention: chatProcedure("chat.view", {
+    also: ["chat.channels.manage"],
+    audit: ["chat.channel_updated"],
+  })
     .input(
       z.object({
         channelId: uuid,
@@ -138,6 +149,13 @@ export const chatChannelToolsProcedures = {
     )
     .mutation(async ({ ctx, input }) => {
       const access = await manageableChannel(ctx, input.channelId);
+
+      if (access.channel.archivedAt) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "This channel is archived.",
+        });
+      }
 
       await ctx.db.transaction(async (tx) => {
         await tx
@@ -180,7 +198,7 @@ export const chatChannelToolsProcedures = {
     }),
 
   /** Every message in a channel, oldest first, for a download. */
-  exportChannel: chatProcedure("chat.post")
+  exportChannel: chatProcedure("chat.view", { also: ["chat.channels.manage"] })
     .input(z.object({ channelId: uuid }))
     .query(async ({ ctx, input }) => {
       const access = await manageableChannel(ctx, input.channelId);
@@ -195,12 +213,12 @@ export const chatChannelToolsProcedures = {
         )
         .orderBy(asc(chatMessages.createdAt))
         .limit(20_000);
-      const profiles = await memberProfiles(
-        ctx,
-        rows
-          .map((row) => row.authorMemberId)
-          .filter((id): id is string => Boolean(id)),
-      );
+      const peopleIds = new Set<string>();
+      for (const row of rows) {
+        if (row.authorMemberId) peopleIds.add(row.authorMemberId);
+        for (const id of mentionedMemberIds(row.body)) peopleIds.add(id);
+      }
+      const profiles = await memberProfiles(ctx, [...peopleIds]);
       const mentionNames = new Map(
         [...profiles.values()].map((profile) => [
           profile.memberId,

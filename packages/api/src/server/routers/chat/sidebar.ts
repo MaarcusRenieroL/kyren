@@ -19,7 +19,6 @@ import {
 } from "@kyren/db/schema";
 
 import { currentMemberId, memberProfiles } from "../../chat";
-import { runChatJobsLazily } from "../../chat-jobs";
 import { chatProcedure, dmTitle, linkLabels } from "./helpers";
 
 export const chatSidebarProcedures = {
@@ -28,10 +27,6 @@ export const chatSidebarProcedures = {
    * A muted conversation still counts, but never shows as a mention badge.
    */
   sidebar: chatProcedure("chat.view").query(async ({ ctx }) => {
-    // Scheduled messages and reminders are delivered from here at most once
-    // a minute, so they work without a cron job; the daily cron adds the rest.
-    await runChatJobsLazily(ctx.db, ctx.activeOrganization.id);
-
     const memberId = await currentMemberId(ctx);
     const parentMsg = alias(chatMessages, "parent_msg");
     const [reminders, drafts, scheduled, followed] = await Promise.all([

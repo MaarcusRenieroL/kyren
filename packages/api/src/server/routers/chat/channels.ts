@@ -137,6 +137,13 @@ export const chatChannelCoreProcedures = {
     .mutation(async ({ ctx, input }) => {
       const access = await channelAccess(ctx, input.channelId);
 
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Channel not found.",
+        });
+      }
+
       if (!access.canManage) {
         throw new TRPCError({
           code: "FORBIDDEN",

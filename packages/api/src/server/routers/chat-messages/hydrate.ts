@@ -4,11 +4,7 @@ import { externalUrls } from "../../chat-unfurl";
 import { type OrganizationContext } from "../../trpc";
 import { excerptOf, internalRefsIn, messageLinksIn } from "./refs";
 import { loadHydrationData } from "./hydrate-loader";
-import {
-  type ChatEntityRef,
-  type ChatMessageView,
-  type Row,
-} from "./types";
+import { type ChatEntityRef, type ChatMessageView, type Row } from "./types";
 
 /** Everything a message needs on screen, for a batch of rows at once. */
 export async function hydrateMessages(
@@ -74,7 +70,7 @@ export async function hydrateMessages(
       parentId: row.parentId,
       clientId: row.clientId,
       kind: (row.kind ?? "message") as ChatMessageView["kind"],
-      meta: row.meta ?? null,
+      meta: deleted ? null : (row.meta ?? null),
       author: author
         ? {
             memberId: author.memberId,
@@ -119,6 +115,8 @@ export async function hydrateMessages(
         };
       })(),
       forwarded: (() => {
+        if (deleted) return null;
+
         const source = forwardRows.find(
           (entry) => entry.id === row.forwardedFromId,
         );
@@ -166,9 +164,11 @@ export async function hydrateMessages(
       editedAt: row.editedAt,
       deleted,
       pinned: Boolean(row.pinnedAt),
-      names: Object.fromEntries(
-        mentionedMemberIds(row.body).map((id) => [id, nameOf(id)]),
-      ),
+      names: deleted
+        ? {}
+        : Object.fromEntries(
+            mentionedMemberIds(row.body).map((id) => [id, nameOf(id)]),
+          ),
       reactions: deleted ? [] : [...reactions.values()],
       attachments: deleted
         ? []

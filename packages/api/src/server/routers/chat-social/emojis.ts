@@ -20,7 +20,6 @@ import {
   assertThreadParent,
 } from "../chat-extras-shared";
 
-
 export const chatEmojisProcedures = {
   emojiList: chatProcedure("chat.view").query(async ({ ctx }) => {
     const rows = await ctx.db
@@ -40,6 +39,13 @@ export const chatEmojisProcedures = {
       z.object({ name: z.string().trim().toLowerCase().max(64), fileId: uuid }),
     )
     .mutation(async ({ ctx, input }) => {
+      if (!(await ctx.permissions.can("chat.files.upload"))) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can't upload custom emoji.",
+        });
+      }
+
       const memberId = await currentMemberId(ctx);
 
       if (!EMOJI_NAME.test(input.name)) {

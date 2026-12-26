@@ -5,6 +5,7 @@ import {
   chatMessages,
   chatSaved,
   chatScheduled,
+  members,
 } from "@kyren/db/schema";
 
 import type { DbHandle } from "./access";
@@ -14,7 +15,11 @@ import {
 } from "./automations/due-escalation";
 import { postOverdueEvents } from "./chat-events";
 import { postChatMessage } from "./chat-post";
+import { deliverDueScheduledMail } from "./mail-scheduled";
 import { sendDueMeetingReminders } from "./meeting-reminders";
+import { loadEnabledModules } from "./modules";
+import { createPermissionContext } from "./permissions";
+import { organizationStatus } from "./platform-policy";
 import { createDueRecurringTasks } from "./recurring-tasks";
 import { runDueJobs } from "./jobs";
 import { purgeDeletedFiles, retireUnsentMailFiles } from "./file-purge";
@@ -46,61 +51,137 @@ export async function sendDueScheduled(db: Db, organizationId?: string) {
   let sent = 0;
 
   for (const item of due) {
-    // Claim it first so two runs never send it twice.
-    const claimed = await db
-      .update(chatScheduled)
-      .set({ sentAt: new Date() })
-      .where(and(eq(chatScheduled.id, item.id), isNull(chatScheduled.sentAt)))
-      .returning({ id: chatScheduled.id });
-
-    if (!claimed.length) continue;
-
-    const [channel] = await db
-      .select({
-        id: chatChannels.id,
-        kind: chatChannels.kind,
-        visibility: chatChannels.visibility,
-        archivedAt: chatChannels.archivedAt,
-      })
-      .from(chatChannels)
-      .where(eq(chatChannels.id, item.channelId))
-      .limit(1);
-    const [membership] = await db
-      .select({ id: chatMembers.id })
-      .from(chatMembers)
-      .where(
-        and(
-          eq(chatMembers.channelId, item.channelId),
-          eq(chatMembers.memberId, item.memberId),
-        ),
-      )
-      .limit(1);
-    const open =
-      channel &&
-      !channel.archivedAt &&
-      (membership ||
-        (channel.kind === "channel" && channel.visibility === "public"));
-
-    if (!open) {
-      // The channel went away or closed to them; do not send into it.
-      await db
+    try {
+      // Claim it first so two runs never send it twice, and skip anything canceled concurrently.
+      const claimed = await db
         .update(chatScheduled)
-        .set({ sentAt: null, canceledAt: new Date() })
-        .where(eq(chatScheduled.id, item.id));
+        .set({ sentAt: new Date() })
+        .where(
+          and(
+            eq(chatScheduled.id, item.id),
+            isNull(chatScheduled.sentAt),
+            isNull(chatScheduled.canceledAt),
+          ),
+        )
+        .returning({ id: chatScheduled.id });
 
-      continue;
+      if (!claimed.length) continue;
+
+      const cancelItem = () =>
+        db
+          .update(chatScheduled)
+          .set({ sentAt: null, canceledAt: new Date() })
+          .where(eq(chatScheduled.id, item.id));
+
+      // Verify organization is active and chat module is enabled.
+      const orgState = await organizationStatus(
+        db as never,
+        item.organizationId,
+      );
+
+      if (
+        orgState.suspended ||
+        !(await loadEnabledModules(db as never, item.organizationId)).has(
+          "chat",
+        )
+      ) {
+        await cancelItem();
+        continue;
+      }
+
+      // Verify author still belongs to the organization and holds chat.view + chat.post.
+      const [author] = await db
+        .select({ userId: members.userId })
+        .from(members)
+        .where(
+          and(
+            eq(members.id, item.memberId),
+            eq(members.organizationId, item.organizationId),
+          ),
+        )
+        .limit(1);
+
+      if (!author) {
+        await cancelItem();
+        continue;
+      }
+
+      const perms = createPermissionContext(
+        db as never,
+        item.organizationId,
+        author.userId,
+      );
+
+      if (!(await perms.can("chat.view")) || !(await perms.can("chat.post"))) {
+        await cancelItem();
+        continue;
+      }
+
+      const [channel] = await db
+        .select({
+          id: chatChannels.id,
+          kind: chatChannels.kind,
+          visibility: chatChannels.visibility,
+          archivedAt: chatChannels.archivedAt,
+        })
+        .from(chatChannels)
+        .where(eq(chatChannels.id, item.channelId))
+        .limit(1);
+      const [membership] = await db
+        .select({ id: chatMembers.id })
+        .from(chatMembers)
+        .where(
+          and(
+            eq(chatMembers.channelId, item.channelId),
+            eq(chatMembers.memberId, item.memberId),
+          ),
+        )
+        .limit(1);
+      const open =
+        channel &&
+        !channel.archivedAt &&
+        (membership ||
+          (channel.kind === "channel" && channel.visibility === "public"));
+
+      if (!open) {
+        // The channel went away or closed to them; do not send into it.
+        await cancelItem();
+        continue;
+      }
+
+      if (item.parentId) {
+        const [parent] = await db
+          .select({ id: chatMessages.id })
+          .from(chatMessages)
+          .where(
+            and(
+              eq(chatMessages.id, item.parentId),
+              eq(chatMessages.channelId, item.channelId),
+              isNull(chatMessages.parentId),
+              isNull(chatMessages.deletedAt),
+            ),
+          )
+          .limit(1);
+
+        if (!parent) {
+          await cancelItem();
+          continue;
+        }
+      }
+
+      await postChatMessage(db, {
+        organizationId: item.organizationId,
+        channelId: item.channelId,
+        memberId: item.memberId,
+        parentId: item.parentId,
+        body: item.body,
+        join: !membership,
+      });
+
+      sent += 1;
+    } catch (error) {
+      console.error("[chat] failed to send scheduled message", item.id, error);
     }
-
-    await postChatMessage(db, {
-      organizationId: item.organizationId,
-      channelId: item.channelId,
-      memberId: item.memberId,
-      parentId: item.parentId,
-      body: item.body,
-      join: !membership,
-    });
-
-    sent += 1;
   }
 
   return sent;
@@ -139,46 +220,116 @@ export async function runChatJobs(
 ) {
   const { organizationId } = options;
   const heavy = options.heavy && !organizationId;
-  const sent = await sendDueScheduled(db, organizationId);
-  const reminded = await markDueReminders(db, organizationId);
+  const runStep = async <T>(
+    label: string,
+    fn: () => Promise<T>,
+    fallback: T,
+  ) => {
+    try {
+      return await fn();
+    } catch (error) {
+      console.error(`[cron] ${label} failed:`, error);
+      return fallback;
+    }
+  };
+
+  const sent = await runStep(
+    "sendDueScheduled",
+    () => sendDueScheduled(db, organizationId),
+    0,
+  );
+  const reminded = await runStep(
+    "markDueReminders",
+    () => markDueReminders(db, organizationId),
+    0,
+  );
 
   // Retention and overdue sweeps are the expensive ones; the daily cron
   // asks for them, page loads do not.
-  const purged = heavy ? (await applyRetention(db as never)).chatMessages : 0;
-  const overdue = heavy ? await postOverdueEvents(db) : 0;
+  const purged = heavy
+    ? await runStep(
+        "applyRetention",
+        async () => (await applyRetention(db as never)).chatMessages,
+        0,
+      )
+    : 0;
+  const overdue = heavy
+    ? await runStep("postOverdueEvents", () => postOverdueEvents(db), 0)
+    : 0;
 
   const tenantsPurged = heavy
-    ? await purgeScheduledOrganizations(db as never, {
-        removeFiles: options.removeFiles,
-      })
+    ? await runStep(
+        "purgeScheduledOrganizations",
+        () =>
+          purgeScheduledOrganizations(db as never, {
+            removeFiles: options.removeFiles,
+          }),
+        0,
+      )
     : 0;
-  const mailFilesRetired = heavy ? await retireUnsentMailFiles(db as never) : 0;
+  const mailFilesRetired = heavy
+    ? await runStep(
+        "retireUnsentMailFiles",
+        () => retireUnsentMailFiles(db as never),
+        0,
+      )
+    : 0;
   const filesPurged = heavy
-    ? await purgeDeletedFiles(db as never, {
-        removeFiles: options.removeFiles,
-      })
+    ? await runStep(
+        "purgeDeletedFiles",
+        () =>
+          purgeDeletedFiles(db as never, {
+            removeFiles: options.removeFiles,
+          }),
+        0,
+      )
     : 0;
-  const meetingReminders = await sendDueMeetingReminders(db, organizationId);
-  const recurring = await createDueRecurringTasks(
-    db,
-    new Date(),
-    organizationId,
+  const meetingReminders = await runStep(
+    "sendDueMeetingReminders",
+    () => sendDueMeetingReminders(db, organizationId),
+    0,
   );
-  const queued = await runDueJobs(db as never);
-  let escalated = 0;
+  const recurring = await runStep(
+    "createDueRecurringTasks",
+    () => createDueRecurringTasks(db, new Date(), organizationId),
+    0,
+  );
+  const queued = await runStep("runDueJobs", () => runDueJobs(db as never), {
+    done: 0,
+    retried: 0,
+    dead: 0,
+  });
+  const escalated = !organizationId
+    ? await runStep(
+        "escalateDueTasks",
+        async () => {
+          let total = 0;
+          for (const dueOrganization of await organizationsWithDueRules(db)) {
+            total += (
+              await escalateDueTasks(db, { organizationId: dueOrganization })
+            ).length;
+          }
+          return total;
+        },
+        0,
+      )
+    : 0;
 
-  if (heavy) {
-    for (const dueOrganization of await organizationsWithDueRules(db)) {
-      escalated += (
-        await escalateDueTasks(db, { organizationId: dueOrganization })
-      ).length;
-    }
-  }
+  const mailScheduled = await runStep(
+    "deliverDueScheduledMail",
+    () => deliverDueScheduledMail(db, organizationId),
+    0,
+  );
 
   // Webhook deliveries ride along with the same schedule.
-  const webhooks = await deliverDueWebhooks(
-    db as unknown as Parameters<typeof deliverDueWebhooks>[0],
-    { organizationId },
+  const webhooks = await runStep(
+    "deliverDueWebhooks",
+    () =>
+      deliverDueWebhooks(
+        db as unknown as Parameters<typeof deliverDueWebhooks>[0],
+        { organizationId },
+      ),
+    { delivered: 0, failed: 0 },
   );
 
   return {
@@ -193,6 +344,7 @@ export async function runChatJobs(
     meetingReminders,
     recurring,
     queued,
+    mailScheduled,
     webhooks,
   };
 }
@@ -222,6 +374,14 @@ export async function runChatJobsLazily(db: Db, organizationId: string) {
   }
 
   lastLazyRun.set(organizationId, now);
+
+  if (lastLazyRun.size > 1_000) {
+    for (const [key, ts] of lastLazyRun) {
+      if (key !== EVERYONE && now - ts >= 60_000) {
+        lastLazyRun.delete(key);
+      }
+    }
+  }
 
   if (everyone) lastLazyRun.set(EVERYONE, now);
 

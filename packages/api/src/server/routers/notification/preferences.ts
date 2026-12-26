@@ -1,8 +1,5 @@
-import { and, eq } from "@kyren/db/drizzle";
-import {
-  notificationPreferences,
-  notificationReads,
-} from "@kyren/db/schema";
+import { and, eq, sql } from "@kyren/db/drizzle";
+import { notificationPreferences, notificationReads } from "@kyren/db/schema";
 import { z } from "zod";
 import { protectedProcedure } from "../../trpc";
 import { mutedKindsFor, preferenceKinds } from "./types";
@@ -59,12 +56,18 @@ export const notificationPreferencesProcedures = {
 
     // One "everything until now" mark replaces the single ones.
     await db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('notif_read_all:' || ${activeOrganization.id} || ':' || ${user.id}))`,
+      );
       await tx.delete(notificationReads).where(scope);
-      await tx.insert(notificationReads).values({
-        organizationId: activeOrganization.id,
-        userId: user.id,
-        itemKey: "*",
-      });
+      await tx
+        .insert(notificationReads)
+        .values({
+          organizationId: activeOrganization.id,
+          userId: user.id,
+          itemKey: "*",
+        })
+        .onConflictDoNothing();
     });
 
     return { ok: true };

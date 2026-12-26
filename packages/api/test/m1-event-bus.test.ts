@@ -37,4 +37,27 @@ describe("M1 event-bus (in-process fallback)", () => {
     expect(listenerA).toHaveBeenCalledTimes(1);
     unsubB();
   });
+
+  it("isolates throwing listeners so sibling subscribers still receive events", async () => {
+    const org = "33333333-3333-4333-8333-333333333333";
+    const badListener = vi.fn(() => {
+      throw new Error("subscriber failed");
+    });
+    const goodListener = vi.fn();
+
+    const unsubBad = subscribeOrgEvents(org, badListener);
+    const unsubGood = subscribeOrgEvents(org, goodListener);
+
+    await publishOrgEvent(org, {
+      type: "notification.created",
+      userId: "user-1",
+    });
+
+    expect(badListener).toHaveBeenCalledTimes(1);
+    expect(goodListener).toHaveBeenCalledTimes(1);
+
+    unsubBad();
+    unsubBad(); // idempotent
+    unsubGood();
+  });
 });

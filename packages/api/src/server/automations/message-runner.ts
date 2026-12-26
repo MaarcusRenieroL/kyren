@@ -3,12 +3,15 @@ import {
   activityEvents,
   automations,
   chatChannels,
+  chatMembers,
+  members,
   projects,
   tasks,
   workLinks,
 } from "@kyren/db/schema";
 import { postTaskEvent } from "../chat-events";
-import { runTaskAutomations } from "./engine";
+import { createPermissionContext } from "../permissions";
+import { runTaskAutomations } from "./task-runner";
 import { postFromAutomation } from "./post-helper";
 import type { MessageContext } from "./types";
 
@@ -45,6 +48,23 @@ export async function runMessageAutomations({
       if (!needle || !text.includes(needle)) continue;
       if (trigger.channelId && trigger.channelId !== message.channelId)
         continue;
+      if (
+        trigger.channelId &&
+        !(await isPublicChannel(db, message.channelId))
+      ) {
+        if (!rule.createdByMemberId) continue;
+        const [creatorInChannel] = await db
+          .select({ id: chatMembers.id })
+          .from(chatMembers)
+          .where(
+            and(
+              eq(chatMembers.channelId, message.channelId),
+              eq(chatMembers.memberId, rule.createdByMemberId),
+            ),
+          )
+          .limit(1);
+        if (!creatorInChannel) continue;
+      }
       // A rule that names no channel watches public ones only, so it cannot
       // be used to read private conversations or direct messages.
       if (!trigger.channelId && !(await isPublicChannel(db, message.channelId)))
@@ -125,6 +145,7 @@ async function createTaskFromMessage(
     const [project] = await tx
       .select({
         id: projects.id,
+        visibility: projects.visibility,
         teamId: projects.teamId,
         prefix: projects.taskKeyPrefix,
         status: projects.status,
@@ -141,6 +162,26 @@ async function createTaskFromMessage(
       .limit(1);
 
     if (!project) return null;
+
+    if (project.visibility !== "organization") {
+      const [member] = await tx
+        .select({ userId: members.userId })
+        .from(members)
+        .where(
+          and(
+            eq(members.id, input.memberId),
+            eq(members.organizationId, input.organizationId),
+          ),
+        )
+        .limit(1);
+      if (!member) return null;
+      const resolver = createPermissionContext(
+        tx as never,
+        input.organizationId,
+        member.userId,
+      );
+      if (!(await resolver.can("tasks.create", { project }))) return null;
+    }
 
     const [latest] = await tx
       .select({ taskNumber: tasks.taskNumber })

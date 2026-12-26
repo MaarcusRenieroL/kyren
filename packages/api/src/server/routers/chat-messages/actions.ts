@@ -15,6 +15,13 @@ export const chatMessageActionProcedures = {
       const message = await loadMessage(ctx, input.messageId);
       const access = await channelAccess(ctx, message.channelId);
 
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Message not found.",
+        });
+      }
+
       if (!access.canPost || message.deletedAt) {
         throw new TRPCError({
           code: "FORBIDDEN",
@@ -53,11 +60,22 @@ export const chatMessageActionProcedures = {
       const message = await loadMessage(ctx, input.messageId);
       const access = await channelAccess(ctx, message.channelId);
 
+      if (!access.canRead) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Message not found.",
+        });
+      }
+
       if (!access.membership || !access.canPost || message.deletedAt) {
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Join the channel to pin messages.",
         });
+      }
+
+      if (input.pinned && message.pinnedAt) {
+        return { ok: true };
       }
 
       if (

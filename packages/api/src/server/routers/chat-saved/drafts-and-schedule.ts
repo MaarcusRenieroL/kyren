@@ -114,6 +114,9 @@ export const chatDraftsScheduleProcedures = {
       channelName: labels.get(row.channelId)?.name ?? null,
       kind: (labels.get(row.channelId)?.kind ?? "channel") as "channel" | "dm",
       inThread: row.scope.includes(":"),
+      parentId: row.scope.includes(":")
+        ? (row.scope.split(":")[1] ?? null)
+        : null,
       body: row.body,
       updatedAt: row.updatedAt,
     }));
@@ -188,6 +191,7 @@ export const chatDraftsScheduleProcedures = {
       body: row.body,
       sendAt: row.sendAt,
       inThread: Boolean(row.parentId),
+      parentId: row.parentId,
     }));
   }),
 

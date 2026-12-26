@@ -325,4 +325,207 @@ export const automationRulesProcedures = {
         return created;
       });
     }),
+
+  update: permissionProcedure("tasks.create", projectFromInput, {
+    module: "tasks",
+    also: [ORG_WIDE_RULES],
+    audit: ["automation.updated"],
+  })
+    .input(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string().min(1).max(100),
+        description: z.string().max(2000).optional().nullable(),
+        projectId: z.string().uuid().optional().nullable(),
+        triggerEvent: z.enum([
+          "task.status_changed",
+          "task.subtasks_all_done",
+          "task.blockers_resolved",
+          "task.created",
+          "task.due_date_approaching",
+          "chat.message_contains",
+        ]),
+        triggerConfig: smallConfig,
+        actionType: z.enum([
+          "update_status",
+          "assign_actor",
+          "set_priority",
+          "post_to_channel",
+          "create_task",
+        ]),
+        actionConfig: smallConfig,
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { db, activeOrganization } = ctx;
+      const [existing] = await db
+        .select()
+        .from(automations)
+        .where(
+          and(
+            eq(automations.id, input.id),
+            eq(automations.organizationId, activeOrganization.id),
+          ),
+        )
+        .limit(1);
+
+      if (!existing) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Automation not found.",
+        });
+      }
+
+      if (!existing.projectId || !input.projectId) {
+        await assertAnyPermission(ctx, [ORG_WIDE_RULES]);
+      }
+
+      if (existing.projectId && existing.projectId !== input.projectId) {
+        const existingProject = await loadProjectById(ctx, existing.projectId);
+        if (!existingProject) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
+        if (existingProject.status === "archived") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Archived projects are read-only.",
+          });
+        }
+        const decision = await ctx.permissions.check("tasks.create", {
+          projectId: existingProject.id,
+          teamId: existingProject.teamId ?? undefined,
+          project: existingProject,
+        });
+        if (!decision.allowed) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message:
+              "You do not have permission to edit rules in that project.",
+          });
+        }
+      }
+
+      if (input.projectId) {
+        const [project] = await db
+          .select({ id: projects.id })
+          .from(projects)
+          .where(
+            and(
+              eq(projects.id, input.projectId),
+              eq(projects.organizationId, activeOrganization.id),
+              isNull(projects.deletedAt),
+            ),
+          )
+          .limit(1);
+
+        if (!project) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Project not found.",
+          });
+        }
+      }
+
+      const allowedActions = COMPATIBLE_ACTIONS[input.triggerEvent] ?? [];
+      if (!allowedActions.includes(input.actionType)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "That action cannot be used with this trigger.",
+        });
+      }
+
+      if (input.triggerEvent === "chat.message_contains") {
+        const contains = String(input.triggerConfig.contains ?? "").trim();
+        if (!contains || contains.length > 100) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Say which words a message should contain.",
+          });
+        }
+        const scoped = input.triggerConfig.channelId;
+        if (scoped !== undefined && scoped !== null && scoped !== "") {
+          const readable = z.string().uuid().safeParse(scoped).success
+            ? await channelAccess(ctx, String(scoped))
+            : null;
+          if (!readable?.canRead) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "Pick a channel you can read.",
+            });
+          }
+        }
+      }
+
+      if (input.actionType === "post_to_channel") {
+        const channelId = String(input.actionConfig.channelId ?? "");
+        const access = z.string().uuid().safeParse(channelId).success
+          ? await channelAccess(ctx, channelId)
+          : null;
+        if (!access?.canPost) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "Pick a channel you can post in.",
+          });
+        }
+      }
+
+      if (
+        input.actionType === "set_priority" &&
+        !taskPrioritySchema.safeParse(input.actionConfig.priority).success
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Pick a priority: low, medium or high.",
+        });
+      }
+
+      if (
+        input.actionType === "update_status" &&
+        !taskStatusSchema.safeParse(input.actionConfig.targetStatus).success
+      ) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Pick the status the task should move to.",
+        });
+      }
+
+      if (input.actionType === "create_task" && !input.projectId) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Pick the project the tasks should go in.",
+        });
+      }
+
+      return db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(automations)
+          .set({
+            name: input.name,
+            description: input.description ?? null,
+            projectId: input.projectId ?? null,
+            triggerEvent: input.triggerEvent,
+            triggerConfig: input.triggerConfig,
+            actionType: input.actionType,
+            actionConfig: input.actionConfig,
+            updatedAt: new Date(),
+          })
+          .where(eq(automations.id, existing.id))
+          .returning();
+
+        await ctx.audit.record(tx, {
+          action: "automation.updated",
+          target: { id: updated!.id, label: updated!.name },
+          projectId: updated!.projectId,
+          metadata: {
+            trigger: updated!.triggerEvent,
+            action: updated!.actionType,
+          },
+        });
+
+        return updated;
+      });
+    }),
 };
