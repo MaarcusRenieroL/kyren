@@ -1,7 +1,13 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CircleDotIcon, HistoryIcon, MessageSquareIcon, PencilIcon, Trash2Icon } from "lucide-react";
+import {
+  CircleDotIcon,
+  HistoryIcon,
+  MessageSquareIcon,
+  PencilIcon,
+  Trash2Icon,
+} from "lucide-react";
 import {
   RichTextEditor,
   RichTextPreview,
@@ -55,7 +61,8 @@ export function CommentList({
         const isAuthor =
           Boolean(currentUserId) && comment.authorUserId === currentUserId;
         const canEdit = isAuthor && Boolean(onUpdateComment);
-        const canDelete = (isAuthor || canDeleteAny) && Boolean(onDeleteComment);
+        const canDelete =
+          (isAuthor || canDeleteAny) && Boolean(onDeleteComment);
         const isEditing = editingId === comment.id;
         const isBusy = busyId === comment.id;
         const emptyDraft =

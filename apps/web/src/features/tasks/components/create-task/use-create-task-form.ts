@@ -11,11 +11,7 @@ import {
   usePermission,
 } from "~/src/components/permissions/permission-provider";
 
-import {
-  formSchema,
-  type MemberOption,
-  type ProjectOption,
-} from "./types";
+import { formSchema, type MemberOption, type ProjectOption } from "./types";
 
 export function useCreateTaskForm({
   defaultProjectId = "",

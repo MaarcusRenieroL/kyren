@@ -223,7 +223,9 @@ export default function TasksPage() {
                   ? "updated"
                   : "reassigned";
 
-        toastSuccess(`${plural(targets.length, "Task", "tasks")} ${actionLabel}`);
+        toastSuccess(
+          `${plural(targets.length, "Task", "tasks")} ${actionLabel}`,
+        );
       }
     } catch {
       toastError("Error", "Could not update selected tasks.");

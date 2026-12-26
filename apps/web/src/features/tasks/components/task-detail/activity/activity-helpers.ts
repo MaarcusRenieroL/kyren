@@ -77,7 +77,10 @@ export function formatActivityValue(
   return value;
 }
 
-export function getActivityLabel(event: TaskActivityEvent, members: MemberOption[]) {
+export function getActivityLabel(
+  event: TaskActivityEvent,
+  members: MemberOption[],
+) {
   if (event.type === "task.created") {
     return "created this task";
   }

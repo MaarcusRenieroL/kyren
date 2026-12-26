@@ -10,6 +10,7 @@ import { ArrowLeftIcon } from "lucide-react";
 import { useTrpcClient } from "@kyren/api/react";
 import { EmptyState } from "@kyren/ui/components/empty-state";
 import { PageHeader } from "@kyren/ui/components/page-header";
+import { ModuleTabs } from "~/src/components/shell/module-section-nav";
 import { toastError, toastSuccess } from "@kyren/ui/index";
 import { Button } from "@kyren/ui/shadcn/button";
 import { NativeSelect } from "@kyren/ui/shadcn/native-select";
@@ -33,8 +34,23 @@ export function ImportTasks() {
     reload,
   } = useAsyncData(() => trpc.project.getProjectsByOrgId.query(), [trpc]);
 
+  const MAX_CSV_BYTES = 5 * 1024 * 1024;
+
   async function readFile(file: File | undefined) {
-    if (!file) return;
+    if (!file) {
+      setFileName("");
+      setParsed(null);
+      return;
+    }
+    if (file.size > MAX_CSV_BYTES) {
+      setFileName(file.name);
+      setParsed({
+        rows: [],
+        warnings: [],
+        error: "CSV file must be 5 MB or smaller.",
+      });
+      return;
+    }
     setFileName(file.name);
     setParsed(parseTaskCsv(await file.text()));
   }
@@ -95,24 +111,35 @@ export function ImportTasks() {
         description="Upload a CSV with a Name column. Description, Status, Priority and Due date (YYYY-MM-DD) are optional."
       />
 
+      <ModuleTabs />
+
       <div className="flex max-w-xl flex-col gap-4">
         <Label className="flex flex-col items-stretch gap-1.5 text-sm">
           <span className="text-ink-2">Project</span>
-          <NativeSelect
-            aria-label="Project"
-            className="max-w-xs"
-            value={projectId}
-            onChange={(e) => setProjectId(e.target.value)}
-          >
-            <option value="">Choose a project</option>
-            {(projects ?? [])
-              .filter((project) => project.status !== "archived")
-              .map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-          </NativeSelect>
+          {status === "loading" ? (
+            <p className="text-sm text-ink-3">Loading projects…</p>
+          ) : (projects ?? []).filter((p) => p.status !== "archived").length ===
+            0 ? (
+            <p className="text-sm text-ink-3">
+              No active projects available for import.
+            </p>
+          ) : (
+            <NativeSelect
+              aria-label="Project"
+              className="max-w-xs"
+              value={projectId}
+              onChange={(e) => setProjectId(e.target.value)}
+            >
+              <option value="">Choose a project</option>
+              {(projects ?? [])
+                .filter((project) => project.status !== "archived")
+                .map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
+            </NativeSelect>
+          )}
         </Label>
 
         <Label className="flex flex-col items-stretch gap-1.5 text-sm">
@@ -146,9 +173,12 @@ export function ImportTasks() {
             </ul>
             {parsed.warnings.length ? (
               <ul className="list-disc pl-5 text-xs text-warning-text">
-                {parsed.warnings.slice(0, 8).map((warning) => (
-                  <li key={warning}>{warning}</li>
+                {parsed.warnings.slice(0, 8).map((warning, index) => (
+                  <li key={`${warning}-${index}`}>{warning}</li>
                 ))}
+                {parsed.warnings.length > 8 ? (
+                  <li>and {parsed.warnings.length - 8} more</li>
+                ) : null}
               </ul>
             ) : null}
           </div>

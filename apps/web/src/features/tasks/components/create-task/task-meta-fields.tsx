@@ -138,67 +138,72 @@ export function TaskMetaFields({
       />
 
       {canAssign ? (
-      <Controller
-        name="assignedToMemberId"
-        control={control}
-        render={({ field }) => (
-          <div className="flex flex-col gap-1.5">
-            <Label>Assignee</Label>
-            <Select
-              value={field.value ?? unassignedValue}
-              onValueChange={(value) => {
-                if (value === "") return;
-                field.onChange(value === unassignedValue ? null : value);
-              }}
-              disabled={isLoadingMembers}
-            >
-              <SelectTrigger aria-label="Assignee" className={fieldBox(false)}>
-                <SelectValue
-                  placeholder={
-                    isLoadingMembers ? "Loading members..." : "Select assignee"
-                  }
-                />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={unassignedValue}>
-                  <span
-                    aria-hidden="true"
-                    className="size-[22px] rounded-full border-[1.5px] border-dashed border-hairline-strong"
+        <Controller
+          name="assignedToMemberId"
+          control={control}
+          render={({ field }) => (
+            <div className="flex flex-col gap-1.5">
+              <Label>Assignee</Label>
+              <Select
+                value={field.value ?? unassignedValue}
+                onValueChange={(value) => {
+                  if (value === "") return;
+                  field.onChange(value === unassignedValue ? null : value);
+                }}
+                disabled={isLoadingMembers}
+              >
+                <SelectTrigger
+                  aria-label="Assignee"
+                  className={fieldBox(false)}
+                >
+                  <SelectValue
+                    placeholder={
+                      isLoadingMembers
+                        ? "Loading members..."
+                        : "Select assignee"
+                    }
                   />
-                  Unassigned
-                </SelectItem>
-                {members.map((member) => {
-                  const isAway = Boolean(oooMembers[member.id]);
-                  return (
-                    <SelectItem key={member.id} value={member.id}>
-                      <ActorAvatar name={member.name} size={22} />
-                      <span>{member.name}</span>
-                      {member.userId === userId ? " (you)" : ""}
-                      {isAway ? (
-                        <span className="ml-1 rounded border border-warning/30 bg-warning-subtle px-1 py-0.2 font-mono text-[10px] font-semibold text-warning-text">
-                          Away
-                        </span>
-                      ) : null}
-                    </SelectItem>
-                  );
-                })}
-              </SelectContent>
-            </Select>
-            {assigneeOoo ? (
-              <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-subtle/50 px-2.5 py-1.5 text-xs text-warning-text">
-                <AlertCircleIcon className="size-3.5 shrink-0" />
-                <span>
-                  This teammate is currently <strong>Out of Office</strong>
-                  {assigneeOoo.untilDate
-                    ? ` until ${assigneeOoo.untilDate}`
-                    : ""}
-                  . Assignment may delay progress.
-                </span>
-              </div>
-            ) : null}
-          </div>
-        )}
-      />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={unassignedValue}>
+                    <span
+                      aria-hidden="true"
+                      className="size-[22px] rounded-full border-[1.5px] border-dashed border-hairline-strong"
+                    />
+                    Unassigned
+                  </SelectItem>
+                  {members.map((member) => {
+                    const isAway = Boolean(oooMembers[member.id]);
+                    return (
+                      <SelectItem key={member.id} value={member.id}>
+                        <ActorAvatar name={member.name} size={22} />
+                        <span>{member.name}</span>
+                        {member.userId === userId ? " (you)" : ""}
+                        {isAway ? (
+                          <span className="ml-1 rounded border border-warning/30 bg-warning-subtle px-1 py-0.2 font-mono text-[10px] font-semibold text-warning-text">
+                            Away
+                          </span>
+                        ) : null}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+              {assigneeOoo ? (
+                <div className="flex items-center gap-2 rounded-lg border border-warning/30 bg-warning-subtle/50 px-2.5 py-1.5 text-xs text-warning-text">
+                  <AlertCircleIcon className="size-3.5 shrink-0" />
+                  <span>
+                    This teammate is currently <strong>Out of Office</strong>
+                    {assigneeOoo.untilDate
+                      ? ` until ${assigneeOoo.untilDate}`
+                      : ""}
+                    . Assignment may delay progress.
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          )}
+        />
       ) : null}
     </div>
   );

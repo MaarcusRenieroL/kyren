@@ -25,7 +25,7 @@ export function KeyResultForm({
     targetValue: number;
     currentValue: number;
     unit?: string | null;
-  keys: string[];
+    keys: string[];
   }) => Promise<unknown>;
 }) {
   const [title, setTitle] = useState("");

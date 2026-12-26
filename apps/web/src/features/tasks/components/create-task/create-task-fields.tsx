@@ -163,7 +163,7 @@ export function CreateTaskFields({
               {fieldState.error
                 ? fieldState.error.type === "too_small"
                   ? messages.name
-                  : (fieldState.error.message || messages.name)
+                  : fieldState.error.message || messages.name
                 : null}
             </FieldError>
           </div>

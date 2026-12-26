@@ -23,7 +23,11 @@ export function GoalHeader({
   canManage: boolean;
   busy: boolean;
   onSave: (
-    changes: { title?: string; period?: string | null; status?: "active" | "closed" },
+    changes: {
+      title?: string;
+      period?: string | null;
+      status?: "active" | "closed";
+    },
     done: string,
   ) => Promise<boolean>;
   onDelete: () => void;
