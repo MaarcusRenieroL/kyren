@@ -92,6 +92,13 @@ export const tasks = pgTable(
     index("task_due_at_idx").on(table.dueAt),
     index("task_parent_task_idx").on(table.parentTaskId),
     index("task_sprint_idx").on(table.sprintId),
+    index("task_org_deleted_created_idx").on(
+      table.organizationId,
+      table.deletedAt,
+      table.createdAt,
+    ),
+    index("task_org_due_at_idx").on(table.organizationId, table.dueAt),
+    index("task_created_by_member_idx").on(table.createdByMemberId),
   ],
 );
 
@@ -116,6 +123,14 @@ export const taskTimeLogs = pgTable(
     index("task_time_log_org_idx").on(table.organizationId),
     index("task_time_log_task_idx").on(table.taskId),
     index("task_time_log_member_idx").on(table.memberId),
+    index("task_time_log_org_created_idx").on(
+      table.organizationId,
+      table.createdAt,
+    ),
+    index("task_time_log_member_created_idx").on(
+      table.memberId,
+      table.createdAt,
+    ),
   ],
 );
 

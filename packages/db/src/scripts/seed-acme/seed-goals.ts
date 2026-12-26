@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db } from "../../client/index";
 import * as schema from "../../schema";
 import { dateStr, type SeedContext } from "./context";
@@ -9,7 +9,13 @@ export async function seedGoals(ctx: SeedContext) {
 
   // 10. Goals & OKRs (Objectives & Key Results)
   console.log("🌱 Seeding Objectives & Key Results...");
-  await db.delete(schema.keyResultTasks).where(sql`1 = 1`);
+  const orgKrIds = db
+    .select({ id: schema.keyResults.id })
+    .from(schema.keyResults)
+    .where(eq(schema.keyResults.organizationId, orgId));
+  await db
+    .delete(schema.keyResultTasks)
+    .where(inArray(schema.keyResultTasks.keyResultId, orgKrIds));
   await db
     .delete(schema.keyResults)
     .where(eq(schema.keyResults.organizationId, orgId));
@@ -136,6 +142,4 @@ export async function seedGoals(ctx: SeedContext) {
     }
   }
   console.log("✅ Seeded Objectives and Key Results");
-
-
 }

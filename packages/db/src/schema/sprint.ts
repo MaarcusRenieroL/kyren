@@ -47,5 +47,10 @@ export const sprints = pgTable(
       .on(table.projectId)
       .where(sql`${table.status} = 'active'`),
     index("sprint_project_idx").on(table.projectId, table.startsOn),
+    index("sprint_project_status_completed_idx").on(
+      table.projectId,
+      table.status,
+      table.completedAt,
+    ),
   ],
 );

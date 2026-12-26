@@ -11,8 +11,8 @@ export async function seedTasks(
     sprintPlanned: typeof schema.sprints.$inferSelect;
   },
 ) {
-  const { orgId, members, websiteProject, mobileProject } = ctx;
-  const { priya, daniel, meilin, tomas, sofia, jamal, ravi, hannah } = members;
+  const { orgId, members } = ctx;
+  const { priya, daniel, meilin, tomas, sofia, jamal, ravi } = members;
   const { sprintPast, sprintActive, sprintPlanned } = sprints;
 
   // 8. Custom Fields & Task Enhancements
@@ -134,7 +134,7 @@ export async function seedTasks(
         priority: "all",
         assignee: "all",
         team: "all",
-        group: "status",
+        group: "state",
         sort: "priority",
         view: "board",
       },
@@ -151,7 +151,7 @@ export async function seedTasks(
         assignee: "all",
         team: "all",
         group: "assignee",
-        sort: "dueAt",
+        sort: "due",
         view: "list",
       },
     },
@@ -224,18 +224,20 @@ export async function seedTasks(
     "Conducted architecture spike on Redis caching tier.",
   ];
 
-  for (let i = 0; i < 25; i++) {
-    const t = allTasks[i % allTasks.length]!;
-    const m = [daniel, meilin, tomas, sofia, ravi][i % 5]!;
-    const duration = [30, 45, 60, 90, 120, 180][i % 6]!;
-    await db.insert(schema.taskTimeLogs).values({
-      organizationId: orgId,
-      taskId: t.id,
-      memberId: m.memberId,
-      durationMinutes: duration,
-      note: timeNotes[i % timeNotes.length]!,
-      createdAt: when(-((i % 10) + 1)),
-    });
+  if (allTasks.length > 0) {
+    for (let i = 0; i < 25; i++) {
+      const t = allTasks[i % allTasks.length]!;
+      const m = [daniel, meilin, tomas, sofia, ravi][i % 5]!;
+      const duration = [30, 45, 60, 90, 120, 180][i % 6]!;
+      await db.insert(schema.taskTimeLogs).values({
+        organizationId: orgId,
+        taskId: t.id,
+        memberId: m.memberId,
+        durationMinutes: duration,
+        note: timeNotes[i % timeNotes.length]!,
+        createdAt: when(-((i % 10) + 1)),
+      });
+    }
   }
 
   // 1 active running timer for Daniel
@@ -247,6 +249,4 @@ export async function seedTasks(
       startedAt: new Date(Date.now() - 45 * 60 * 1000), // started 45 mins ago
     });
   }
-
-
 }
