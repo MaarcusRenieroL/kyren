@@ -10,6 +10,13 @@ export type OverviewRow = {
 };
 
 export type OverviewData = {
+  visibility: {
+    tasks: boolean;
+    projects: boolean;
+    docs: boolean;
+    people: boolean;
+    teams: boolean;
+  };
   kpis: {
     doneWeek: number;
     donePrevWeek: number;

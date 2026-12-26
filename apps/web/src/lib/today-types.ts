@@ -9,6 +9,7 @@ export type TodayTask = {
   projectName: string;
   projectSlug: string;
   href: string;
+  canUpdate: boolean;
 };
 
 export type TodayPulseItem = {
@@ -22,14 +23,22 @@ export type TodayPulseItem = {
 };
 
 export type TodayData = {
+  tasksEnabled: boolean;
+  todayStartMs: number;
   memberId: string | null;
   /** The person's running timer, if any. Pausing stops it and logs the time. */
-  timer: { taskKey: string; startedAt: string } | null;
+  timer: {
+    taskKey: string;
+    taskName: string;
+    taskHref: string;
+    startedAt: string;
+  } | null;
+  activeTimersCount: number;
   tasks: TodayTask[];
   /** Tasks this person finished since midnight. */
   doneToday: number;
   pulse: TodayPulseItem[];
-  /** Task events per day for the last seven days, oldest first. */
+  /** Tasks this person finished per day for the last seven days, oldest first. */
   week: Array<{ label: string; count: number }>;
   /** The top open task nobody owns, offered when nothing is left. */
   unassignedNext: { key: string; name: string } | null;

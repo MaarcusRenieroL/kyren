@@ -30,7 +30,12 @@ export async function getStarterProgress(
         db
           .select({ n: count() })
           .from(projects)
-          .where(eq(projects.organizationId, organizationId)),
+          .where(
+            and(
+              eq(projects.organizationId, organizationId),
+              isNull(projects.deletedAt),
+            ),
+          ),
       ),
       some(
         db

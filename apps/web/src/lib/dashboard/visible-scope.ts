@@ -3,20 +3,12 @@ import {
   can,
   reachablePermissions,
   type PermissionSnapshot,
+  type ProjectAccessInfo,
 } from "@kyren/permissions";
-import {
-  and,
-  eq,
-  inArray,
-  isNull,
-  or,
-  sql,
-} from "@kyren/db/drizzle";
-import {
-  docs,
-  projects,
-  tasks,
-} from "@kyren/db/schema";
+import { and, eq, inArray, isNull, or, sql } from "@kyren/db/drizzle";
+import { docs, projects, tasks } from "@kyren/db/schema";
+
+export type VisibleScopeProjectRow = ProjectAccessInfo;
 
 /**
  * What the caller may see: projects hidden from them, and the tasks and docs
@@ -25,20 +17,23 @@ import {
 export async function visibleScope(
   organizationId: string,
   snapshot: PermissionSnapshot,
+  cachedProjects?: readonly VisibleScopeProjectRow[],
 ) {
-  const projectRows = await db
-    .select({
-      id: projects.id,
-      teamId: projects.teamId,
-      visibility: projects.visibility,
-    })
-    .from(projects)
-    .where(
-      and(
-        eq(projects.organizationId, organizationId),
-        isNull(projects.deletedAt),
-      ),
-    );
+  const projectRows =
+    cachedProjects ??
+    (await db
+      .select({
+        id: projects.id,
+        teamId: projects.teamId,
+        visibility: projects.visibility,
+      })
+      .from(projects)
+      .where(
+        and(
+          eq(projects.organizationId, organizationId),
+          isNull(projects.deletedAt),
+        ),
+      ));
   // What the caller can reach anywhere: organization-wide, or through a role
   // on a project or team. A project-only person still gets their links.
   const reachable = reachablePermissions(snapshot, projectRows, [

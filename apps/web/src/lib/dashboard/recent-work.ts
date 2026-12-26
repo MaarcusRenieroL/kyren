@@ -20,12 +20,13 @@ export async function getRecentWork({
   enabledModules,
   snapshot,
   timeZone,
+  projectRows,
 }: Omit<Viewer, "userId">): Promise<{
   recentWork: DashboardWorkItem[];
   links: DashboardLinks;
 }> {
   const { reachable, projectsVisible, tasksVisible, docsVisible } =
-    await visibleScope(organizationId, snapshot);
+    await visibleScope(organizationId, snapshot, projectRows);
 
   const [recentProjects, recentDocs, recentTasks] = await Promise.all([
     when(enabledModules.has("projects"), () =>
@@ -45,7 +46,7 @@ export async function getRecentWork({
           ),
         )
         .orderBy(desc(projects.updatedAt))
-        .limit(3),
+        .limit(4),
     ),
     when(enabledModules.has("docs"), () =>
       db
@@ -64,7 +65,7 @@ export async function getRecentWork({
           ),
         )
         .orderBy(desc(docs.updatedAt))
-        .limit(3),
+        .limit(4),
     ),
     when(enabledModules.has("tasks"), () =>
       db
@@ -83,7 +84,7 @@ export async function getRecentWork({
           ),
         )
         .orderBy(desc(tasks.updatedAt))
-        .limit(2),
+        .limit(4),
     ),
   ]);
 
@@ -93,7 +94,7 @@ export async function getRecentWork({
       kind: "doc" as const,
       title: doc.title,
       label: "Docs",
-      updatedAt: formatRelativeDate(doc.updatedAt, timeZone),
+      updatedAtDate: doc.updatedAt,
       href: paths.doc(doc.slug),
     })),
     ...recentProjects.map((project) => ({
@@ -101,7 +102,7 @@ export async function getRecentWork({
       kind: "project" as const,
       title: project.name,
       label: "Projects",
-      updatedAt: formatRelativeDate(project.updatedAt, timeZone),
+      updatedAtDate: project.updatedAt,
       href: paths.project(project.slug),
     })),
     ...recentTasks.map((task) => ({
@@ -109,10 +110,16 @@ export async function getRecentWork({
       kind: "task" as const,
       title: task.name,
       label: "Tasks",
-      updatedAt: formatRelativeDate(task.updatedAt, timeZone),
+      updatedAtDate: task.updatedAt,
       href: paths.task(task.key),
     })),
-  ].slice(0, 5);
+  ]
+    .sort((a, b) => b.updatedAtDate.getTime() - a.updatedAtDate.getTime())
+    .slice(0, 4)
+    .map(({ updatedAtDate, ...item }) => ({
+      ...item,
+      updatedAt: formatRelativeDate(updatedAtDate, timeZone),
+    }));
 
   const links: DashboardLinks = {
     ...(enabledModules.has("docs") && reachable["docs.view"]

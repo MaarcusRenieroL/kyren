@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 
@@ -16,24 +17,26 @@ export type PlatformAccess =
  * Strangers see a plain "not found"; a platform admin who is short of
  * two-factor or a fresh sign-in is told what to do.
  */
-export async function requirePlatformAccess(): Promise<PlatformAccess> {
-  const request = new Request("http://localhost/platform", {
-    headers: await headers(),
-  });
-  const ctx = await createRequestContext(request);
+export const requirePlatformAccess = cache(
+  async (): Promise<PlatformAccess> => {
+    const request = new Request("http://localhost/platform", {
+      headers: await headers(),
+    });
+    const ctx = await createRequestContext(request);
 
-  try {
-    const me = await appRouter.createCaller(ctx as never).platform.me();
+    try {
+      const me = await appRouter.createCaller(ctx as never).platform.me();
 
-    return { ok: true, name: me.name, email: me.email };
-  } catch (error) {
-    const code = (error as { code?: string }).code;
+      return { ok: true, name: me.name, email: me.email };
+    } catch (error) {
+      const code = (error as { code?: string }).code;
 
-    if (code === "UNAUTHORIZED") redirect(paths.auth.signIn());
-    if (code === "FORBIDDEN") {
-      return { ok: false, message: (error as Error).message };
+      if (code === "UNAUTHORIZED") redirect(paths.auth.signIn());
+      if (code === "FORBIDDEN") {
+        return { ok: false, message: (error as Error).message };
+      }
+
+      notFound();
     }
-
-    notFound();
-  }
-}
+  },
+);

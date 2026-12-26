@@ -31,6 +31,7 @@ export async function getRecentActivity({
         id: activityEvents.id,
         action: activityEvents.action,
         targetType: activityEvents.targetType,
+        targetId: activityEvents.targetId,
         targetLabel: activityEvents.targetLabel,
         metadata: activityEvents.metadata,
         createdAt: activityEvents.createdAt,
@@ -96,14 +97,50 @@ export async function getRecentActivity({
             : event.action.endsWith("created")
               ? "created"
               : "updated",
-      href:
-        event.targetType === "task" && event.targetLabel
-          ? paths.task(event.targetLabel)
-          : event.targetType === "doc" && slug
-            ? paths.doc(slug)
-            : event.targetType === "project" && slug
-              ? paths.project(slug)
-              : paths.dashboard(),
+      href: resolveActivityHref(
+        event.targetType,
+        event.targetId,
+        event.targetLabel,
+        slug,
+      ),
     };
   });
+}
+
+function resolveActivityHref(
+  targetType: string,
+  targetId: string | null,
+  targetLabel: string | null,
+  slug: string | null,
+): string | null {
+  switch (targetType) {
+    case "task":
+      return targetLabel ? paths.task(targetLabel) : null;
+    case "doc":
+      return slug ? paths.doc(slug) : null;
+    case "project":
+      return slug ? paths.project(slug) : null;
+    case "ticket":
+      return targetId ? `/tickets/${targetId}` : "/tickets";
+    case "whiteboard":
+      return targetId ? `/whiteboards/${targetId}` : "/whiteboards";
+    case "meeting":
+      return targetId ? `/calendar/meetings/${targetId}` : "/calendar";
+    case "employee":
+    case "leave":
+      return "/hr";
+    case "payroll":
+      return "/payroll";
+    case "channel":
+    case "message":
+      return "/chat";
+    case "member":
+    case "invitation":
+    case "role":
+    case "team":
+    case "organization":
+      return paths.auditLogSettings();
+    default:
+      return null;
+  }
 }

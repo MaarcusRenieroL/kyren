@@ -1,4 +1,4 @@
-import type { PermissionSnapshot } from "@kyren/permissions";
+import type { PermissionSnapshot, ProjectAccessInfo } from "@kyren/permissions";
 
 export type DashboardStat = {
   value: number;
@@ -36,7 +36,7 @@ export type DashboardActivityItem = {
   app: "Tasks" | "Docs" | "Projects" | "Workspace";
   time: string;
   kind: "created" | "updated" | "completed" | "commented";
-  href: string;
+  href: string | null;
 };
 
 export type DashboardLinks = {
@@ -68,6 +68,7 @@ export type Viewer = {
   snapshot: PermissionSnapshot;
   /** The viewer's IANA zone, already checked with `safeTimeZone`. */
   timeZone: string;
+  projectRows?: readonly ProjectAccessInfo[];
 };
 
 export function pluralize(

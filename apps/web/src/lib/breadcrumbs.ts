@@ -87,6 +87,20 @@ export function getBreadcrumbs(
   const entries: BreadcrumbEntry[] = [];
   let href = "";
 
+  if (segments[0] === "settings" && segments[1] === "account") {
+    const sub = segments[2];
+    const result: BreadcrumbEntry[] = [
+      { label: "Account settings", href: "/settings/account/profile" },
+    ];
+    if (sub) {
+      result.push({
+        label: labels[sub] ?? sub,
+        href: pathname,
+      });
+    }
+    return result;
+  }
+
   // People and administration live under /settings/organization but read as
   // the Team and Overview areas.
   if (segments[0] === "settings" && segments[1] === "organization") {
@@ -130,7 +144,9 @@ export function getBreadcrumbs(
         label:
           segments[index - 1] === "projects" && segment === "settings"
             ? "Settings"
-            : (labels[segment] ?? segment),
+            : segment === "settings" && segments[0] === "settings"
+              ? "Organization settings"
+              : (labels[segment] ?? segment),
         href:
           segment === "settings" && segments[0] === "settings"
             ? "/settings/organization/general"

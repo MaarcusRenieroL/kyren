@@ -37,20 +37,21 @@ export function buildShell(
     const items = manifest.nav.flatMap((section) => section.items);
 
     if (manifest.id === "settings") {
-      // Every settings page is one entry; the settings layout lists the pages.
-      const first =
-        items.find((item) => allowed(item) && item.href !== teamHref) ??
-        items.find(allowed);
+      // Sidebar Settings represents Organization settings; Account settings live
+      // in the top-right user menu.
+      const href = reachable["org.settings.update"]
+        ? paths.generalSettings()
+        : reachable["tasks.view"]
+          ? paths.automationsSettings()
+          : paths.dangerSettings();
 
-      if (first) {
-        modules.push({
-          id: "settings",
-          label: "Settings",
-          href: first.href,
-          icon: "Settings",
-          base: manifest.basePath,
-        });
-      }
+      modules.push({
+        id: "settings",
+        label: "Settings",
+        href,
+        icon: "Settings",
+        base: "/settings/organization",
+      });
 
       continue;
     }

@@ -17,13 +17,15 @@ import {
   tasks,
   teams,
 } from "@kyren/db/schema";
-import { can, type PermissionSnapshot } from "@kyren/permissions";
-import { visibleScope } from "~/src/lib/dashboard-data";
-import { zonedDate, zonedMidnight } from "~/src/lib/time-zone";
 import {
-  weekdayLetters,
-  type OverviewData,
-} from "./overview-types";
+  can,
+  type PermissionSnapshot,
+  type ProjectAccessInfo,
+} from "@kyren/permissions";
+import { getRecentActivity, visibleScope } from "~/src/lib/dashboard-data";
+import { getStarterProgress } from "~/src/lib/starter-progress";
+import { zonedDate, zonedMidnight } from "~/src/lib/time-zone";
+import { weekdayLetters, type OverviewData } from "./overview-types";
 
 export type { OverviewData, OverviewRow } from "./overview-types";
 
@@ -41,11 +43,13 @@ export async function getOverviewData(input: {
    * projects, people and teams follow their rights, not the role's name.
    */
   snapshot: PermissionSnapshot;
+  projectRows?: readonly ProjectAccessInfo[];
 }): Promise<OverviewData> {
-  const { organizationId, timeZone, snapshot } = input;
+  const { organizationId, timeZone, snapshot, projectRows } = input;
   const { projectsVisible, tasksVisible, docsVisible } = await visibleScope(
     organizationId,
     snapshot,
+    projectRows,
   );
   const seesPeople = can(snapshot, "members.view");
   const seesTeams = can(snapshot, "teams.view");
@@ -61,6 +65,7 @@ export async function getOverviewData(input: {
   const monday = zonedMidnight(timeZone, now, (todayWeekday + 6) % 7);
 
   const hasTasks = input.enabledModules.has("tasks");
+  const hasProjects = input.enabledModules.has("projects");
   const hasDocs = input.enabledModules.has("docs");
   const liveTask = and(
     eq(tasks.organizationId, organizationId),
@@ -142,7 +147,12 @@ export async function getOverviewData(input: {
                 eq(members.organizationId, organizationId),
               ),
             )
-            .where(gte(sessions.updatedAt, prevWeekStart))
+            .where(
+              and(
+                eq(sessions.activeOrganizationId, organizationId),
+                gte(sessions.updatedAt, prevWeekStart),
+              ),
+            )
         : [],
       seesTeams
         ? db
@@ -172,9 +182,9 @@ export async function getOverviewData(input: {
       .where(liveTask)
       .groupBy(column);
 
-  const [projectList, byProject, byTeam, doneDays] = hasTasks
-    ? await Promise.all([
-        db
+  const [projectList, byProject, byTeam, doneDays] = await Promise.all([
+    hasProjects
+      ? db
           .select({
             id: projects.id,
             name: projects.name,
@@ -189,10 +199,12 @@ export async function getOverviewData(input: {
               projectsVisible,
             ),
           )
-          .orderBy(asc(projects.name)),
-        breakdown(tasks.projectId),
-        breakdown(tasks.teamId),
-        db
+          .orderBy(asc(projects.name))
+      : [],
+    hasTasks ? breakdown(tasks.projectId) : [],
+    hasTasks ? breakdown(tasks.teamId) : [],
+    hasTasks
+      ? db
           .select({
             teamId: tasks.teamId,
             day: sql<string>`to_char((${tasks.completedAt} at time zone 'UTC') at time zone ${timeZone}, 'YYYY-MM-DD')`,
@@ -207,9 +219,9 @@ export async function getOverviewData(input: {
               lt(tasks.completedAt, tomorrowStart),
             ),
           )
-          .groupBy(tasks.teamId, sql`2`),
-      ])
-    : [[], [], [], []];
+          .groupBy(tasks.teamId, sql`2`)
+      : [],
+  ]);
 
   const days = Array.from({ length: 7 }, (_, index) => {
     // Calendar arithmetic only: a UTC date stands in for the viewer's date.
@@ -255,6 +267,13 @@ export async function getOverviewData(input: {
   const totals = taskTotals[0];
 
   return {
+    visibility: {
+      tasks: hasTasks,
+      projects: hasProjects,
+      docs: hasDocs,
+      people: seesPeople,
+      teams: seesTeams,
+    },
     kpis: {
       doneWeek: totals?.doneWeek ?? 0,
       donePrevWeek: totals?.donePrevWeek ?? 0,
@@ -285,4 +304,33 @@ export async function getOverviewData(input: {
       href: `/settings/organization/teams/${team.id}`,
     })),
   };
+}
+
+/** Shared loader for both `/dashboard?tab=workspace` and `/overview`. */
+export async function loadWorkspaceOverview(input: {
+  organizationId: string;
+  userId: string;
+  enabledModules: Set<string>;
+  timeZone: string;
+  snapshot: PermissionSnapshot;
+  projectRows?: readonly ProjectAccessInfo[];
+}) {
+  const [activity, overview, starter] = await Promise.all([
+    getRecentActivity({
+      organizationId: input.organizationId,
+      userId: input.userId,
+      enabledModules: input.enabledModules,
+      timeZone: input.timeZone,
+    }),
+    getOverviewData({
+      organizationId: input.organizationId,
+      enabledModules: input.enabledModules,
+      timeZone: input.timeZone,
+      snapshot: input.snapshot,
+      projectRows: input.projectRows,
+    }),
+    getStarterProgress(input.organizationId),
+  ]);
+
+  return { activity, overview, starter };
 }

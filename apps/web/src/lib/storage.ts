@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { Readable } from "node:stream";
 
 /**
  * Where uploaded files live. In development bytes go to a local folder; set
@@ -9,9 +11,16 @@ import path from "node:path";
  */
 export type StoredObject = { body: Buffer; contentType: string };
 
+export type StoredStream = {
+  stream: ReadableStream<Uint8Array>;
+  contentType: string;
+  contentLength?: number;
+};
+
 type Driver = {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<StoredObject | null>;
+  getStream(key: string): Promise<StoredStream | null>;
   remove(key: string): Promise<void>;
 };
 
@@ -45,6 +54,31 @@ function localDriver(): Driver {
         };
       } catch (error) {
         // Only a missing file is "not found"; anything else is a real fault.
+        const code = (error as NodeJS.ErrnoException).code;
+
+        if (code === "ENOENT" || code === "ENOTDIR") return null;
+
+        throw error;
+      }
+    },
+    async getStream(key) {
+      const target = resolve(key);
+
+      try {
+        const info = await stat(target);
+
+        if (!info.isFile()) {
+          throw new Error("Target is not a file.");
+        }
+
+        return {
+          stream: Readable.toWeb(
+            createReadStream(target),
+          ) as unknown as ReadableStream<Uint8Array>,
+          contentType: "application/octet-stream",
+          contentLength: info.size,
+        };
+      } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
 
         if (code === "ENOENT" || code === "ENOTDIR") return null;
@@ -128,6 +162,42 @@ function s3Driver(): Driver {
         throw error;
       }
     },
+    async getStream(key) {
+      const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+
+      try {
+        const result = await (
+          await load()
+        ).send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+
+        if (!result.Body) {
+          return null;
+        }
+
+        return {
+          stream:
+            result.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+          contentType: result.ContentType ?? "application/octet-stream",
+          ...(result.ContentLength !== undefined
+            ? { contentLength: result.ContentLength }
+            : {}),
+        };
+      } catch (error) {
+        const failure = error as {
+          name?: string;
+          $metadata?: { httpStatusCode?: number };
+        };
+
+        if (
+          failure.name === "NoSuchKey" ||
+          failure.$metadata?.httpStatusCode === 404
+        ) {
+          return null;
+        }
+
+        throw error;
+      }
+    },
     async remove(key) {
       const { DeleteObjectCommand } = await import("@aws-sdk/client-s3");
 
@@ -141,8 +211,15 @@ function s3Driver(): Driver {
 let driver: Driver | null = null;
 
 export function storage(): Driver {
-  return (driver ??=
-    process.env.FILE_STORAGE === "s3" ? s3Driver() : localDriver());
+  if (!driver) {
+    if (process.env.VERCEL === "1" && process.env.FILE_STORAGE !== "s3") {
+      throw new Error("FILE_STORAGE=s3 is required on Vercel deployments.");
+    }
+
+    driver = process.env.FILE_STORAGE === "s3" ? s3Driver() : localDriver();
+  }
+
+  return driver;
 }
 
 /** A fresh key inside the organization's folder, keeping a safe extension. */

@@ -30,10 +30,20 @@ describe("local storage", () => {
     await files.put("org/a.txt", Buffer.from("hi"), "text/plain");
 
     expect((await files.get("org/a.txt"))?.body.toString()).toBe("hi");
+
+    const streamed = await files.getStream("org/a.txt");
+
+    expect(streamed?.contentLength).toBe(2);
+    expect(streamed ? await new Response(streamed.stream).text() : null).toBe(
+      "hi",
+    );
   });
 
   it("returns null only for a file that does not exist", async () => {
-    expect(await (await driver()).get("org/missing.txt")).toBeNull();
+    const files = await driver();
+
+    expect(await files.get("org/missing.txt")).toBeNull();
+    expect(await files.getStream("org/missing.txt")).toBeNull();
   });
 
   it("does not hide real failures as a missing file", async () => {
