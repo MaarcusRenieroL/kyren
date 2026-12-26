@@ -1,10 +1,13 @@
 import { db } from "@kyren/db";
 import { emailSuppressions } from "@kyren/db/schema";
 
+import { BodyTooLargeError, readLimited } from "../../../../lib/read-limited";
 import { verifySignature } from "../../../../lib/webhook-signature";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const MAX_BODY_BYTES = 1_048_576;
 
 type EmailEvent = {
   type?: string;
@@ -17,7 +20,16 @@ type EmailEvent = {
  */
 export async function POST(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
-  const body = await request.text();
+  let body: string;
+
+  try {
+    body = new TextDecoder().decode(await readLimited(request, MAX_BODY_BYTES));
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      return new Response(null, { status: 413 });
+    }
+    throw error;
+  }
 
   if (!secret || !verifySignature(secret, request.headers, body)) {
     return new Response(null, { status: 401 });

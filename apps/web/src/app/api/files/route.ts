@@ -3,6 +3,7 @@ import { MAX_FILE_BYTES } from "@kyren/api/server";
 import { TRPCError } from "@trpc/server";
 
 import { createRequestContext } from "~/src/lib/request-context";
+import { apiPath } from "~/src/lib/paths";
 import { maintenanceResponse } from "~/src/lib/maintenance";
 import { BodyTooLargeError, readLimited } from "~/src/lib/read-limited";
 import { verifiedMimeType } from "~/src/lib/file-type";
@@ -78,7 +79,7 @@ export async function POST(request: Request) {
 
   const canAnyUpload = await Promise.all([
     ctx.permissions.can("files.upload"),
-    ctx.permissions.can("chat.post"),
+    ctx.permissions.can("chat.files.upload"),
     ctx.permissions.can("mail.send"),
   ]);
 
@@ -234,7 +235,7 @@ export async function POST(request: Request) {
       size: bytes.length,
       width,
       height,
-      url: `/api/files/${saved.id}`,
+      url: apiPath(`/api/files/${saved.id}`),
     });
   } catch (error) {
     if (error instanceof TRPCError) {
@@ -243,11 +244,26 @@ export async function POST(request: Request) {
           ? 401
           : error.code === "FORBIDDEN"
             ? 403
-            : error.code === "PAYLOAD_TOO_LARGE"
-              ? 413
-              : 400;
+            : error.code === "NOT_FOUND"
+              ? 404
+              : error.code === "CONFLICT"
+                ? 409
+                : error.code === "PAYLOAD_TOO_LARGE"
+                  ? 413
+                  : error.code === "TOO_MANY_REQUESTS"
+                    ? 429
+                    : error.code === "SERVICE_UNAVAILABLE"
+                      ? 503
+                      : error.code === "INTERNAL_SERVER_ERROR"
+                        ? 500
+                        : 400;
 
-      return Response.json({ error: error.message }, { status });
+      return Response.json(
+        {
+          error: status === 500 ? "Could not upload the file." : error.message,
+        },
+        { status },
+      );
     }
 
     console.error("File upload failed", error);

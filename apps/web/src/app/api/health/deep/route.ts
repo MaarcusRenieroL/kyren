@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
+import { pingRedis } from "@kyren/api/redis";
 import { db } from "@kyren/db";
 import { sql } from "@kyren/db/drizzle";
 
@@ -28,24 +29,39 @@ export async function GET(request: Request) {
   }
 
   try {
-    const rows = (await db.execute(sql`
-      select
-        count(*) filter (
-          where status = 'pending'
-            and "runAt" < now() - make_interval(mins => ${STUCK_MINUTES})
-        )::int as stuck,
-        count(*) filter (where status = 'dead')::int as dead
-      from job
-    `)) as unknown as { rows: Array<{ stuck: number; dead: number }> };
+    const [rows, redis] = await Promise.all([
+      db.execute(sql`
+        select
+          count(*) filter (
+            where status = 'pending'
+              and "runAt" < now() - make_interval(mins => ${STUCK_MINUTES})
+          )::int as stuck,
+          count(*) filter (where status = 'dead')::int as dead
+        from job
+      `) as unknown as Promise<{
+        rows: Array<{ stuck: number; dead: number }>;
+      }>,
+      pingRedis(),
+    ]);
     const counts = rows.rows[0] ?? { stuck: 0, dead: 0 };
+    const redisUnhealthy = redis.configured && !redis.ok;
+    const status = redisUnhealthy
+      ? "unavailable"
+      : counts.stuck > 0
+        ? "degraded"
+        : "ok";
 
     return Response.json(
       {
-        status: counts.stuck > 0 ? "degraded" : "ok",
+        status,
         database: "ok",
+        ...(redis.configured ? { redis } : {}),
         jobs: { stuck: counts.stuck, dead: counts.dead },
       },
-      { headers: { "Cache-Control": "no-store" } },
+      {
+        status: redisUnhealthy ? 503 : 200,
+        headers: { "Cache-Control": "no-store" },
+      },
     );
   } catch (error) {
     console.error("[health] deep check failed", error);

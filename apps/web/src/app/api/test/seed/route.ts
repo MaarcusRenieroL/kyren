@@ -50,6 +50,8 @@ export async function POST(request: Request) {
   if (
     !secret ||
     process.env.VERCEL_ENV === "production" ||
+    (process.env.NODE_ENV === "production" &&
+      process.env.ALLOW_E2E_SEED !== "true") ||
     !sameSecret(request.headers.get("x-seed-secret"), secret)
   ) {
     return notFound();

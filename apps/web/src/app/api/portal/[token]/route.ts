@@ -9,6 +9,8 @@ export const dynamic = "force-dynamic";
 
 const noStore = { "cache-control": "no-store" };
 
+const TOKEN = /^[0-9a-f]{64}$/;
+
 async function limited(
   request: Request,
   token: string,
@@ -16,6 +18,24 @@ async function limited(
   max: number,
 ) {
   const ip = clientIpFrom(request.headers) ?? "unknown";
+  const ipResult = await hit(db, `portal-${scope}-ip:${ip}`, {
+    max: max * 2,
+    windowMs: 60_000,
+  });
+
+  if (!ipResult.allowed) {
+    return Response.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: {
+          ...noStore,
+          "retry-after": String(ipResult.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   const result = await hit(db, `portal-${scope}:${token.slice(0, 16)}:${ip}`, {
     max,
     windowMs: 60_000,
@@ -41,6 +61,12 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
+  if (!TOKEN.test(token)) {
+    return Response.json(
+      { error: "Not found" },
+      { status: 404, headers: noStore },
+    );
+  }
   const blocked = await limited(request, token, "read", 60);
 
   if (blocked) return blocked;
@@ -61,6 +87,12 @@ export async function POST(
   const paused = await maintenanceResponse();
 
   if (paused) return paused;
+  if (!TOKEN.test(token)) {
+    return Response.json(
+      { error: "Not found" },
+      { status: 404, headers: noStore },
+    );
+  }
   const blocked = await limited(request, token, "write", 10);
 
   if (blocked) return blocked;
@@ -81,9 +113,19 @@ export async function POST(
   let body = "";
 
   try {
-    const parsed = JSON.parse(raw) as { body?: unknown };
-
-    body = typeof parsed.body === "string" ? parsed.body : "";
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed)
+    ) {
+      return Response.json(
+        { error: "Expected JSON" },
+        { status: 400, headers: noStore },
+      );
+    }
+    const obj = parsed as { body?: unknown };
+    body = typeof obj.body === "string" ? obj.body : "";
   } catch {
     return Response.json(
       { error: "Expected JSON" },

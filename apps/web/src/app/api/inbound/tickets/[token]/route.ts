@@ -101,7 +101,15 @@ export async function POST(
   let body: Record<string, unknown>;
 
   try {
-    body = JSON.parse(raw) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed)
+    ) {
+      return Response.json({ error: "Expected JSON" }, { status: 400 });
+    }
+    body = parsed as Record<string, unknown>;
   } catch {
     return Response.json({ error: "Expected JSON" }, { status: 400 });
   }

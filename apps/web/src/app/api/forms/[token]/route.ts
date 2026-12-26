@@ -9,8 +9,28 @@ export const dynamic = "force-dynamic";
 
 const noStore = { "cache-control": "no-store" };
 
+const TOKEN = /^[0-9a-f]{48}$/;
+
 async function limited(request: Request, token: string, max: number) {
   const ip = clientIpFrom(request.headers) ?? "unknown";
+  const ipResult = await hit(db, `intake-ip:${ip}`, {
+    max: max * 2,
+    windowMs: 60_000,
+  });
+
+  if (!ipResult.allowed) {
+    return Response.json(
+      { error: "Too many requests" },
+      {
+        status: 429,
+        headers: {
+          ...noStore,
+          "retry-after": String(ipResult.retryAfterSeconds),
+        },
+      },
+    );
+  }
+
   const result = await hit(db, `intake:${token.slice(0, 16)}:${ip}`, {
     max,
     windowMs: 60_000,
@@ -36,6 +56,12 @@ export async function GET(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
+  if (!TOKEN.test(token)) {
+    return Response.json(
+      { error: "Not found" },
+      { status: 404, headers: noStore },
+    );
+  }
   const blocked = await limited(request, token, 60);
 
   if (blocked) return blocked;
@@ -56,6 +82,12 @@ export async function POST(
   const paused = await maintenanceResponse();
 
   if (paused) return paused;
+  if (!TOKEN.test(token)) {
+    return Response.json(
+      { error: "Not found" },
+      { status: 404, headers: noStore },
+    );
+  }
   const blocked = await limited(request, token, 10);
 
   if (blocked) return blocked;
@@ -76,7 +108,18 @@ export async function POST(
   let body: { answers?: unknown; website?: unknown };
 
   try {
-    body = JSON.parse(raw) as typeof body;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed)
+    ) {
+      return Response.json(
+        { error: "Expected JSON" },
+        { status: 400, headers: noStore },
+      );
+    }
+    body = parsed as typeof body;
   } catch {
     return Response.json(
       { error: "Expected JSON" },

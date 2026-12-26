@@ -50,6 +50,10 @@ export async function GET(
       return new Response("Invalid file ID", { status: 400 });
     }
 
+    if (error instanceof TRPCError && error.code === "TOO_MANY_REQUESTS") {
+      return new Response("Too many requests", { status: 429 });
+    }
+
     // Hide files the caller may not see; surface real faults as errors.
     if (
       error instanceof TRPCError &&
@@ -64,7 +68,11 @@ export async function GET(
   }
 
   const [file] = await db
-    .select()
+    .select({
+      storageKey: files.storageKey,
+      name: files.name,
+      mimeType: files.mimeType,
+    })
     .from(files)
     .where(
       and(
@@ -74,9 +82,17 @@ export async function GET(
       ),
     )
     .limit(1);
-  const object = file ? await storage().get(file.storageKey) : null;
+  if (!file) return new Response("Not found", { status: 404 });
 
-  if (!file || !object) return new Response("Not found", { status: 404 });
+  let object: Awaited<ReturnType<ReturnType<typeof storage>["getStream"]>>;
+  try {
+    object = await storage().getStream(file.storageKey);
+  } catch (error) {
+    console.error("File stream failed", { id, error });
+    return new Response("Could not open the file", { status: 500 });
+  }
+
+  if (!object) return new Response("Not found", { status: 404 });
 
   const url = new URL(request.url);
   const forceDownload = url.searchParams.get("download") === "1";
@@ -86,10 +102,12 @@ export async function GET(
   const fallbackName = asciiFilenameFallback(file.name);
   const encodedName = encodeRfc5987(file.name);
 
-  return new Response(new Uint8Array(object.body), {
+  return new Response(object.stream, {
     headers: {
       "Content-Type": asInline ? file.mimeType : "application/octet-stream",
-      "Content-Length": String(object.body.length),
+      ...(object.contentLength !== undefined
+        ? { "Content-Length": String(object.contentLength) }
+        : {}),
       "Content-Disposition": `${asInline ? "inline" : "attachment"}; filename="${fallbackName}"; filename*=UTF-8''${encodedName}`,
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",

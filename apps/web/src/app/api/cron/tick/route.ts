@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 
-import { reportError, runDueJobs } from "@kyren/api/server";
+import { reportError, runChatJobs } from "@kyren/api/server";
 import { db } from "@kyren/db";
 
 import { maintenanceResponse } from "../../../../lib/maintenance";
@@ -16,8 +16,8 @@ function sameSecret(given: string | null, secret: string) {
 }
 
 /**
- * Unified background tick for due recurring tasks, meeting reminders, SLA
- * escalations, and webhook deliveries. Protected by `CRON_SECRET`.
+ * Unified background tick for due scheduled chat messages, meeting reminders,
+ * recurring tasks, webhook deliveries, and queued jobs. Protected by `CRON_SECRET`.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -31,8 +31,9 @@ export async function GET(request: Request) {
   if (paused) return paused;
 
   try {
-    const result = await runDueJobs(
-      db as unknown as Parameters<typeof runDueJobs>[0],
+    const result = await runChatJobs(
+      db as unknown as Parameters<typeof runChatJobs>[0],
+      {},
     );
 
     return Response.json(result);
