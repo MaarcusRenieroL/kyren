@@ -42,6 +42,7 @@ export function onScreen(event: CalendarEventItem): CalendarEventItem {
 
   return {
     ...event,
+    wireStartsAt: event.startsAt,
     startsAt: allDayFromWire(event.startsAt),
     endsAt: allDayFromWire(event.endsAt),
     seriesStartsAt: event.seriesStartsAt
@@ -82,13 +83,9 @@ export function toDraft(event: CalendarEventItem): EventDraft {
     occurrence: event.repeat
       ? {
           seriesId: event.id,
-          startsAt: event.startsAt,
-          shownStartsAt: new Date(
-            event.allDay ? allDayFromWire(event.startsAt) : event.startsAt,
-          ),
-          shownEndsAt: new Date(
-            event.allDay ? allDayFromWire(event.endsAt) : event.endsAt,
-          ),
+          startsAt: event.wireStartsAt ?? event.startsAt,
+          shownStartsAt: new Date(event.startsAt),
+          shownEndsAt: new Date(event.endsAt),
         }
       : undefined,
   };

@@ -224,14 +224,43 @@ export function useCalendarController() {
     await load();
   }
 
+  function occurrenceBounds(
+    occurrence: Occurrence,
+    wasAllDay: boolean,
+    nextAllDay: boolean,
+  ) {
+    if (nextAllDay && !wasAllDay) {
+      const start = startOfDay(occurrence.shownStartsAt);
+      const endDay = startOfDay(occurrence.shownEndsAt);
+      return {
+        startsAt: start,
+        endsAt: addDays(endDay < start ? start : endDay, 1),
+      };
+    }
+    if (!nextAllDay && wasAllDay) {
+      const start = new Date(occurrence.shownStartsAt);
+      start.setHours(9, 0, 0, 0);
+      return {
+        startsAt: start,
+        endsAt: new Date(start.getTime() + 36e5),
+      };
+    }
+    return {
+      startsAt: occurrence.shownStartsAt,
+      endsAt: occurrence.shownEndsAt,
+    };
+  }
+
   function editOne(occurrence: Occurrence, current?: Partial<EventDraft>) {
     if (!draft) return;
+    const nextAllDay = current?.allDay ?? draft.allDay;
+    const bounds = occurrenceBounds(occurrence, draft.allDay, nextAllDay);
     setDraft({
       ...draft,
       ...current,
       id: undefined,
-      startsAt: occurrence.shownStartsAt,
-      endsAt: occurrence.shownEndsAt,
+      startsAt: bounds.startsAt,
+      endsAt: bounds.endsAt,
       repeat: null,
       repeatUntil: null,
       occurrence: undefined,
@@ -244,12 +273,14 @@ export function useCalendarController() {
     current?: Partial<EventDraft>,
   ) {
     if (!draft) return;
+    const nextAllDay = current?.allDay ?? draft.allDay;
+    const bounds = occurrenceBounds(occurrence, draft.allDay, nextAllDay);
     setDraft({
       ...draft,
       ...current,
       id: undefined,
-      startsAt: occurrence.shownStartsAt,
-      endsAt: occurrence.shownEndsAt,
+      startsAt: bounds.startsAt,
+      endsAt: bounds.endsAt,
       occurrence: undefined,
       splitFrom: occurrence,
     });

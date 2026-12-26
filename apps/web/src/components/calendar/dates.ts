@@ -31,7 +31,17 @@ export function visibleDays(mode: ViewMode, anchor: Date) {
     new Date(anchor.getFullYear(), anchor.getMonth(), 1),
   );
   const last = new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0);
-  const count = Math.ceil(((+startOfWeek(last) - +first) / 864e5 + 7) / 7) * 7;
+  const lastWeekStart = startOfWeek(last);
+  const diffDays = Math.round(
+    (Date.UTC(
+      lastWeekStart.getFullYear(),
+      lastWeekStart.getMonth(),
+      lastWeekStart.getDate(),
+    ) -
+      Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())) /
+      864e5,
+  );
+  const count = diffDays + 7;
   return Array.from({ length: count }, (_, i) => addDays(first, i));
 }
 

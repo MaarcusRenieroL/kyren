@@ -44,6 +44,8 @@ export function MeetingDetail({ id }: { id: string }) {
     [trpc, id],
   );
   const [notes, setNotes] = useState("");
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
   const [notesDirty, setNotesDirty] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const prevLoadedIdRef = useRef<string | undefined>(undefined);
@@ -166,7 +168,7 @@ export function MeetingDetail({ id }: { id: string }) {
             </li>
           ))}
         </ul>
-        {canceled || data.organizerUserId !== userId ? null : (
+        {canceled || !mine || data.organizerUserId === userId ? null : (
           <div className="mt-3 flex items-center gap-2">
             <span className="text-sm text-ink-2">Your answer:</span>
             {answers.map((response) => (
@@ -203,7 +205,7 @@ export function MeetingDetail({ id }: { id: string }) {
           rows={8}
           value={notes}
           maxLength={20000}
-          disabled={canceled}
+          disabled={canceled || busy !== null}
           onChange={(event) => {
             setNotes(event.target.value);
             setNotesDirty(true);
@@ -214,13 +216,14 @@ export function MeetingDetail({ id }: { id: string }) {
             size="sm"
             variant="outline"
             disabled={canceled || busy !== null}
-            onClick={() =>
+            onClick={() => {
+              const snapshot = notes;
               void run("save the notes", async () => {
-                await trpc.meeting.saveNotes.mutate({ id, notes });
-                setNotesDirty(false);
+                await trpc.meeting.saveNotes.mutate({ id, notes: snapshot });
+                if (notesRef.current === snapshot) setNotesDirty(false);
                 toastSuccess("Notes saved");
-              })
-            }
+              });
+            }}
           >
             Save notes
           </Button>
@@ -235,13 +238,14 @@ export function MeetingDetail({ id }: { id: string }) {
                 ? undefined
                 : "An administrator needs to turn on AI for this workspace."
             }
-            onClick={() =>
+            onClick={() => {
+              const snapshot = notes;
               void run("write the recap", async () => {
-                await trpc.meeting.saveNotes.mutate({ id, notes });
-                setNotesDirty(false);
+                await trpc.meeting.saveNotes.mutate({ id, notes: snapshot });
+                if (notesRef.current === snapshot) setNotesDirty(false);
                 await trpc.meeting.summarize.mutate({ id });
-              })
-            }
+              });
+            }}
           >
             Recap with AI
           </Button>
@@ -254,9 +258,14 @@ export function MeetingDetail({ id }: { id: string }) {
             </p>
           </div>
         ) : null}
-        {canceled || data.organizerUserId !== userId ? null : (
-          <ActionItems meetingId={id} items={recapActionItems(data.summary)} />
-        )}
+        {canceled || data.organizerUserId !== userId
+          ? null
+          : (() => {
+              const actionItems = recapActionItems(data.summary);
+              return actionItems.length > 0 ? (
+                <ActionItems meetingId={id} items={actionItems} />
+              ) : null;
+            })()}
       </section>
 
       {canceled || data.organizerUserId !== userId ? null : (

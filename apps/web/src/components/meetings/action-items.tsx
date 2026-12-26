@@ -7,6 +7,10 @@ import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/shadcn/button";
 import { NativeSelect } from "@kyren/ui/shadcn/native-select";
 import { toastError, toastSuccess } from "@kyren/ui/index";
+import {
+  useModuleEnabled,
+  useReachable,
+} from "~/src/components/permissions/permission-provider";
 import { useAsyncData } from "~/src/lib/use-async-data";
 
 /** Action items from the AI recap, ready to become tasks in a chosen project. */
@@ -18,9 +22,17 @@ export function ActionItems({
   items: string[];
 }) {
   const trpc = useTrpcClient();
+  const canViewProjects = useReachable("projects.view");
+  const canCreateTasks = useReachable("tasks.create");
+  const tasksEnabled = useModuleEnabled("tasks");
+  const canConvert =
+    tasksEnabled && canViewProjects && canCreateTasks && items.length > 0;
   const projects = useAsyncData(
-    () => trpc.project.getProjectsByOrgId.query(),
-    [trpc],
+    () =>
+      canConvert
+        ? trpc.project.getProjectsByOrgId.query()
+        : Promise.resolve([]),
+    [trpc, canConvert],
   );
   const itemsKey = items.join("\n");
   const [pickedIndices, setPickedIndices] = useState<number[]>(() =>
@@ -36,7 +48,7 @@ export function ActionItems({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemsKey]);
 
-  if (!items.length) return null;
+  if (!canConvert) return null;
 
   async function create() {
     setBusy(true);
@@ -96,11 +108,13 @@ export function ActionItems({
               ? "Loading projects…"
               : "Choose a project"}
           </option>
-          {(projects.data ?? []).map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
+          {(projects.data ?? [])
+            .filter((project) => project.status !== "archived")
+            .map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
         </NativeSelect>
         <Button
           size="sm"

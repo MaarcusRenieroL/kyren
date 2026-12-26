@@ -91,6 +91,7 @@ export function EventForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy || readOnly) return;
     const s = fromInput(start, allDay);
     const e = fromInput(end, allDay);
 
@@ -150,6 +151,7 @@ export function EventForm({
         <Input
           id="ev-title"
           autoFocus
+          maxLength={200}
           disabled={readOnly}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -224,6 +226,7 @@ export function EventForm({
         <Label htmlFor="ev-location">Location</Label>
         <Input
           id="ev-location"
+          maxLength={300}
           disabled={readOnly}
           value={location}
           onChange={(e) => setLocation(e.target.value)}
@@ -235,13 +238,17 @@ export function EventForm({
         <Textarea
           id="ev-desc"
           rows={3}
+          maxLength={5000}
           disabled={readOnly}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
       </div>
 
-      <FieldSet className="flex items-center gap-2" disabled={readOnly}>
+      <FieldSet
+        className="flex flex-row items-center gap-2"
+        disabled={readOnly}
+      >
         <FieldLegend className="sr-only">Color</FieldLegend>
         {(Object.keys(colors) as EventColor[]).map((name) => (
           <Button

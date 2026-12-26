@@ -18,6 +18,8 @@ export type CalendarEventItem = {
   allDay: boolean;
   startsAt: string;
   endsAt: string;
+  /** Original wire startsAt before all-day local-midnight conversion. */
+  wireStartsAt?: string;
   createdBy: string | null;
   canManage: boolean;
   /** Set for a meeting shown on the grid; it opens the meeting, not the editor. */
