@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import type { ModuleId } from "@kyren/modules";
 import type { RefObject } from "react";
 
 export type SitePageName =
+  | "home"
   | "pricing"
   | "modules"
   | "module"
@@ -14,7 +16,7 @@ export type SitePageName =
 
 export type SitePageProps = {
   page: SitePageName;
-  module?: "tasks" | "docs";
+  module?: ModuleId;
   doc?: "privacy" | "terms" | "cookies" | "dpa" | "subprocessors";
   mobile?: boolean;
   progress?: number;

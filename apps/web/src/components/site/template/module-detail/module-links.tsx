@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment } from "react";
+import { hrefOf } from "../common";
 
 export function ModuleLinks({ v }: { v: any }) {
   const { nd, rv, md, lkLine, mdLinks } = v;
@@ -50,7 +51,8 @@ export function ModuleLinks({ v }: { v: any }) {
             <h2
               style={{
                 margin: "0",
-                fontFamily: "var(--font-bricolage), var(--font-geist), sans-serif",
+                fontFamily:
+                  "var(--font-bricolage), var(--font-geist), sans-serif",
                 fontWeight: "700",
                 fontSize: "var(--h2)",
                 lineHeight: "1",
@@ -81,8 +83,8 @@ export function ModuleLinks({ v }: { v: any }) {
                 textWrap: "pretty",
               }}
             >
-              Live links work today. Dimmed links show where {md.n}{" "}
-              will connect when those modules ship.
+              Every link below works today. Changes in {md.n} stay connected
+              across your workspace.
             </p>
           </div>
           <div style={{ position: "relative", paddingLeft: "36px" }}>
@@ -99,8 +101,8 @@ export function ModuleLinks({ v }: { v: any }) {
               <span
                 style={{
                   position: "absolute",
-                  left: "-41px",
-                  top: "9px",
+                  left: "-41.25px",
+                  top: "10px",
                   width: "20px",
                   height: "20px",
                   borderRadius: "99px",
@@ -112,7 +114,8 @@ export function ModuleLinks({ v }: { v: any }) {
               <span style={md.codeSt}>{md.code}</span>
               <span
                 style={{
-                  fontFamily: "var(--font-bricolage), var(--font-geist), sans-serif",
+                  fontFamily:
+                    "var(--font-bricolage), var(--font-geist), sans-serif",
                   fontWeight: "700",
                   fontSize: "26px",
                   letterSpacing: "-0.03em",
@@ -131,9 +134,9 @@ export function ModuleLinks({ v }: { v: any }) {
               </span>
             </div>
             <div style={{ borderTop: "1px solid var(--line)" }}>
-              {mdLinks.map((l: any, i27: number) => (
-                <Fragment key={i27}>
-                  <div style={l.rowSt}>
+              {mdLinks.map((l: any, i27: number) => {
+                const content = (
+                  <>
                     <span style={l.ndSt}></span>
                     <span style={l.codeSt}>{l.code}</span>
                     <div
@@ -141,7 +144,7 @@ export function ModuleLinks({ v }: { v: any }) {
                         display: "flex",
                         flexWrap: "wrap",
                         gap: "4px 24px",
-                        alignItems: "baseline",
+                        alignItems: "center",
                         minWidth: "0",
                       }}
                     >
@@ -167,9 +170,29 @@ export function ModuleLinks({ v }: { v: any }) {
                       </span>
                     </div>
                     <span style={l.chipSt}>{l.chipT}</span>
-                  </div>
-                </Fragment>
-              ))}
+                  </>
+                );
+
+                return (
+                  <Fragment key={i27}>
+                    {l.go ? (
+                      <a
+                        href={hrefOf(l.go)}
+                        onClick={l.go}
+                        style={{
+                          ...l.rowSt,
+                          textDecoration: "none",
+                          color: "inherit",
+                        }}
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <div style={l.rowSt}>{content}</div>
+                    )}
+                  </Fragment>
+                );
+              })}
             </div>
           </div>
         </div>

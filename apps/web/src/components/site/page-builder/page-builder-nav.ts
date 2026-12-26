@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { moduleRegistry } from "@kyren/modules";
 import { LD, LM, MODS, ic } from "../site-data";
+
+const NAME_TO_ID: Record<string, string> = Object.fromEntries(
+  moduleRegistry.map((entry) => [entry.name, entry.id]),
+);
 import { prevent, thB } from "./builder-helpers";
 import type { SiteBuilderCtx } from "./builder-types";
 
@@ -102,7 +107,7 @@ export function buildNavAndShell(ctx: SiteBuilderCtx): Record<string, any> {
         boxShadow: "var(--glow)",
         transformOrigin: "top",
         transform: `scaleY(${P})`,
-        transition: "transform .25s linear",
+        willChange: "transform",
       };
 
   const closeCopy: Record<string, any> = {
@@ -159,7 +164,7 @@ export function buildNavAndShell(ctx: SiteBuilderCtx): Record<string, any> {
     showNav: only === "all" || only === "nav",
     showMain,
     showFooter: only === "all" || only === "footer",
-    showClose: showMain && !!cc && page !== "pricing",
+    showClose: showMain && !!cc,
     menuOn,
     pg: {
       pricing: page === "pricing",
@@ -247,13 +252,13 @@ export function buildNavAndShell(ctx: SiteBuilderCtx): Record<string, any> {
       ["dpa", "DPA"],
       ["subprocessors", "Subprocessors"],
     ].map(([k, t]: any) => ({ t, go: legalGo(k) })),
-    footLive: MODS.filter((x: any) => x[3]).map((x: any) => ({
-      t: x[0],
-      go:
-        x[0] === "Tasks" || x[0] === "Docs"
-          ? go("module", { modO: x[0].toLowerCase() })
-          : go("modules"),
-    })),
+    footLive: MODS.filter((x: any) => x[3]).map((x: any) => {
+      const slug = NAME_TO_ID[x[0]];
+      return {
+        t: x[0],
+        go: slug ? go("module", { modO: slug }) : go("modules"),
+      };
+    }),
     footSoon: soon.map((x: any) => x[0]),
     ico: {
       check: ic("check", 16, "var(--ink)"),

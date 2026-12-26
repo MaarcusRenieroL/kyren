@@ -1,4 +1,5 @@
 import { GROUPS as catalog } from "../../landing-page/landing-groups";
+import { MD_EXTRA } from "./site-data-modules-extra";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const MODS: Array<[string, string, string, number, string]> =
   catalog.flatMap(([group, , tiles]) =>
@@ -17,6 +18,7 @@ export const MODBY: Record<string, (typeof MODS)[number]> = Object.fromEntries(
 );
 
 export const MD: Record<string, any> = {
+  ...MD_EXTRA,
   tasks: {
     n: "Tasks",
     code: "Ta",
@@ -106,7 +108,7 @@ export const MD: Record<string, any> = {
         "Edits, shares and permission changes are written to the log.",
       ],
       ["Files", 1, "Embed a stored file in a doc without uploading a copy."],
-      ["Meetings", 0, "Turn meeting notes into a doc."],
+      ["Meetings", 1, "Turn meeting notes into a doc."],
       ["Chat", 1, "Link the thread a decision came from."],
     ],
     perms: [

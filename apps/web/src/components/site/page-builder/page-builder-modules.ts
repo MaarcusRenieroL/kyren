@@ -1,5 +1,19 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { moduleRegistry } from "@kyren/modules";
 import { GROUPS, MD, MODBY, MODS, TINT, ic } from "../site-data";
+
+const NAME_TO_ID: Record<string, string> = Object.fromEntries(
+  moduleRegistry.map((entry) => [entry.name, entry.id]),
+);
+
+const LINK_META: Record<string, { code: string; group: string; slug: string }> =
+  {
+    Teams: { code: "Tm", group: "Company", slug: "settings" },
+    "Roles & permissions": { code: "Rl", group: "Company", slug: "settings" },
+    "Audit log": { code: "Au", group: "Company", slug: "settings" },
+    Mail: { code: "Ms", group: "Talk", slug: "mail" },
+    Meetings: { code: "Ca", group: "Talk", slug: "calendar" },
+  };
 import {
   cellG,
   codeSt,
@@ -26,7 +40,8 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
   const filt = s.filt ?? p.filter ?? "all";
 
   const rowFor = (x: any) => {
-    const link = x[0] === "Tasks" || x[0] === "Docs";
+    const slug = NAME_TO_ID[x[0]];
+    const link = Boolean(x[3] && slug);
     return {
       n: x[0],
       code: x[1],
@@ -39,11 +54,7 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
         link || !x[3]
           ? { ...ic("arrowR", 14), color: "currentColor" }
           : { display: "none" },
-      go: link
-        ? go("module", { modO: x[0].toLowerCase() })
-        : x[3]
-          ? prevent
-          : go("roadmap"),
+      go: link ? go("module", { modO: slug }) : x[3] ? prevent : go("roadmap"),
       rowSt: {
         display: "grid",
         gridTemplateColumns: "var(--mrCols)",
@@ -109,16 +120,20 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
   };
 
   const mdLinks = MDx.links.map(([n, live, t]: any) => {
-    const x =
-      MODBY[n] ??
-      (n === "Meetings" ? MODBY.Calendar : MODBY["Organization settings"])!;
+    const modEntry = MODBY[n];
+    const meta = LINK_META[n];
+    const code = modEntry ? modEntry[1] : (meta?.code ?? "St");
+    const group = modEntry ? modEntry[2] : (meta?.group ?? "Company");
+    const slug = NAME_TO_ID[n] ?? meta?.slug ?? null;
+
     return {
       n,
       t,
-      code: x[1],
-      codeSt: codeSt(TINT[x[2]]),
+      code,
+      codeSt: codeSt(TINT[group]),
       chipSt: live ? liveChip : soonChip,
       chipT: live ? "● Live" : "Coming",
+      go: slug ? go("module", { modO: slug }) : null,
       rowSt: {
         position: "relative" as const,
         display: "grid",
@@ -131,7 +146,7 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
       },
       ndSt: {
         position: "absolute" as const,
-        left: -36.25,
+        left: -35.75,
         top: "calc(50% - 4.5px)",
         ...ndS(live && lkOn),
       },
@@ -140,9 +155,9 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
 
   const lkLine = {
     position: "absolute" as const,
-    left: 0,
+    left: 4,
     top: 20,
-    bottom: 30,
+    bottom: 42,
     width: 1.5,
     ...lineS(lkOn, "v"),
   };
@@ -168,7 +183,8 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
     })),
     mgroups,
     md,
-    isTasks: mod !== "docs",
+    modId: mod,
+    isTasks: mod === "tasks",
     isDocs: mod === "docs",
     mdLinks,
     lkLine,
@@ -178,7 +194,7 @@ export function buildModules(ctx: SiteBuilderCtx): Record<string, any> {
       cells: v.map(cellG),
     })),
     roleNames: ["Owner", "Admin", "Member", "Guest"],
-    sbNav: sbFor(mod === "docs" ? "docs" : "tasks"),
+    sbNav: sbFor(mod, MDx.n),
     tl,
     tdProps,
     tdLinks,

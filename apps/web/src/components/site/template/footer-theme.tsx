@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Button } from "@kyren/ui/shadcn/button";
+
 export function FooterTheme({
   th,
   thIc,
@@ -16,10 +17,9 @@ export function FooterTheme({
   return (
     <div
       style={{
-        gridColumn: "var(--ftSpan)",
         display: "flex",
-        flexDirection: "column",
-        gap: "12px",
+        alignItems: "center",
+        gap: "10px",
       }}
     >
       <span
@@ -34,13 +34,15 @@ export function FooterTheme({
         Theme
       </span>
       <div
+        role="group"
+        aria-label="Theme"
         style={{
           display: "flex",
           gap: "2px",
           padding: "3px",
           border: "1px solid var(--line)",
           borderRadius: "999px",
-          alignSelf: "flex-start",
+          background: "var(--tile)",
         }}
       >
         <Button

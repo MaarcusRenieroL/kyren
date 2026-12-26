@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ModuleTasksScreenThree } from "./module-tasks-screen-three";
 import { ModuleDocsScreenThree } from "./module-docs-screen-three";
+import { ModuleCustomScreen } from "./screens";
 
 export function ModuleScreenThree({ v }: { v: any }) {
-  const { md, isTasks, isDocs } = v;
+  const { md, isTasks, isDocs, modId } = v;
 
   return (
     <figure style={{ margin: "0" }}>
@@ -26,9 +27,30 @@ export function ModuleScreenThree({ v }: { v: any }) {
             borderBottom: "1px solid var(--line2)",
           }}
         >
-          <span style={{ width: "9px", height: "9px", borderRadius: "99px", background: "var(--line)" }}></span>
-          <span style={{ width: "9px", height: "9px", borderRadius: "99px", background: "var(--line)" }}></span>
-          <span style={{ width: "9px", height: "9px", borderRadius: "99px", background: "var(--line)" }}></span>
+          <span
+            style={{
+              width: "9px",
+              height: "9px",
+              borderRadius: "99px",
+              background: "var(--line)",
+            }}
+          ></span>
+          <span
+            style={{
+              width: "9px",
+              height: "9px",
+              borderRadius: "99px",
+              background: "var(--line)",
+            }}
+          ></span>
+          <span
+            style={{
+              width: "9px",
+              height: "9px",
+              borderRadius: "99px",
+              background: "var(--line)",
+            }}
+          ></span>
           <span
             style={{
               flex: "1",
@@ -50,8 +72,13 @@ export function ModuleScreenThree({ v }: { v: any }) {
             minHeight: "520px",
           }}
         >
-          {isTasks ? <ModuleTasksScreenThree v={v} /> : null}
-          {isDocs ? <ModuleDocsScreenThree v={v} /> : null}
+          {isTasks ? (
+            <ModuleTasksScreenThree v={v} />
+          ) : isDocs ? (
+            <ModuleDocsScreenThree v={v} />
+          ) : (
+            <ModuleCustomScreen slug={modId} slot={3} />
+          )}
         </div>
       </div>
       <figcaption

@@ -2,14 +2,20 @@
 import { PROJ, TL, ic, mono } from "../site-data";
 import { av, glyph, pill } from "./builder-helpers";
 
-export const sbFor = (cur: any) =>
-  [
+export const sbFor = (cur: any, activeLabel?: string) => {
+  const base: Array<[string, string, string?]> = [
     ["today", "Today"],
     ["tasks", "Tasks", "12"],
     ["projects", "Projects"],
     ["docs", "Docs"],
     ["team", "Team"],
-  ].map(([k, l, b]: any) => ({
+  ];
+
+  if (cur && activeLabel && !base.some(([k]) => k === cur)) {
+    base.push([cur, activeLabel]);
+  }
+
+  return base.map(([k, l, b]) => ({
     l,
     b: b || "",
     ic: ic(k, 16, cur === k ? "var(--accent)" : "currentColor"),
@@ -25,6 +31,7 @@ export const sbFor = (cur: any) =>
       color: cur === k ? "var(--ink)" : "var(--ink2)",
     },
   }));
+};
 
 export const buildTl = () =>
   TL.map(([stt, label, rows]: any) => ({

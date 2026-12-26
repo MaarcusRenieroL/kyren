@@ -45,7 +45,7 @@ export const LD: Record<string, string> = {
   "--abCols": "240px minmax(0,1fr)",
   "--stCols": "minmax(0,1fr) auto",
   "--ftCols":
-    "minmax(0,1.3fr) minmax(0,.7fr) minmax(0,1.7fr) minmax(0,.7fr) minmax(0,.7fr) auto",
+    "minmax(0, 1.45fr) minmax(0, 0.85fr) minmax(0, 1.55fr) minmax(0, 0.85fr)",
   "--ftSpan": "auto",
 };
 

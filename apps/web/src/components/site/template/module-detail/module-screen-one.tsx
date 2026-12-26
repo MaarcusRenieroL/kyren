@@ -2,9 +2,10 @@
 import { Fragment } from "react";
 import { ModuleTasksScreenOne } from "./module-tasks-screen-one";
 import { ModuleDocsScreenOne } from "./module-docs-screen-one";
+import { ModuleCustomScreen } from "./screens";
 
 export function ModuleScreenOne({ v }: { v: any }) {
-  const { md, sbNav, isTasks, isDocs } = v;
+  const { md, sbNav, isTasks, isDocs, modId } = v;
 
   return (
     <figure style={{ margin: "0" }}>
@@ -28,9 +29,30 @@ export function ModuleScreenOne({ v }: { v: any }) {
             borderBottom: "1px solid var(--line2)",
           }}
         >
-          <span style={{ width: "9px", height: "9px", borderRadius: "99px", background: "var(--line)" }}></span>
-          <span style={{ width: "9px", height: "9px", borderRadius: "99px", background: "var(--line)" }}></span>
-          <span style={{ width: "9px", height: "9px", borderRadius: "99px", background: "var(--line)" }}></span>
+          <span
+            style={{
+              width: "9px",
+              height: "9px",
+              borderRadius: "99px",
+              background: "var(--line)",
+            }}
+          ></span>
+          <span
+            style={{
+              width: "9px",
+              height: "9px",
+              borderRadius: "99px",
+              background: "var(--line)",
+            }}
+          ></span>
+          <span
+            style={{
+              width: "9px",
+              height: "9px",
+              borderRadius: "99px",
+              background: "var(--line)",
+            }}
+          ></span>
           <span
             style={{
               flex: "1",
@@ -92,7 +114,8 @@ export function ModuleScreenOne({ v }: { v: any }) {
                   <span style={{ flex: "1" }}>{i.l}</span>
                   <span
                     style={{
-                      fontFamily: "var(--font-geist-mono), ui-monospace, monospace",
+                      fontFamily:
+                        "var(--font-geist-mono), ui-monospace, monospace",
                       fontSize: "11px",
                       color: "var(--ink3)",
                     }}
@@ -112,8 +135,13 @@ export function ModuleScreenOne({ v }: { v: any }) {
               gap: "16px",
             }}
           >
-            {isTasks ? <ModuleTasksScreenOne v={v} /> : null}
-            {isDocs ? <ModuleDocsScreenOne v={v} /> : null}
+            {isTasks ? (
+              <ModuleTasksScreenOne v={v} />
+            ) : isDocs ? (
+              <ModuleDocsScreenOne v={v} />
+            ) : (
+              <ModuleCustomScreen slug={modId} slot={1} />
+            )}
           </div>
         </div>
       </div>
