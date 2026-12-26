@@ -17,55 +17,55 @@
   color-scheme: light;
 
   /* Surfaces */
-  --canvas: #f6f5f1;
+  --canvas: #faf9f6;
   --surface: #ffffff;
   --raised: #ffffff;
-  --sunken: #efede8;
-  --pressed: #e5e2db;
-  --sidebar: #f6f5f1;
+  --sunken: #f2f0ea;
+  --pressed: #e7e4dc;
+  --sidebar: #f5f3ed;
   --overlay: #ffffff;
-  --hover: #efede8;
-  --selected: #ece8ff;
+  --hover: #edeae2;
+  --selected: #e8effd;
 
   /* Borders. `line` is the hairline; `line-strong` is the Thread and dividers;
      `border-strong` is the 3:1 control border for inputs. */
-  --hairline: #e4e1da;
-  --line-strong: #c9c6bd;
-  --border-default: #d4d1c8;
-  --border-strong: #8a8780;
+  --hairline: #e4e0d6;
+  --line-strong: #d4cfc3;
+  --border-default: #dcd7cb;
+  --border-strong: #878278;
 
   /* Text */
-  --ink: #17161c;
-  --ink-2: #55526a;
-  --ink-3: #66647c;
-  --ink-disabled: #a4a1b3;
-  --ink-inverse: #f2f2f7;
+  --ink: #141418;
+  --ink-2: #52525b;
+  --ink-3: #63636c;
+  --ink-disabled: #a1a1aa;
+  --ink-inverse: #ffffff;
 
-  /* Accent ("signal") */
-  --signal: #5b3fe0;
-  --signal-hover: #4d33c7;
-  --signal-strong: #3e28a8;
-  --signal-subtle: #ece8ff;
+  /* Accent ("signal" - Signal Cobalt) */
+  --signal: #1d4ed8;
+  --signal-hover: #1e40af;
+  --signal-strong: #1e3a8a;
+  --signal-subtle: #e8effd;
   --on-signal: #ffffff;
 
   /* State scales: subtle background, solid, text, text on solid */
-  --success-subtle: #ddf5ea;
-  --success: #087a4e;
-  --success-text: #086a44;
+  --success-subtle: #dcfce7;
+  --success: #15803d;
+  --success-text: #166534;
   --on-success: #ffffff;
-  --warning-subtle: #fff0d6;
-  --warning: #a35c00;
-  --warning-text: #8a4d00;
+  --warning-subtle: #ffedd5;
+  --warning: #b45309;
+  --warning-text: #92400e;
   --on-warning: #ffffff;
-  --danger-subtle: #ffe3e9;
-  --danger: #c21f43;
-  --danger-text: #b01a3b;
+  --danger-subtle: #ffe4e6;
+  --danger: #be123c;
+  --danger-text: #9f1239;
   --on-danger: #ffffff;
   /* Danger text on an ink surface (the selection bar) */
-  --danger-on-ink: #ff8fa3;
-  --info-subtle: #ddf1fa;
-  --info: #0b7fa8;
-  --info-text: #086487;
+  --danger-on-ink: #fda4af;
+  --info-subtle: #e0f2fe;
+  --info: #0e7490;
+  --info-text: #155e75;
   --on-info: #ffffff;
 
   /* Task state glyphs. Priority is ink, never a state color. */
@@ -99,80 +99,79 @@
   --cat-text-c: 0.09;
 
   /* Charts */
-  --chart-1: #5b3fe0;
-  --chart-2: #0b7fa8;
-  --chart-3: #087a4e;
-  --chart-4: #a35c00;
-  --chart-5: #c21f43;
+  --chart-1: #1d4ed8;
+  --chart-2: #0e7490;
+  --chart-3: #15803d;
+  --chart-4: #b45309;
+  --chart-5: #be123c;
 
-  --focus-ring: #5b3fe0;
-  --selection: #d9d1ff;
-  --scrim: rgb(23 22 28 / 40%);
-  --shadow-color: 250 14% 10%;
+  --focus-ring: #1d4ed8;
+  --selection: #dbeafe;
+  --scrim: rgb(20 20 24 / 40%);
+  --shadow-color: 240 10% 8%;
   --shadow-k: 1;
   --edge-highlight:
-    0 1px 3px 0 rgb(0 0 0 / 0.05), 0 1px 2px -1px rgb(0 0 0 / 0.05),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.8);
+    0 1px 2px rgb(20 20 24 / 0.04), 0 8px 24px -10px rgb(20 20 24 / 0.08);
 
-  /* Glow: a faint lavender wash in light, a violet halo in dark */
+  /* Glow: a faint cobalt wash in light */
   --halo: radial-gradient(
     closest-side,
-    rgb(91 63 224 / 14%),
-    rgb(91 63 224 / 0%)
+    rgb(29 78 216 / 12%),
+    rgb(29 78 216 / 0%)
   );
-  --beam: rgb(91 63 224 / 6%);
-  --done-glow: rgb(8 122 78 / 35%);
+  --beam: rgb(29 78 216 / 6%);
+  --done-glow: rgb(21 128 61 / 30%);
 }
 
 .dark {
   color-scheme: dark;
 
-  --canvas: #0a0a0f;
-  --surface: #111118;
-  --raised: #181821;
-  --sunken: #181821;
-  --pressed: #20202c;
-  --sidebar: #0a0a0f;
-  --overlay: #181821;
-  --hover: #181821;
-  --selected: #1e1838;
+  --canvas: #0c0d10;
+  --surface: #14161d;
+  --raised: #1a1d26;
+  --sunken: #111318;
+  --pressed: #252936;
+  --sidebar: #111318;
+  --overlay: #14161d;
+  --hover: #1e222d;
+  --selected: #172236;
 
-  --hairline: #25253a;
-  --line-strong: #3a3a52;
-  --border-default: #30304a;
-  --border-strong: #6a6a88;
+  --hairline: #252936;
+  --line-strong: #32384a;
+  --border-default: #2c3140;
+  --border-strong: #6c7385;
 
-  --ink: #f2f2f7;
-  --ink-2: #a0a0b4;
-  --ink-3: #8686a0;
-  --ink-disabled: #5c5c72;
-  --ink-inverse: #0a0a0f;
+  --ink: #f4f4f6;
+  --ink-2: #a1a1aa;
+  --ink-3: #8e909c;
+  --ink-disabled: #52525b;
+  --ink-inverse: #0c0d10;
 
-  --signal: #9b7fff;
-  --signal-hover: #ad96ff;
-  --signal-strong: #c4b3ff;
-  --signal-subtle: #1e1838;
-  --on-signal: #0a0a0f;
+  --signal: #60a5fa;
+  --signal-hover: #93c5fd;
+  --signal-strong: #3b82f6;
+  --signal-subtle: #172236;
+  --on-signal: #09090b;
 
-  --success-subtle: #0f2a22;
-  --success: #2ee59d;
-  --success-text: #5cf0b6;
-  --on-success: #0a0a0f;
+  --success-subtle: #112a1d;
+  --success: #4ade80;
+  --success-text: #86efac;
+  --on-success: #09090b;
   --warning-subtle: #2b2110;
-  --warning: #ffb224;
-  --warning-text: #ffc457;
-  --on-warning: #0a0a0f;
-  --danger-subtle: #2e1019;
-  --danger: #ff5c7a;
-  --danger-text: #ff8099;
-  --on-danger: #0a0a0f;
-  --danger-on-ink: #c21f43;
-  --info-subtle: #0e2430;
-  --info: #4cc9f0;
-  --info-text: #7cd8f5;
-  --on-info: #0a0a0f;
+  --warning: #fbbf24;
+  --warning-text: #fcd34d;
+  --on-warning: #09090b;
+  --danger-subtle: #2f141c;
+  --danger: #fb7185;
+  --danger-text: #fda4af;
+  --on-danger: #09090b;
+  --danger-on-ink: #be123c;
+  --info-subtle: #0e2630;
+  --info: #22d3ee;
+  --info-text: #67e8f9;
+  --on-info: #09090b;
 
-  --status-todo: #6b6b82;
+  --status-todo: #6c7385;
 
   /* Tints sit at about 14% over surface, with a tint-colored border at 30% */
   --tint-projects: color-mix(in srgb, #dcebff 14%, var(--surface));
@@ -184,7 +183,7 @@
   --tint-lilac: color-mix(in srgb, #f0e3ff 14%, var(--surface));
   --tint-slate: color-mix(in srgb, #e6e9ef 14%, var(--surface));
   --tint-line-alpha: 30%;
-  --tint-chip: #20202c;
+  --tint-chip: #1e222d;
 
   --cat-l: 0.72;
   --cat-c: 0.12;
@@ -193,27 +192,27 @@
   --cat-text-l: 0.84;
   --cat-text-c: 0.1;
 
-  --chart-1: #9b7fff;
-  --chart-2: #4cc9f0;
-  --chart-3: #2ee59d;
-  --chart-4: #ffb224;
-  --chart-5: #ff5c7a;
+  --chart-1: #60a5fa;
+  --chart-2: #22d3ee;
+  --chart-3: #4ade80;
+  --chart-4: #fbbf24;
+  --chart-5: #fb7185;
 
-  --focus-ring: #9b7fff;
-  --selection: #3a2a78;
+  --focus-ring: #60a5fa;
+  --selection: #1e3a5f;
   --scrim: rgb(0 0 0 / 60%);
-  --shadow-color: 250 30% 2%;
+  --shadow-color: 225 30% 2%;
   --shadow-k: 0.85;
   --edge-highlight:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.08), 0 2px 8px -2px rgb(0 0 0 / 0.45);
+    0 1px 2px rgb(0 0 0 / 0.35), 0 12px 32px -12px rgb(0 0 0 / 0.55);
 
   --halo: radial-gradient(
     closest-side,
-    rgb(155 127 255 / 34%),
-    rgb(155 127 255 / 0%)
+    rgb(96 165 250 / 28%),
+    rgb(96 165 250 / 0%)
   );
-  --beam: rgb(155 127 255 / 10%);
-  --done-glow: rgb(46 229 157 / 45%);
+  --beam: rgb(96 165 250 / 9%);
+  --done-glow: rgb(74 222 128 / 40%);
 }
 
 /* Categorical hues */
