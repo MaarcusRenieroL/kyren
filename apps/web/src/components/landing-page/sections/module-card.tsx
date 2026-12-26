@@ -1,5 +1,6 @@
-import { PREVIEWS, type ModuleTile } from "../landing-data";
+import type { ModuleTile } from "../landing-data";
 import { MONO } from "../landing-styles";
+import { ModulePreview } from "./previews";
 
 export function ModuleCard({
   tile,
@@ -11,7 +12,6 @@ export function ModuleCard({
   m: boolean;
 }) {
   const [tn, ic, line, isLive, cols, rows, mcols, prev, tintOverride] = tile;
-  const showPrev = prev && !(m && prev === "docs");
 
   return (
     <div
@@ -99,6 +99,7 @@ export function ModuleCard({
         </div>
         <div
           style={{
+            flex: 1,
             padding: "14px 18px 18px",
             display: "flex",
             flexDirection: "column",
@@ -124,64 +125,9 @@ export function ModuleCard({
           >
             {line}
           </span>
-          {showPrev ? (
-            <div
-              style={{
-                marginTop: 10,
-                display: "flex",
-                flexDirection: "column",
-              }}
-            >
-              {PREVIEWS[prev]!.map(([a, b, s, color]) => (
-                <div
-                  key={a}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "8px 0",
-                    borderTop: "1px solid var(--line2)",
-                    fontSize: 13,
-                  }}
-                >
-                  <span
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {a}
-                  </span>
-                  <span
-                    style={{
-                      fontFamily: MONO,
-                      fontSize: 11,
-                      color: "var(--ink3)",
-                    }}
-                  >
-                    {b}
-                  </span>
-                  <span
-                    style={{
-                      fontFamily: MONO,
-                      fontSize: 11,
-                      color: color || "var(--ink3)",
-                      ...(color
-                        ? {
-                            background: `color-mix(in oklab, ${color} 15%, transparent)`,
-                            padding: "2px 8px",
-                            borderRadius: 999,
-                          }
-                        : {}),
-                    }}
-                  >
-                    {s}
-                  </span>
-                </div>
-              ))}
+          {prev ? (
+            <div style={{ marginTop: "auto", paddingTop: 12 }}>
+              <ModulePreview id={prev} />
             </div>
           ) : null}
         </div>

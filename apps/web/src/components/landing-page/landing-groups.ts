@@ -30,8 +30,8 @@ export const GROUPS: Array<[string, string, ModuleTile[]]> = [
     "var(--sky)",
     [
       tile("projects", "Pr", 6, "proj"),
-      tile("tasks", "Ta", 6),
-      tile("dashboard", "Db", 12),
+      tile("tasks", "Ta", 6, "tasks"),
+      tile("dashboard", "Db", 12, "dashboard"),
     ],
   ],
   [
@@ -39,28 +39,28 @@ export const GROUPS: Array<[string, string, ModuleTile[]]> = [
     "var(--lav)",
     [
       tile("docs", "Dc", 6, "docs"),
-      tile("files", "Fl", 6),
-      tile("whiteboards", "Wb", 12),
+      tile("files", "Fl", 6, "files"),
+      tile("whiteboards", "Wb", 12, "whiteboards"),
     ],
   ],
   [
     "Talk",
     "var(--peach)",
     [
-      tile("chat", "Ch", 6),
-      tile("mail", "Ms", 6),
-      tile("calendar", "Ca", 6),
-      tile("tickets", "Tk", 6),
+      tile("chat", "Ch", 6, "chat"),
+      tile("mail", "Ms", 6, "mail"),
+      tile("calendar", "Ca", 6, "calendar"),
+      tile("tickets", "Tk", 6, "tickets"),
     ],
   ],
   [
     "Company",
     "var(--mint)",
     [
-      tile("settings", "St", 6),
-      tile("admin", "Ad", 6),
-      tile("hr", "HR", 6),
-      tile("payroll", "Py", 6),
+      tile("settings", "St", 6, "roles"),
+      tile("admin", "Ad", 6, "admin"),
+      tile("hr", "HR", 6, "hr"),
+      tile("payroll", "Py", 6, "payroll"),
     ],
   ],
 ];

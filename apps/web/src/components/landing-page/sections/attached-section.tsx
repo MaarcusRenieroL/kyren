@@ -21,6 +21,7 @@ export function AttachedSection({
     <section style={{ position: "relative" }}>
       <div
         aria-hidden="true"
+        data-thread="s3a"
         style={{
           position: "absolute",
           left: "calc(var(--s3x) - 0.75px)",
@@ -34,6 +35,7 @@ export function AttachedSection({
       </div>
       <div
         aria-hidden="true"
+        data-thread="s3b"
         style={{
           position: "absolute",
           left: "var(--tx)",
@@ -77,9 +79,9 @@ export function AttachedSection({
             textWrap: "pretty",
           }}
         >
-          A Kyren task knows the doc it was written from, its files, the
-          message that changed it, the meeting where it was decided and the
-          ticket behind it.
+          A Kyren task knows the doc it was written from, its files, the message
+          that changed it, the meeting where it was decided and the ticket
+          behind it.
         </p>
       </div>
 

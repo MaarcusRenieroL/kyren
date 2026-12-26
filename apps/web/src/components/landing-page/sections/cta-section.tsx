@@ -77,8 +77,7 @@ export function CtaSection({
           width: 1200,
           height: 760,
           marginLeft: -600,
-          background:
-            "radial-gradient(closest-side, var(--halo), transparent)",
+          background: "radial-gradient(closest-side, var(--halo), transparent)",
           pointerEvents: "none",
         }}
       />
@@ -90,13 +89,13 @@ export function CtaSection({
           right: 0,
           top: 120,
           height: 700,
-          background:
-            "radial-gradient(closest-side, var(--wash), transparent)",
+          background: "radial-gradient(closest-side, var(--wash), transparent)",
           pointerEvents: "none",
         }}
       />
       <div
         aria-hidden="true"
+        data-thread="s6a"
         style={{
           position: "absolute",
           left: "calc(var(--tx) - 0.75px)",
@@ -110,6 +109,7 @@ export function CtaSection({
       </div>
       <div
         aria-hidden="true"
+        data-thread="s6b"
         style={{
           position: "absolute",
           left: "var(--tx)",
@@ -123,6 +123,7 @@ export function CtaSection({
       </div>
       <div
         aria-hidden="true"
+        data-thread="s6c"
         style={{
           position: "absolute",
           left: "calc(var(--ctaX) - 0.75px)",
@@ -192,7 +193,8 @@ export function CtaSection({
             color: "var(--ink2)",
           }}
         >
-          Create an organization, invite your team and choose the modules you need.
+          Create an organization, invite your team and choose the modules you
+          need.
         </p>
         <div
           style={{
@@ -209,11 +211,7 @@ export function CtaSection({
           >
             Get started
           </Link>
-          <a
-            href="#modules"
-            className="l-btn"
-            style={ghostPill(56, 26, 16)}
-          >
+          <a href="#modules" className="l-btn" style={ghostPill(56, 26, 16)}>
             See the modules
           </a>
         </div>

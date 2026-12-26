@@ -36,6 +36,7 @@ export function ModulesSwitchboardSection({
     >
       <div
         aria-hidden="true"
+        data-thread="s2a"
         style={{
           position: "absolute",
           left: "calc(var(--tx) - 0.75px)",
@@ -49,6 +50,7 @@ export function ModulesSwitchboardSection({
       </div>
       <div
         aria-hidden="true"
+        data-thread="s2b"
         style={{
           position: "absolute",
           left: "var(--tx)",
@@ -62,6 +64,7 @@ export function ModulesSwitchboardSection({
       </div>
       <div
         aria-hidden="true"
+        data-thread="s2c"
         style={{
           position: "absolute",
           left: "calc(var(--s2cX) - 0.75px)",
@@ -161,7 +164,7 @@ export function ModulesSwitchboardSection({
             textWrap: "balance",
           }}
         >
-          Fourteen tools become one <em style={accentWord}>workspace</em>.
+          Ten tools become one <em style={accentWord}>workspace</em>.
         </h2>
         <p
           style={{

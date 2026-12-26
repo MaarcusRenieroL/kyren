@@ -78,6 +78,7 @@ export function HeroHeading({
       />
       <div
         aria-hidden="true"
+        data-thread="hero"
         style={{
           position: "absolute",
           left: "calc(var(--tx) - 0.75px)",

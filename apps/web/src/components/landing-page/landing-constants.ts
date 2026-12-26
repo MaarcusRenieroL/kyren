@@ -1,4 +1,3 @@
-import { moduleRegistry } from "@kyren/modules";
 export const KEYS = [
   "hero",
   "s2a",
@@ -37,26 +36,6 @@ export const CHIPS: Array<[string, number, number, number, number]> = [
   ["support", 85, 80, 340, -5],
   ["forms", 69, 260, 360, 12],
 ];
-
-type Preview = Array<[string, string, string, string]>;
-
-export const PREVIEWS: Record<string, Preview> = {
-  proj: [
-    ["Onboarding v2", "12 tasks", "In progress", "var(--amber)"],
-    ["Docs permissions", "8 tasks", "In review", "var(--cyan)"],
-    ["Roles migration", "6 tasks", "Done", "var(--green)"],
-  ],
-  roles: [
-    ["Owner", "2 people", "Everything", ""],
-    ["Admin", "3 people", "Manage modules", ""],
-    ["Member", "14 people", "Own work", ""],
-    ["Guest", "5 people", "Shared items", ""],
-  ],
-  docs: [
-    ["Onboarding checklist v2 — spec", "KYR-142", "Edited 2h ago", ""],
-    ["Q4 hiring plan", "KYR-120", "Shared with Guests", ""],
-  ],
-};
 
 export const MATRIX: Array<[string, string, number[]]> = [
   ["Projects", "view", [2, 2, 2, 1]],
@@ -109,8 +88,3 @@ export const PULSE: Array<[string, string, string, string, string]> = [
     "var(--peach)",
   ],
 ];
-
-export const FOOT_LIVE = moduleRegistry.map((module) => ({
-  id: module.id,
-  name: module.name,
-}));

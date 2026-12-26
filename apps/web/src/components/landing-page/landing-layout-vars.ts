@@ -54,6 +54,9 @@ export const LD: Record<string, string> = {
   "--ctaAlign": "center",
   "--ctaJ": "center",
   "--ctaM": "0 auto",
+  "--ftCols":
+    "minmax(0, 1.45fr) minmax(0, 0.85fr) minmax(0, 1.55fr) minmax(0, 0.85fr)",
+  "--ftSpan": "auto",
 };
 
 export const LM: Record<string, string> = {
@@ -111,4 +114,6 @@ export const LM: Record<string, string> = {
   "--ctaAlign": "left",
   "--ctaJ": "flex-start",
   "--ctaM": "0",
+  "--ftCols": "minmax(0,1fr) minmax(0,1fr)",
+  "--ftSpan": "1 / -1",
 };

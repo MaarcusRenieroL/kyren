@@ -30,6 +30,7 @@ export function ModulesCatalogSection({
     >
       <div
         aria-hidden="true"
+        data-thread="s4"
         style={{
           position: "absolute",
           left: "calc(var(--tx) - 0.75px)",
@@ -101,9 +102,9 @@ export function ModulesCatalogSection({
                   background: "var(--green)",
                 }}
               />
-              {GROUPS.reduce((count, group) => count + group[2].length, 0)} modules
+              {GROUPS.reduce((count, group) => count + group[2].length, 0)}{" "}
+              modules
             </span>
-
           </div>
         </div>
       </div>
@@ -116,7 +117,7 @@ export function ModulesCatalogSection({
         }}
       >
         {GROUPS.map(([name, tint, tiles], gi) => {
-          const on = f.s4 >= (gi + 1) / 5;
+          const on = f.s4 >= (gi + 0.45) / 4;
           const live = tiles.filter((t) => t[3]).length;
 
           return (
@@ -149,9 +150,7 @@ export function ModulesCatalogSection({
                   ...nodeStyle(on),
                 }}
               />
-              <div
-                style={{ display: "flex", flexDirection: "column", gap: 6 }}
-              >
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 <span
                   style={{
                     fontFamily: MONO,
@@ -193,12 +192,7 @@ export function ModulesCatalogSection({
                 }}
               >
                 {tiles.map((tile) => (
-                  <ModuleCard
-                    key={tile[0]}
-                    tile={tile}
-                    tint={tint}
-                    m={m}
-                  />
+                  <ModuleCard key={tile[0]} tile={tile} tint={tint} m={m} />
                 ))}
               </div>
             </div>
@@ -216,9 +210,9 @@ export function ModulesCatalogSection({
           textWrap: "pretty",
         }}
       >
-        Replaces the issue tracker, wiki, file drive, team chat, shared
-        inbox, calendar, HR and payroll software, help desk and form builder
-        you pay for separately.
+        Replaces the issue tracker, wiki, file drive, team chat, shared inbox,
+        calendar, HR and payroll software, help desk and form builder you pay
+        for separately.
       </p>
     </section>
   );

@@ -29,6 +29,7 @@ export function ControlSection({
     >
       <div
         aria-hidden="true"
+        data-thread="s5"
         style={{
           position: "absolute",
           left: "calc(var(--tx) - 0.75px)",
@@ -71,8 +72,8 @@ export function ControlSection({
             textWrap: "pretty",
           }}
         >
-          Roles apply across the workspace, so access to a project carries to its
-          tasks and docs. Every change is written to the audit log.
+          Roles apply across the workspace, so access to a project carries to
+          its tasks and docs. Every change is written to the audit log.
         </p>
       </div>
       <div
@@ -85,16 +86,10 @@ export function ControlSection({
         }}
       >
         <RolesMatrixTable mx={mx} />
-        <ModulesSwitchPanel
-          trans={trans}
-        />
+        <ModulesSwitchPanel trans={trans} />
       </div>
 
-      <AuditLogTimeline
-        m={m}
-        fill={fill}
-        auditProgress={auditProgress}
-      />
+      <AuditLogTimeline m={m} fill={fill} auditProgress={auditProgress} />
       <div style={{ height: "var(--sec)" }} />
     </section>
   );

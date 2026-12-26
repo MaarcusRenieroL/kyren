@@ -28,9 +28,7 @@ export function AuditLogTimeline({
         }}
       >
         <span style={label}>Audit log</span>
-        <span
-          style={{ fontFamily: MONO, fontSize: 11, color: "var(--ink3)" }}
-        >
+        <span style={{ fontFamily: MONO, fontSize: 11, color: "var(--ink3)" }}>
           Today · Oct 14
         </span>
       </div>
@@ -38,6 +36,7 @@ export function AuditLogTimeline({
         <div style={{ position: "relative" }}>
           <div
             aria-hidden="true"
+            data-thread="s5x"
             style={{
               position: "absolute",
               left: "calc(var(--tx) - var(--px))",
@@ -105,6 +104,7 @@ export function AuditLogTimeline({
         </div>
       ) : (
         <ol
+          data-thread="s5x"
           style={{
             display: "flex",
             flexDirection: "column",
