@@ -631,6 +631,27 @@
       "when": 1798990000000,
       "tag": "0089_v2_company_os_foundations",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0090_yielding_hardball",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1799010000000,
+      "tag": "0091_mail_power_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1799020000000,
+      "tag": "0092_tasks_hardening_indexes",
+      "breakpoints": true
     }
   ]
 }
