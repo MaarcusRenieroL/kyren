@@ -23,6 +23,8 @@ export default function ProjectSettingsLayout({
 
   useEffect(() => {
     let isMounted = true;
+    setMissing(false);
+    setProject(null);
 
     async function loadProject() {
       try {
@@ -31,6 +33,7 @@ export default function ProjectSettingsLayout({
         });
 
         if (isMounted) {
+          setMissing(false);
           setProject(data as ProjectDetail);
         }
       } catch {
@@ -61,6 +64,7 @@ export default function ProjectSettingsLayout({
   return (
     <SettingsShell
       project={{
+        id: project.id,
         name: project.name,
         slug: project.slug,
       }}

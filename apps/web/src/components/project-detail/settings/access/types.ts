@@ -6,6 +6,7 @@ export type Access = {
   projectId: string;
   visibility: Visibility;
   teamId: string | null;
+  teamName?: string | null;
   availableRoles: Array<{ id: string; name: string }>;
   assignments: Array<{
     id: string;

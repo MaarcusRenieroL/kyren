@@ -55,15 +55,16 @@ export default async function DangerSettingsPage({
         },
       }
     : undefined;
-  const authorization = {
-    isAllowed:
-      Boolean(scope) &&
-      (can("projects.archive", scope) || can("projects.delete", scope)),
-  };
 
-  if (!project) {
+  if (!project || !scope || !can("projects.view", scope)) {
     redirect(paths.projects());
   }
+
+  const canArchive = can("projects.archive", scope);
+  const canDelete = can("projects.delete", scope);
+  const authorization = {
+    isAllowed: canArchive || canDelete,
+  };
 
   return (
     <AuthorizationBoundary
@@ -78,6 +79,8 @@ export default async function DangerSettingsPage({
           slug: project.slug,
           status: getProjectStatus(project.status),
         }}
+        canArchive={canArchive}
+        canDelete={canDelete}
       />
     </AuthorizationBoundary>
   );

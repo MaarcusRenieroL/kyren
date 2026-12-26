@@ -154,7 +154,7 @@ export function DeleteProjectDialog({
             Cancel
           </AlertDialogCancel>
           <AlertDialogAction
-            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            className="bg-danger text-on-danger hover:bg-danger/90"
             disabled={!isDeleteConfirmed || isDeleting}
             onClick={(e) => {
               e.preventDefault();

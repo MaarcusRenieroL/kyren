@@ -4,10 +4,11 @@ import { paths } from "~/src/lib/paths";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/components/shadcn/button";
+import { cn } from "@kyren/ui/lib/utils";
 import { toastError, toastSuccess } from "@kyren/ui/index";
-import { CheckCircle2Icon } from "lucide-react";
+import { CheckCircle2Icon, SettingsIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { FC, useEffect, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import {
   ProjectGeneralSectionFormValues,
@@ -18,6 +19,7 @@ import {
   type ProjectData,
   type TeamOption,
 } from "./general/types";
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import { ProjectPreviewCard } from "./general/project-preview-card";
 import { GeneralFormFields } from "./general/general-form-fields";
 
@@ -28,9 +30,22 @@ type Props = {
 export const GeneralSection: FC<Props> = ({ project }) => {
   const [saveState, setSaveState] = useState<"idle" | "saved">("idle");
   const [teams, setTeams] = useState<TeamOption[]>([]);
-  const [isLoadingTeams, setIsLoadingTeams] = useState(true);
+  const [isLoadingTeams, setIsLoadingTeams] = useState(false);
+  const saveTimerRef = useRef<number | null>(null);
   const trpc = useTrpcClient();
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
+  }, []);
   const router = useRouter();
+  const canViewTeams = usePermission("teams.view");
+  const canManageTeam = usePermission("projects.settings.manage", {
+    projectId: project.id,
+  });
 
   const {
     control,
@@ -49,10 +64,26 @@ export const GeneralSection: FC<Props> = ({ project }) => {
     mode: "onTouched",
   });
 
+  const resolvedTeams: TeamOption[] =
+    project.teamId && !teams.some((team) => team.id === project.teamId)
+      ? [
+          {
+            id: project.teamId,
+            name: project.teamName ?? "Assigned team",
+            color: project.teamColor ?? "var(--ink-3)",
+          },
+          ...teams,
+        ]
+      : teams;
   const preview = watch();
-  const previewTeam = teams.find((team) => team.id === preview.teamId);
+  const previewTeam = resolvedTeams.find((team) => team.id === preview.teamId);
 
   useEffect(() => {
+    if (!canViewTeams) {
+      setIsLoadingTeams(false);
+      return;
+    }
+
     let cancelled = false;
 
     async function loadTeams() {
@@ -77,7 +108,7 @@ export const GeneralSection: FC<Props> = ({ project }) => {
     return () => {
       cancelled = true;
     };
-  }, [trpc]);
+  }, [canViewTeams, trpc]);
 
   const handleCancel = () => {
     reset({
@@ -115,8 +146,14 @@ export const GeneralSection: FC<Props> = ({ project }) => {
         return;
       }
 
-      window.setTimeout(() => {
+      router.refresh();
+
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      saveTimerRef.current = window.setTimeout(() => {
         setSaveState("idle");
+        saveTimerRef.current = null;
       }, 2500);
     } catch (error) {
       setSaveState("idle");
@@ -149,23 +186,78 @@ export const GeneralSection: FC<Props> = ({ project }) => {
       {saveState === "saved" ? (
         <div
           role="status"
-          className="flex items-center gap-3 rounded-md border border-success/30 bg-success-subtle px-4 py-3 text-sm"
+          className="flex items-center gap-3 rounded-xl border border-success/30 bg-success-subtle px-4 py-3 text-sm text-success-text"
         >
           <CheckCircle2Icon className="size-4 text-success" />
           Project settings saved.
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <GeneralFormFields
-          control={control}
-          errors={errors}
-          project={project}
-          teams={teams}
-          isLoadingTeams={isLoadingTeams}
-          descriptionLength={descriptionLength}
-          onFieldChange={() => setSaveState("idle")}
-        />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
+        <section className="overflow-hidden rounded-xl border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center gap-3 border-b border-hairline/60 bg-sunken/35 px-6 py-4">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2">
+              <SettingsIcon className="size-4" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-ink">
+                General details
+              </h2>
+              <p className="text-xs text-ink-3">
+                Name, URL slug, description, and owning team.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-6">
+            <GeneralFormFields
+              control={control}
+              errors={errors}
+              project={project}
+              teams={resolvedTeams}
+              isLoadingTeams={isLoadingTeams}
+              canManageTeam={canManageTeam}
+              descriptionLength={descriptionLength}
+              onFieldChange={() => setSaveState("idle")}
+            />
+          </div>
+
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-3 border-t border-hairline/60 bg-sunken/50 px-6 py-3.5"
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "size-1.5 rounded-full",
+                isDirty ? "bg-warning" : "bg-hairline-strong",
+              )}
+            />
+            <span className="text-[13px] text-ink-3">
+              {isDirty
+                ? `You changed ${changedText ?? "this project"}.`
+                : "No unsaved changes"}
+            </span>
+            <span className="flex-1" />
+            {isDirty ? (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={handleCancel}
+                disabled={isSubmitting}
+              >
+                Discard
+              </Button>
+            ) : null}
+            <Button
+              type="submit"
+              loading={isSubmitting}
+              disabled={!isDirty || isSubmitting}
+            >
+              Save changes
+            </Button>
+          </div>
+        </section>
 
         <ProjectPreviewCard
           project={project}
@@ -173,39 +265,6 @@ export const GeneralSection: FC<Props> = ({ project }) => {
           previewTeam={previewTeam}
         />
       </div>
-
-      {isDirty ? (
-        <div
-          role="status"
-          className="sticky bottom-4 z-(--z-sticky) flex max-w-[620px] flex-wrap items-center gap-2.5 rounded-xl border border-hairline bg-overlay py-2.5 pr-2.5 pl-4 shadow-lg motion-safe:animate-fade-up"
-        >
-          <span
-            aria-hidden="true"
-            className="size-2 rounded-full bg-status-progress"
-          />
-          <span className="text-sm">
-            You changed {changedText ?? "this project"}.
-          </span>
-          <span className="flex-1" />
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleCancel}
-            disabled={isSubmitting}
-            className="h-9 border-hairline bg-transparent px-3"
-          >
-            Discard
-          </Button>
-          <Button
-            type="submit"
-            loading={isSubmitting}
-            disabled={isSubmitting}
-            className="h-9 px-3 font-semibold"
-          >
-            Save changes
-          </Button>
-        </div>
-      ) : null}
     </form>
   );
 };

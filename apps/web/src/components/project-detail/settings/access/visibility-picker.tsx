@@ -43,19 +43,29 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
     index: number,
   ) => {
     if (!canManage) return;
-    let nextIndex: number | null = null;
+    const enabledKeys = keys.filter(
+      (k) => !(k === "team" && teamId === noTeam),
+    );
+    const currentKey = keys[index];
+    const currentEnabledIndex = currentKey
+      ? enabledKeys.indexOf(currentKey)
+      : -1;
+    if (enabledKeys.length === 0 || currentEnabledIndex === -1) return;
+
+    let nextEnabledIndex: number | null = null;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
-      nextIndex = (index + 1) % keys.length;
+      nextEnabledIndex = (currentEnabledIndex + 1) % enabledKeys.length;
     } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
-      nextIndex = (index - 1 + keys.length) % keys.length;
+      nextEnabledIndex =
+        (currentEnabledIndex - 1 + enabledKeys.length) % enabledKeys.length;
     } else if (event.key === "Home") {
-      nextIndex = 0;
+      nextEnabledIndex = 0;
     } else if (event.key === "End") {
-      nextIndex = keys.length - 1;
+      nextEnabledIndex = enabledKeys.length - 1;
     }
-    if (nextIndex === null) return;
+    if (nextEnabledIndex === null) return;
     event.preventDefault();
-    const nextKey = keys[nextIndex];
+    const nextKey = enabledKeys[nextEnabledIndex];
     if (!nextKey) return;
     onVisibilityChange(nextKey);
     radioRefs.current[nextKey]?.focus();
@@ -73,6 +83,7 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
           {keys.map((key, index) => {
             const card = visibilityCards[key];
             const on = visibility === key;
+            const teamDisabled = key === "team" && teamId === noTeam;
 
             return (
               <Button
@@ -85,7 +96,7 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
                 role="radio"
                 aria-checked={on}
                 tabIndex={on ? 0 : -1}
-                disabled={!canManage}
+                disabled={!canManage || teamDisabled}
                 onClick={() => onVisibilityChange(key)}
                 onKeyDown={(e) => handleRadioKeyDown(e, index)}
                 className={cn(
@@ -125,7 +136,13 @@ export const VisibilityPicker: FC<VisibilityPickerProps> = ({
         <h2 className="text-[15px] font-semibold">Owning team</h2>
         <Select
           value={teamId}
-          onValueChange={(value) => value !== "" && onTeamIdChange(value)}
+          onValueChange={(value) => {
+            if (value === "") return;
+            onTeamIdChange(value);
+            if (value === noTeam && visibility === "team") {
+              onVisibilityChange("organization");
+            }
+          }}
           disabled={!canManage}
         >
           <SelectTrigger aria-label="Owning team" className={field}>

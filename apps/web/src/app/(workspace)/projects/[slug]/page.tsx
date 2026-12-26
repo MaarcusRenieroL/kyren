@@ -1,13 +1,14 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { Link2Icon } from "lucide-react";
 import { usePageCrumb } from "~/src/components/shell/breadcrumb-context";
 import { paths } from "~/src/lib/paths";
 import { useTrpcClient } from "@kyren/api/react";
 import { ProjectDetail } from "~/src/lib/types";
 import { toWorkspaceTask } from "~/src/features/tasks/lib/to-workspace-task";
 import type { WorkspaceTask } from "~/src/features/tasks/lib/types";
-import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
 import { ProjectDetails } from "~/src/components/project-detail/project-details";
 import { ProjectHeader } from "~/src/components/project-detail/project-header";
 import {
@@ -16,7 +17,6 @@ import {
 } from "~/src/components/project-detail/project-contributors";
 import type { ProjectListItem } from "~/src/components/projects/list";
 import { usePermission } from "~/src/components/permissions/permission-provider";
-import { DiscussionPanel } from "~/src/components/chat/discussion-panel";
 import { LinkedThread } from "~/src/components/thread/linked-thread";
 import { ProjectSummary } from "~/src/components/project-detail/project-summary";
 import { ProjectTabs } from "~/src/components/project-detail/project-tabs";
@@ -31,15 +31,34 @@ export default function ProjectPage() {
   const [missing, setMissing] = useState(false);
 
   const trpc = useTrpcClient();
+  const canUpdate = usePermission(
+    "projects.update",
+    project ? { projectId: project.id } : undefined,
+  );
   const canManage = usePermission(
     "projects.settings.manage",
+    project ? { projectId: project.id } : undefined,
+  );
+  const canManageMembers = usePermission(
+    "projects.members.manage",
     project ? { projectId: project.id } : undefined,
   );
 
   usePageCrumb(`/projects/${params.slug}`, project?.name);
 
+  const reloadTasks = useCallback(async () => {
+    if (!project) return;
+    const taskList = await trpc.task.getTasksByOrgId
+      .query({ projectId: project.id })
+      .catch(() => null);
+    setTasks(taskList ? taskList.map(toWorkspaceTask) : null);
+  }, [project, trpc]);
+
   useEffect(() => {
     let isMounted = true;
+    setMissing(false);
+    setProject(null);
+    setTasks(null);
 
     async function loadProject() {
       try {
@@ -47,24 +66,23 @@ export default function ProjectPage() {
           slug: params.slug,
         });
 
-        // Needs modules.view; a project role alone does not carry it, so the
-        // links to tasks and docs are offered and the module pages decide.
-        const moduleList = await trpc.modules.list.query().catch(() => null);
-
-        // Hidden when the tasks module is off or not readable.
-        const taskList = await trpc.task.getTasksByOrgId
-          .query({ projectId: data.id })
-          .catch(() => []);
+        const [moduleList, taskList] = await Promise.all([
+          trpc.modules.list.query().catch(() => null),
+          trpc.task.getTasksByOrgId
+            .query({ projectId: data.id })
+            .catch(() => null),
+        ]);
 
         if (isMounted) {
-          setTasks(taskList.map(toWorkspaceTask));
+          setMissing(false);
+          setTasks(taskList ? taskList.map(toWorkspaceTask) : null);
           setProject(data as ProjectDetail);
           setEnabledModules(
             moduleList
               ? moduleList.modules
                   .filter((module) => module.enabled)
                   .map((module) => module.id)
-              : ["tasks", "docs"],
+              : [],
           );
         }
       } catch {
@@ -92,13 +110,20 @@ export default function ProjectPage() {
     return <ProjectPageLoading />;
   }
 
+  const showTasks =
+    (project.capabilities?.tasks ?? enabledModules.includes("tasks")) &&
+    tasks !== null;
+  const showDocs =
+    project.capabilities?.docs ?? enabledModules.includes("docs");
+  const showDiscussion =
+    project.capabilities?.chat ?? enabledModules.includes("chat");
   const list = tasks ?? [];
   const now = Date.now();
   // Health is read from the tasks, as on the projects list.
   const health: ProjectListItem = {
     ...project,
-    teamId: null,
-    teamColor: null,
+    teamId: project.teamId ?? null,
+    teamColor: project.teamColor ?? null,
     teamName: project.teamName ?? null,
     totalTasks: tasks ? list.length : null,
     doneTasks: list.filter((task) => task.status === "done").length,
@@ -133,15 +158,17 @@ export default function ProjectPage() {
     }
   }
 
-  const ownerEntry = ownerName
-    ? Array.from(openById.values()).find((entry) => entry.name === ownerName)
-    : undefined;
+  const ownerEntry = project.createdById
+    ? openById.get(project.createdById)
+    : ownerName
+      ? Array.from(openById.values()).find((entry) => entry.name === ownerName)
+      : undefined;
 
   const contributors: Contributor[] = [
     ...(ownerName
       ? [
           {
-            id: ownerEntry?.id ?? "owner",
+            id: ownerEntry?.id ?? project.createdById ?? "owner",
             name: ownerName,
             open: ownerEntry?.open ?? 0,
             lead: true,
@@ -166,13 +193,21 @@ export default function ProjectPage() {
         projectId={project.id}
         title={project.name}
         status={project.status}
+        visibility={project.visibility}
         description={project.description}
         keyPrefix={project.taskKeyPrefix}
         teamName={project.teamName}
         health={health}
+        showTasks={showTasks}
+        onTaskCreated={reloadTasks}
       />
 
-      <ProjectSummary tasks={tasks} totalDocs={project.totalDocs} />
+      <ProjectSummary
+        tasks={tasks}
+        totalDocs={project.totalDocs}
+        showTasks={showTasks}
+        showDocs={showDocs}
+      />
 
       <ProjectTabs
         projectId={project.id}
@@ -180,12 +215,13 @@ export default function ProjectPage() {
         description={project.description}
         tasks={tasks ?? []}
         totalDocs={project.totalDocs}
-        showTasks={enabledModules.includes("tasks")}
-        showDocs={enabledModules.includes("docs")}
+        showTasks={showTasks}
+        showDocs={showDocs}
+        showDiscussion={showDiscussion}
         brief={{
           owner: ownerName ?? "Unknown owner",
           updatedAt: project.updatedAt,
-          editHref: canManage ? paths.projectSettings(project.slug) : null,
+          editHref: canUpdate ? paths.projectSettings(project.slug) : null,
           contributors: <ProjectContributors contributors={contributors} />,
         }}
         aside={
@@ -196,17 +232,32 @@ export default function ProjectPage() {
               startDate={project.createdAt}
               teamName={project.teamName}
               keyPrefix={project.taskKeyPrefix}
+              visibility={project.visibility}
               people={contributors.map((person) => person.name)}
               manageHref={
-                canManage ? paths.projectSettingsAccess(project.slug) : null
+                canManage || canManageMembers
+                  ? paths.projectSettingsAccess(project.slug)
+                  : null
               }
             />
-            <section aria-label="Thread" className="tile p-4">
+            <section
+              aria-label="Thread"
+              className="overflow-hidden rounded-2xl border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+            >
               <LinkedThread
+                bodyClassName="px-4 py-3.5"
                 header={(count) => (
-                  <div className="flex items-baseline justify-between pb-3">
-                    <h2 className="eyebrow">Thread</h2>
-                    <span className="font-mono text-xs text-ink-3">
+                  <div className="flex items-center justify-between gap-2 border-b border-hairline/60 bg-sunken/35 px-5 py-3">
+                    <div className="flex items-center gap-2">
+                      <Link2Icon
+                        className="size-3.5 text-ink-3"
+                        aria-hidden="true"
+                      />
+                      <h2 className="text-[13px] font-semibold text-ink">
+                        Linked items
+                      </h2>
+                    </div>
+                    <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 font-mono text-[10px] text-ink-2">
                       {count} linked
                     </span>
                   </div>
@@ -219,7 +270,6 @@ export default function ProjectPage() {
                 discussion={{ type: "project", id: project.id }}
               />
             </section>
-            <DiscussionPanel type="project" id={project.id} />
           </>
         }
       />

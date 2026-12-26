@@ -24,30 +24,27 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
 
   return (
     <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={isSelected}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
       className={cn(
-        "group relative flex flex-col gap-2 rounded-xl border p-3 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring transition-all shadow-xs",
+        "group relative flex flex-col gap-2 rounded-xl border p-3 transition-all shadow-[0_1px_2px_rgba(0,0,0,0.02)]",
         isSelected
           ? "ring-2 ring-signal border-signal bg-signal-subtle/30"
-          : node.isCritical
-            ? "border-signal/40 bg-surface hover:border-signal"
-            : "border-hairline bg-surface hover:border-hairline-strong",
-        isDone && "opacity-60",
+          : isDone
+            ? "border-hairline/70 bg-sunken/50 text-ink-3"
+            : node.isCritical
+              ? "border-hairline border-l-2 border-l-signal bg-surface hover:border-signal/60"
+              : "border-hairline bg-surface hover:border-hairline-strong",
       )}
     >
+      <button
+        type="button"
+        aria-pressed={isSelected}
+        aria-label={`Select ${node.key}: ${node.title}`}
+        onClick={onSelect}
+        className="absolute inset-0 z-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
       {/* Critical path glow banner */}
       {node.isCritical ? (
-        <div className="flex items-center justify-between text-[10px] font-mono font-semibold text-signal uppercase tracking-wider">
+        <div className="pointer-events-none relative z-10 flex items-center justify-between text-[10px] font-mono font-semibold text-signal uppercase tracking-wider">
           <span className="inline-flex items-center gap-1">
             <FlameIcon className="size-3" /> Critical Path
           </span>
@@ -56,13 +53,12 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
       ) : null}
 
       {/* Header row: Status glyph + key + priority */}
-      <div className="flex items-center justify-between gap-1.5">
+      <div className="pointer-events-none relative z-10 flex items-center justify-between gap-1.5">
         <div className="flex items-center gap-1.5 min-w-0">
           <StatusGlyph status={node.status} size={12} />
           <Link
             href={paths.task(node.key)}
-            onClick={(e) => e.stopPropagation()}
-            className="font-mono text-xs font-medium text-ink hover:underline truncate"
+            className="pointer-events-auto font-mono text-xs font-medium text-ink hover:underline truncate"
           >
             {node.key}
           </Link>
@@ -73,7 +69,7 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
       {/* Title */}
       <p
         className={cn(
-          "text-xs leading-snug line-clamp-2 text-ink-2",
+          "pointer-events-none relative z-10 text-xs leading-snug line-clamp-2 text-ink-2",
           isDone && "line-through text-ink-3",
         )}
       >
@@ -81,7 +77,7 @@ export const DagStageNode: FC<DagStageNodeProps> = ({
       </p>
 
       {/* Footer tags */}
-      <div className="flex items-center justify-between pt-1 border-t border-hairline/40 text-[11px] text-ink-3">
+      <div className="pointer-events-none relative z-10 flex items-center justify-between pt-1 border-t border-hairline/40 text-[11px] text-ink-3">
         <div className="flex items-center gap-1.5">
           <ActorAvatar name={node.assignee} size={18} />
           <span className="truncate max-w-[80px]">

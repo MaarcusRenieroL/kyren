@@ -59,13 +59,14 @@ export default async function GeneralSettingsPage({
         },
       }
     : undefined;
-  const authorization = {
-    isAllowed: Boolean(scope) && can("projects.update", scope),
-  };
 
-  if (!project) {
+  if (!project || !scope || !can("projects.view", scope)) {
     redirect(paths.projects());
   }
+
+  const authorization = {
+    isAllowed: can("projects.update", scope),
+  };
 
   return (
     <AuthorizationBoundary
@@ -76,6 +77,7 @@ export default async function GeneralSettingsPage({
     >
       <GeneralSection
         project={{
+          id: project.id,
           name: project.name,
           slug: project.slug,
           description: project.description,

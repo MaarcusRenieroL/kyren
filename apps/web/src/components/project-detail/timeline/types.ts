@@ -18,6 +18,7 @@ export type TimelineTask = WorkspaceTask & {
   computedDue: Date | null;
   startPercent: number | null;
   widthPercent: number | null;
+  offscreenDirection: "before" | "after" | null;
   isCritical: boolean;
 };
 

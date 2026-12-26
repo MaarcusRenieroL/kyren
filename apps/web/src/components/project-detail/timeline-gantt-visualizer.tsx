@@ -27,6 +27,8 @@ export const TimelineGanttVisualizer: FC<Props> = ({ projectSlug, tasks }) => {
 
   useEffect(() => {
     let isMounted = true;
+    setDepData(null);
+    setSelectedTaskKey(null);
     trpc.project.getDependencyGraph
       .query({ slug: projectSlug })
       .then((res) => {
@@ -89,7 +91,7 @@ export const TimelineGanttVisualizer: FC<Props> = ({ projectSlug, tasks }) => {
           {/* Header Row: Task metadata label on left, timeline buckets on right */}
           <div className="grid grid-cols-[280px_minmax(0,1fr)] border-b border-hairline/80 bg-surface/90">
             <div className="flex items-center justify-between px-4 py-2.5 border-r border-hairline text-xs font-semibold text-ink">
-              <span>Task & Milestone</span>
+              <span>Tasks</span>
               <span className="font-mono text-[10px] text-ink-3">
                 {filteredTasks.length}{" "}
                 {filteredTasks.length === 1 ? "item" : "items"}
@@ -132,7 +134,9 @@ export const TimelineGanttVisualizer: FC<Props> = ({ projectSlug, tasks }) => {
           <div className="divide-y divide-hairline/50">
             {filteredTasks.length === 0 ? (
               <div className="py-12 text-center text-xs text-ink-3">
-                No tasks match the active timeline filter.
+                {tasks.length === 0
+                  ? "No tasks in this project yet."
+                  : "No tasks match the active timeline filter."}
               </div>
             ) : (
               filteredTasks.map((task) => (
@@ -150,6 +154,36 @@ export const TimelineGanttVisualizer: FC<Props> = ({ projectSlug, tasks }) => {
               ))
             )}
           </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 border-t border-hairline/60 bg-sunken/30 px-4 py-2.5 text-[11px] text-ink-3">
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2.5 rounded-sm bg-signal"
+              aria-hidden="true"
+            />
+            In progress
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2.5 rounded-sm bg-status-done"
+              aria-hidden="true"
+            />
+            Done
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2.5 rounded-sm border border-warning bg-warning-subtle"
+              aria-hidden="true"
+            />
+            Critical path
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className="size-2.5 rounded-sm border border-hairline bg-surface"
+              aria-hidden="true"
+            />
+            Planned
+          </span>
         </div>
       </div>
 

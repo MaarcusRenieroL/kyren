@@ -1,4 +1,5 @@
 export type ProjectData = {
+  id: string;
   name: string;
   slug: string;
   description: string | null;

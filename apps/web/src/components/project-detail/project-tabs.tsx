@@ -9,14 +9,19 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { ActivityIcon, FileTextIcon } from "lucide-react";
 
 import { cn } from "@kyren/ui/lib/utils";
 
+import { DiscussionPanel } from "~/src/components/chat/discussion-panel";
+import { useReachable } from "~/src/components/permissions/permission-provider";
 import { ActivityFeed } from "~/src/components/workspace/activity/activity-feed";
 import type { WorkspaceTask } from "~/src/features/tasks/lib/types";
 import { CriticalPathVisualizer } from "./critical-path-visualizer";
 import { TimelineGanttVisualizer } from "./timeline-gantt-visualizer";
-import { ProjectDocsList, ProjectTasks } from "./project-tab-views";
+import { ProjectDocsList } from "./project-docs-tab";
+import { ProjectTasks } from "./project-tasks-tab";
+import { ProjectMilestonesAndUpdates } from "./project-milestones-and-updates";
 
 type Props = {
   projectId: string;
@@ -26,7 +31,8 @@ type Props = {
   totalDocs: number;
   showTasks?: boolean;
   showDocs?: boolean;
-  /** Beside every tab: details and the Thread. */
+  showDiscussion?: boolean;
+  /** Beside content tabs: details and linked items. */
   aside?: ReactNode;
   /** The Overview's brief: who leads it, when it last changed, who works on it. */
   brief?: {
@@ -37,13 +43,36 @@ type Props = {
   };
 };
 
-type TabId = "overview" | "tasks" | "timeline" | "graph" | "docs" | "activity";
+type TabId =
+  | "overview"
+  | "tasks"
+  | "timeline"
+  | "graph"
+  | "docs"
+  | "discussion"
+  | "activity";
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
+function Panel({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border border-hairline/80 bg-surface/80 p-6 shadow-2xs">
-      <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
-      {children}
+    <section className="flex flex-col overflow-hidden rounded-2xl border border-hairline/80 bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="flex items-center gap-3 border-b border-hairline/60 bg-sunken/35 px-6 py-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2">
+          <ActivityIcon className="size-4" aria-hidden="true" />
+        </span>
+        <div>
+          <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
+          {subtitle ? <p className="text-xs text-ink-3">{subtitle}</p> : null}
+        </div>
+      </div>
+      <div className="p-6">{children}</div>
     </section>
   );
 }
@@ -56,10 +85,12 @@ export const ProjectTabs: FC<Props> = ({
   totalDocs,
   showTasks = true,
   showDocs = true,
+  showDiscussion = true,
   aside,
   brief,
 }) => {
   const [tab, setTab] = useState<TabId>("overview");
+  const canViewChat = useReachable("chat.view");
   const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
 
   const tabs: Array<{
@@ -77,11 +108,11 @@ export const ProjectTabs: FC<Props> = ({
           },
           {
             id: "timeline" as const,
-            label: "Timeline (Gantt)",
+            label: "Timeline",
           },
           {
             id: "graph" as const,
-            label: "Critical Path",
+            label: "Dependencies",
           },
         ]
       : []),
@@ -94,8 +125,17 @@ export const ProjectTabs: FC<Props> = ({
           },
         ]
       : []),
+    ...(showDiscussion && canViewChat
+      ? [{ id: "discussion" as const, label: "Discussion" }]
+      : []),
     { id: "activity", label: "Activity" },
   ];
+
+  const showAside =
+    Boolean(aside) &&
+    tab !== "timeline" &&
+    tab !== "graph" &&
+    tab !== "discussion";
 
   const handleTabKeyDown = (
     event: KeyboardEvent<HTMLButtonElement>,
@@ -157,19 +197,14 @@ export const ProjectTabs: FC<Props> = ({
             </Button>
           ))}
         </div>
-        {/* Planned: shown dim so the tab bar tells the truth. */}
-        <span
-          aria-disabled="true"
-          className="-mb-px flex items-center gap-1.5 border-b-2 border-transparent py-2.5 whitespace-nowrap text-ink-3"
-        >
-          Files
-          <span className="rounded-lg border border-dashed border-hairline px-1.5 font-mono text-[11px]">
-            Coming
-          </span>
-        </span>
       </div>
 
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div
+        className={cn(
+          "mt-6 grid items-start gap-6",
+          showAside ? "xl:grid-cols-[minmax(0,1fr)_340px]" : "grid-cols-1",
+        )}
+      >
         <div
           role="tabpanel"
           id={`project-tabpanel-${tab}`}
@@ -177,45 +212,57 @@ export const ProjectTabs: FC<Props> = ({
           className="min-w-0"
         >
           {tab === "overview" ? (
-            <div className="flex flex-col gap-7">
+            <div className="flex flex-col gap-6">
               <section
                 aria-label="Project brief"
-                className="flex flex-col gap-4 rounded-2xl border border-hairline/80 bg-surface/80 p-6 shadow-2xs"
+                className="flex flex-col overflow-hidden rounded-2xl border border-hairline/80 bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
               >
-                <div className="flex flex-wrap items-baseline gap-2.5 pb-2 border-b border-hairline/60">
-                  <h2 className="text-[15px] font-semibold text-ink">
-                    Project brief
-                  </h2>
-                  {brief ? (
-                    <span className="font-mono text-xs text-ink-3">
-                      {brief.owner} · updated{" "}
-                      {brief.updatedAt.toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
-                    </span>
-                  ) : null}
+                <div className="flex flex-wrap items-center gap-3 border-b border-hairline/60 bg-sunken/35 px-6 py-4">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface text-ink-2">
+                    <FileTextIcon className="size-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-[15px] font-semibold text-ink">
+                      Project brief
+                    </h2>
+                    {brief ? (
+                      <p className="font-mono text-xs text-ink-3">
+                        {brief.owner} · updated{" "}
+                        {brief.updatedAt.toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          ...(brief.updatedAt.getFullYear() !==
+                          new Date().getFullYear()
+                            ? { year: "numeric" as const }
+                            : {}),
+                        })}
+                      </p>
+                    ) : null}
+                  </div>
                   <span className="flex-1" />
                   {brief?.editHref ? (
                     <Link
                       href={brief.editHref}
-                      className="rounded-xs text-[13px] text-signal hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      className="rounded-lg border border-hairline bg-surface px-3 py-1 text-xs font-medium text-ink-2 transition-colors hover:border-hairline-strong hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     >
                       Edit
                     </Link>
                   ) : null}
                 </div>
-                {description ? (
-                  <div className="flex flex-col gap-3 text-[15px] leading-6 whitespace-pre-line">
-                    {description}
-                  </div>
-                ) : (
-                  <p className="text-[15px] leading-6 text-ink-3">
-                    No brief yet. Write the goal, what is in and out of scope,
-                    and when this project is done.
-                  </p>
-                )}
+                <div className="p-6">
+                  {description ? (
+                    <div className="flex flex-col gap-3 text-[15px] leading-6 whitespace-pre-line text-ink">
+                      {description}
+                    </div>
+                  ) : (
+                    <p className="text-[15px] leading-6 text-ink-3">
+                      No brief yet. Write the goal, what is in and out of scope,
+                      and when this project is done.
+                    </p>
+                  )}
+                </div>
               </section>
+              <ProjectMilestonesAndUpdates projectId={projectId} />
               {brief?.contributors}
             </div>
           ) : null}
@@ -234,8 +281,15 @@ export const ProjectTabs: FC<Props> = ({
 
           {tab === "docs" ? <ProjectDocsList projectId={projectId} /> : null}
 
+          {tab === "discussion" ? (
+            <DiscussionPanel type="project" id={projectId} variant="full" />
+          ) : null}
+
           {tab === "activity" ? (
-            <Panel title="Activity">
+            <Panel
+              title="Activity"
+              subtitle="Recent changes, tasks, and updates in this project"
+            >
               <ActivityFeed
                 selector={{ projectId }}
                 emptyText="Nothing has happened in this project yet."
@@ -243,8 +297,10 @@ export const ProjectTabs: FC<Props> = ({
             </Panel>
           ) : null}
         </div>
-        {aside ? (
-          <aside className="flex min-w-0 flex-col gap-4">{aside}</aside>
+        {showAside ? (
+          <aside className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-1">
+            {aside}
+          </aside>
         ) : null}
       </div>
     </div>

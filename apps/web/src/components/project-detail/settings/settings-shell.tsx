@@ -1,5 +1,6 @@
 "use client";
 
+import { usePermission } from "~/src/components/permissions/permission-provider";
 import { usePageCrumb } from "~/src/components/shell/breadcrumb-context";
 import { paths } from "~/src/lib/paths";
 import {
@@ -15,6 +16,7 @@ import { cn } from "@kyren/ui/index";
 
 type Props = {
   project: {
+    id: string;
     name: string;
     slug: string;
   };
@@ -23,25 +25,42 @@ type Props = {
 
 export const SettingsShell: FC<Props> = ({ project, children }) => {
   const pathname = usePathname();
+  const resource = { projectId: project.id };
+  const canUpdate = usePermission("projects.update", resource);
+  const canView = usePermission("projects.view", resource);
+  const canArchive = usePermission("projects.archive", resource);
+  const canDelete = usePermission("projects.delete", resource);
 
   usePageCrumb(`/projects/${project.slug}`, project.name);
 
   const settingsNavItems = [
-    {
-      href: paths.projectGeneralSettings(project.slug),
-      label: "General",
-      icon: SettingsIcon,
-    },
-    {
-      href: paths.projectAccessSettings(project.slug),
-      label: "Members & access",
-      icon: UsersIcon,
-    },
-    {
-      href: paths.projectDangerSettings(project.slug),
-      label: "Danger zone",
-      icon: Trash2Icon,
-    },
+    ...(canUpdate
+      ? [
+          {
+            href: paths.projectGeneralSettings(project.slug),
+            label: "General",
+            icon: SettingsIcon,
+          },
+        ]
+      : []),
+    ...(canView
+      ? [
+          {
+            href: paths.projectAccessSettings(project.slug),
+            label: "Members & access",
+            icon: UsersIcon,
+          },
+        ]
+      : []),
+    ...(canArchive || canDelete
+      ? [
+          {
+            href: paths.projectDangerSettings(project.slug),
+            label: "Danger zone",
+            icon: Trash2Icon,
+          },
+        ]
+      : []),
   ];
 
   return (

@@ -94,16 +94,42 @@ export const GanttRow: FC<GanttRowProps> = ({
           >
             <span className="truncate pr-1 text-[10px]">{task.key}</span>
             {task.estimatePoints ? (
-              <span className="font-mono text-[9px] opacity-80 shrink-0">
+              <span
+                className={cn(
+                  "shrink-0 font-mono text-[9px]",
+                  task.status === "done"
+                    ? "text-ink-inverse"
+                    : task.isCritical
+                      ? "text-warning-text"
+                      : task.status === "in-progress"
+                        ? "text-on-signal"
+                        : "text-ink-2",
+                )}
+              >
                 {task.estimatePoints}p
               </span>
             ) : null}
           </div>
-        ) : !task.computedDue ? (
+        ) : task.computedDue ? (
+          <span
+            className={cn(
+              "flex h-full items-center px-3 font-mono text-[10px] text-ink-3",
+              task.offscreenDirection === "after" && "justify-end",
+            )}
+          >
+            {task.offscreenDirection === "before" ? "← " : ""}
+            Due{" "}
+            {task.computedDue.toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+            })}
+            {task.offscreenDirection === "after" ? " →" : ""}
+          </span>
+        ) : (
           <span className="flex h-full items-center px-3 font-mono text-[10px] text-ink-3">
             No due date
           </span>
-        ) : null}
+        )}
       </div>
     </button>
   );

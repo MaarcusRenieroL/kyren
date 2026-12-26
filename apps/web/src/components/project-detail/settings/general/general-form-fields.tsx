@@ -32,6 +32,7 @@ export const GeneralFormFields: FC<{
   project: ProjectData;
   teams: TeamOption[];
   isLoadingTeams: boolean;
+  canManageTeam: boolean;
   descriptionLength: number;
   onFieldChange: () => void;
 }> = ({
@@ -40,6 +41,7 @@ export const GeneralFormFields: FC<{
   project,
   teams,
   isLoadingTeams,
+  canManageTeam,
   descriptionLength,
   onFieldChange,
 }) => {
@@ -50,7 +52,7 @@ export const GeneralFormFields: FC<{
     );
 
   return (
-    <div className="flex max-w-[620px] flex-col gap-5">
+    <div className="flex flex-col gap-5">
       <Controller
         name="name"
         control={control}
@@ -165,7 +167,7 @@ export const GeneralFormFields: FC<{
                   field.onChange(value === "workspace" ? null : value);
                   onFieldChange();
                 }}
-                disabled={isLoadingTeams}
+                disabled={isLoadingTeams || !canManageTeam}
               >
                 <SelectTrigger
                   id="project-team"

@@ -2,6 +2,18 @@ import { useMemo } from "react";
 import type { WorkspaceTask } from "~/src/features/tasks/lib/types";
 import type { TimeBucket, TimelineScale, TimelineTask } from "./types";
 
+function isoWeekNumber(date: Date): number {
+  const target = new Date(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()),
+  );
+  const dayNum = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+  return Math.ceil(
+    ((target.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7,
+  );
+}
+
 type UseTimelineLayoutParams = {
   tasks: WorkspaceTask[];
   scale: TimelineScale;
@@ -68,7 +80,7 @@ export function useTimelineLayout({
             month: "short",
             day: "numeric",
           }),
-          subLabel: `W${i + 1}`,
+          subLabel: `W${isoWeekNumber(current)}`,
           isToday: isCurrentWeek,
         });
         current.setDate(current.getDate() + 7);
@@ -92,38 +104,47 @@ export function useTimelineLayout({
           computedDue: null,
           startPercent: null,
           widthPercent: null,
+          offscreenDirection: null,
           isCritical,
         };
       }
 
       const taskDue = new Date(task.dueAt);
       taskDue.setHours(0, 0, 0, 0);
+      const taskDueEnd = new Date(taskDue);
+      taskDueEnd.setDate(taskDueEnd.getDate() + 1);
 
       const durationDays = Math.max(1, Math.min(10, task.estimatePoints ?? 2));
-      const taskStart = new Date(taskDue);
+      const taskStart = new Date(taskDueEnd);
       taskStart.setDate(taskStart.getDate() - durationDays);
 
       const startOffsetMs = taskStart.getTime() - startDate.getTime();
-      const endOffsetMs = taskDue.getTime() - startDate.getTime();
+      const endOffsetMs = taskDueEnd.getTime() - startDate.getTime();
       const inWindow = endOffsetMs > 0 && startOffsetMs < totalMs;
+      const offscreenDirection = inWindow
+        ? null
+        : endOffsetMs <= 0
+          ? "before"
+          : "after";
 
-      const startPercent = inWindow
-        ? Math.max(0, Math.min(100, (startOffsetMs / totalMs) * 100))
+      const rawStart = inWindow
+        ? Math.max(0, Math.min(97.5, (startOffsetMs / totalMs) * 100))
         : null;
-      const endPercent = inWindow
+      const rawEnd = inWindow
         ? Math.max(0, Math.min(100, (endOffsetMs / totalMs) * 100))
         : null;
       const widthPercent =
-        startPercent !== null && endPercent !== null
-          ? Math.max(2.5, endPercent - startPercent)
+        rawStart !== null && rawEnd !== null
+          ? Math.min(100 - rawStart, Math.max(2.5, rawEnd - rawStart))
           : null;
 
       return {
         ...task,
         computedStart: taskStart,
         computedDue: taskDue,
-        startPercent,
+        startPercent: rawStart,
         widthPercent,
+        offscreenDirection,
         isCritical,
       };
     });

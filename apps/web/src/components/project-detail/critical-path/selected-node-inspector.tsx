@@ -3,112 +3,130 @@
 import { Button } from "@kyren/ui/shadcn/button";
 import type { FC } from "react";
 import Link from "next/link";
-import { ArrowRightIcon, CheckCircle2Icon, ClockIcon } from "lucide-react";
+import {
+  ArrowRightIcon,
+  CheckCircle2Icon,
+  ClockIcon,
+  GitBranchIcon,
+} from "lucide-react";
 import { paths } from "~/src/lib/paths";
 import type { Edge } from "./types";
 
 type SelectedNodeInspectorProps = {
   selectedKey: string;
   relatedEdges: Edge[];
+  nodeTitleByKey?: Map<string, string>;
   onClear: () => void;
 };
 
 export const SelectedNodeInspector: FC<SelectedNodeInspectorProps> = ({
   selectedKey,
   relatedEdges,
+  nodeTitleByKey,
   onClear,
 }) => {
+  const blockers = relatedEdges.filter((e) => e.targetKey === selectedKey);
+  const dependents = relatedEdges.filter((e) => e.sourceKey === selectedKey);
+
   return (
-    <div className="tile p-4 flex flex-col gap-3 motion-safe:animate-fade-up">
-      <div className="flex items-center justify-between">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-3">
-          Dependency Inspection:{" "}
-          <span className="text-ink font-mono">{selectedKey}</span>
-        </h4>
-        <Button
-          variant="custom"
-          type="button"
-          onClick={onClear}
-          className="text-xs text-ink-3 hover:text-ink cursor-pointer"
-        >
-          Clear selection
+    <section className="overflow-hidden rounded-2xl border border-hairline bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)] motion-safe:animate-fade-up">
+      <div className="flex items-center justify-between gap-3 border-b border-hairline/60 bg-sunken/35 px-5 py-3">
+        <div className="flex items-center gap-2">
+          <GitBranchIcon className="size-4 text-ink-3" aria-hidden="true" />
+          <h4 className="text-xs font-semibold text-ink">
+            Dependencies for{" "}
+            <span className="font-mono text-signal">{selectedKey}</span>
+          </h4>
+        </div>
+        <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+          Clear
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {/* Direct Blockers */}
-        <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-sunken/40 p-3">
-          <span className="text-[11px] font-medium text-ink-3">
-            Blocked by (must finish before {selectedKey}):
+      <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+        <div className="flex flex-col gap-2 rounded-xl border border-hairline bg-sunken/35 p-3.5">
+          <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-ink-3 uppercase">
+            Blocked by ({blockers.length})
           </span>
-          {relatedEdges.filter((e) => e.targetKey === selectedKey).length ===
-          0 ? (
-            <p className="text-xs text-ink-3 italic">
+          {blockers.length === 0 ? (
+            <p className="text-xs text-ink-3">
               No blockers — ready to proceed.
             </p>
           ) : (
-            relatedEdges
-              .filter((e) => e.targetKey === selectedKey)
-              .map((e) => (
+            <div className="flex flex-col divide-y divide-hairline/60">
+              {blockers.map((e) => (
                 <div
                   key={e.sourceKey}
-                  className="flex items-center justify-between text-xs py-0.5"
+                  className="flex items-center justify-between gap-2 py-1.5 text-xs first:pt-0 last:pb-0"
                 >
                   <Link
                     href={paths.task(e.sourceKey)}
-                    className="font-mono text-signal hover:underline"
+                    className="flex min-w-0 items-center gap-2 text-ink hover:underline"
                   >
-                    {e.sourceKey}
+                    <span className="shrink-0 font-mono text-signal">
+                      {e.sourceKey}
+                    </span>
+                    {nodeTitleByKey?.get(e.sourceKey) ? (
+                      <span className="truncate text-ink-2">
+                        {nodeTitleByKey.get(e.sourceKey)}
+                      </span>
+                    ) : null}
                   </Link>
-                  <span className="flex items-center gap-1 text-[11px] text-ink-3">
+                  <span className="shrink-0 text-[11px]">
                     {e.isBlockerDone ? (
-                      <span className="inline-flex items-center gap-1 text-success-text font-mono font-medium">
+                      <span className="inline-flex items-center gap-1 font-mono font-medium text-success-text">
                         <CheckCircle2Icon className="size-3" /> Resolved
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-warning-text font-mono font-medium">
-                        <ClockIcon className="size-3" /> Incomplete
+                      <span className="inline-flex items-center gap-1 font-mono font-medium text-warning-text">
+                        <ClockIcon className="size-3" /> Open
                       </span>
                     )}
                   </span>
                 </div>
-              ))
+              ))}
+            </div>
           )}
         </div>
 
-        {/* Direct Dependents */}
-        <div className="flex flex-col gap-1.5 rounded-xl border border-hairline bg-sunken/40 p-3">
-          <span className="text-[11px] font-medium text-ink-3">
-            Blocks (waiting on {selectedKey}):
+        <div className="flex flex-col gap-2 rounded-xl border border-hairline bg-sunken/35 p-3.5">
+          <span className="font-mono text-[11px] font-medium tracking-[0.04em] text-ink-3 uppercase">
+            Blocks ({dependents.length})
           </span>
-          {relatedEdges.filter((e) => e.sourceKey === selectedKey).length ===
-          0 ? (
-            <p className="text-xs text-ink-3 italic">
+          {dependents.length === 0 ? (
+            <p className="text-xs text-ink-3">
               Does not block any downstream tasks.
             </p>
           ) : (
-            relatedEdges
-              .filter((e) => e.sourceKey === selectedKey)
-              .map((e) => (
+            <div className="flex flex-col divide-y divide-hairline/60">
+              {dependents.map((e) => (
                 <div
                   key={e.targetKey}
-                  className="flex items-center justify-between text-xs py-0.5"
+                  className="flex items-center justify-between gap-2 py-1.5 text-xs first:pt-0 last:pb-0"
                 >
                   <Link
                     href={paths.task(e.targetKey)}
-                    className="font-mono text-signal hover:underline"
+                    className="flex min-w-0 items-center gap-2 text-ink hover:underline"
                   >
-                    {e.targetKey}
+                    <span className="shrink-0 font-mono text-signal">
+                      {e.targetKey}
+                    </span>
+                    {nodeTitleByKey?.get(e.targetKey) ? (
+                      <span className="truncate text-ink-2">
+                        {nodeTitleByKey.get(e.targetKey)}
+                      </span>
+                    ) : null}
                   </Link>
-                  <span className="flex items-center gap-1 text-[11px] text-ink-3 font-mono">
+                  <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] text-ink-3">
                     <ArrowRightIcon className="size-3 text-ink-3" />
                     {e.isBlockedDone ? "Done" : "Waiting"}
                   </span>
                 </div>
-              ))
+              ))}
+            </div>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
 };
