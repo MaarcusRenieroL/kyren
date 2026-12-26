@@ -2,6 +2,7 @@ import {
   and,
   eq,
   inArray,
+  isNotNull,
   isNull,
   lt,
   notInArray,
@@ -11,11 +12,16 @@ import {
 import {
   chatAttachments,
   chatChannels,
+  chatEmojis,
   chatMessages,
   files,
   legalHolds,
+  mailAttachments,
   retentionPolicies,
+  runningTimers,
+  tasks,
   tickets,
+  workLinks,
 } from "@kyren/db/schema";
 
 import type { db as database } from "@kyren/db";
@@ -65,7 +71,10 @@ async function retireAttachmentsForMessages(
     .where(
       and(
         inArray(files.id, fileIds),
+        eq(files.source, "chat"),
         isNull(files.deletedAt),
+        sql`not exists (select 1 from ${chatEmojis} where ${chatEmojis.fileId} = ${files.id})`,
+        sql`not exists (select 1 from ${mailAttachments} where ${mailAttachments.fileId} = ${files.id})`,
         sql`not exists (
           select 1 from ${chatAttachments}
           where ${chatAttachments.fileId} = ${files.id}
@@ -76,6 +85,97 @@ async function retireAttachmentsForMessages(
         )`,
       ),
     );
+}
+
+const PURGE_BATCH_SIZE = 1000;
+
+async function purgeMessagesWhere(
+  db: Db,
+  scope: ReturnType<typeof eq>,
+  cutoff: Date,
+  now: Date,
+) {
+  let total = 0;
+
+  // Pass 1: purge expired unpinned thread replies first so parent deletion
+  // never cascade-deletes pinned/unexpired replies or orphans attachments.
+  for (;;) {
+    const deleted = await db.transaction(async (tx) => {
+      const expired = await tx
+        .select({ id: chatMessages.id })
+        .from(chatMessages)
+        .where(
+          and(
+            scope,
+            isNotNull(chatMessages.parentId),
+            isNull(chatMessages.pinnedAt),
+            lt(chatMessages.createdAt, cutoff),
+          ),
+        )
+        .limit(PURGE_BATCH_SIZE)
+        .for("update");
+
+      if (!expired.length) return 0;
+
+      const ids = expired.map((row) => row.id);
+      await retireAttachmentsForMessages(tx as unknown as Db, ids, now);
+
+      const rows = await tx
+        .delete(chatMessages)
+        .where(
+          and(inArray(chatMessages.id, ids), isNull(chatMessages.pinnedAt)),
+        )
+        .returning({ id: chatMessages.id });
+
+      return rows.length;
+    });
+
+    total += deleted;
+    if (deleted < PURGE_BATCH_SIZE) break;
+  }
+
+  // Pass 2: purge expired unpinned root messages that have no remaining replies.
+  for (;;) {
+    const deleted = await db.transaction(async (tx) => {
+      const expired = await tx
+        .select({ id: chatMessages.id })
+        .from(chatMessages)
+        .where(
+          and(
+            scope,
+            isNull(chatMessages.parentId),
+            isNull(chatMessages.pinnedAt),
+            lt(chatMessages.createdAt, cutoff),
+            sql`not exists (select 1 from ${chatMessages} reply where reply."parentId" = ${chatMessages.id})`,
+          ),
+        )
+        .limit(PURGE_BATCH_SIZE)
+        .for("update");
+
+      if (!expired.length) return 0;
+
+      const ids = expired.map((row) => row.id);
+      await retireAttachmentsForMessages(tx as unknown as Db, ids, now);
+
+      const rows = await tx
+        .delete(chatMessages)
+        .where(
+          and(
+            inArray(chatMessages.id, ids),
+            isNull(chatMessages.pinnedAt),
+            sql`not exists (select 1 from ${chatMessages} reply where reply."parentId" = ${chatMessages.id})`,
+          ),
+        )
+        .returning({ id: chatMessages.id });
+
+      return rows.length;
+    });
+
+    total += deleted;
+    if (deleted < PURGE_BATCH_SIZE) break;
+  }
+
+  return total;
 }
 
 /** Deletes messages past a channel's retention window (pins are kept). */
@@ -94,28 +194,12 @@ export async function purgeExpired(db: Db, now = new Date()) {
 
   for (const channel of channels) {
     const cutoff = new Date(now.getTime() - (channel.days ?? 0) * DAY);
-    const expired = await db
-      .select({ id: chatMessages.id })
-      .from(chatMessages)
-      .where(
-        and(
-          eq(chatMessages.channelId, channel.id),
-          isNull(chatMessages.pinnedAt),
-          lt(chatMessages.createdAt, cutoff),
-        ),
-      );
-
-    if (!expired.length) continue;
-
-    const ids = expired.map((row) => row.id);
-    await retireAttachmentsForMessages(db, ids, now);
-
-    const rows = await db
-      .delete(chatMessages)
-      .where(inArray(chatMessages.id, ids))
-      .returning({ id: chatMessages.id });
-
-    removed += rows.length;
+    removed += await purgeMessagesWhere(
+      db,
+      eq(chatMessages.channelId, channel.id),
+      cutoff,
+      now,
+    );
   }
 
   return removed;
@@ -142,28 +226,12 @@ export async function applyRetention(db: Db, now = new Date()) {
     const cutoff = new Date(now.getTime() - policy.days * DAY);
 
     if (policy.dataType === "chat_messages") {
-      const expired = await db
-        .select({ id: chatMessages.id })
-        .from(chatMessages)
-        .where(
-          and(
-            eq(chatMessages.organizationId, policy.organizationId),
-            isNull(chatMessages.pinnedAt),
-            lt(chatMessages.createdAt, cutoff),
-          ),
-        );
-
-      if (expired.length) {
-        const ids = expired.map((row) => row.id);
-        await retireAttachmentsForMessages(db, ids, now);
-
-        const rows = await db
-          .delete(chatMessages)
-          .where(inArray(chatMessages.id, ids))
-          .returning({ id: chatMessages.id });
-
-        chat += rows.length;
-      }
+      chat += await purgeMessagesWhere(
+        db,
+        eq(chatMessages.organizationId, policy.organizationId),
+        cutoff,
+        now,
+      );
     }
 
     if (policy.dataType === "closed_tickets") {
@@ -186,9 +254,59 @@ export async function applyRetention(db: Db, now = new Date()) {
   }
 
   const channelWindows = await purgeExpired(db, now);
+  const deletedTasks = await purgeExpiredDeletedTasks(db, held, now);
 
   return {
     chatMessages: chat + channelWindows,
     closedTickets,
+    deletedTasks,
   };
+}
+
+const TASK_TRASH_RETENTION_DAYS = 30;
+
+async function purgeExpiredDeletedTasks(db: Db, held: string[], now: Date) {
+  const cutoff = new Date(now.getTime() - TASK_TRASH_RETENTION_DAYS * DAY);
+  let total = 0;
+
+  for (;;) {
+    const expired = await db
+      .select({ id: tasks.id, organizationId: tasks.organizationId })
+      .from(tasks)
+      .where(
+        and(
+          isNotNull(tasks.deletedAt),
+          lt(tasks.deletedAt, cutoff),
+          held.length ? notInArray(tasks.organizationId, held) : undefined,
+        ),
+      )
+      .limit(PURGE_BATCH_SIZE);
+
+    if (!expired.length) break;
+
+    const ids = expired.map((row) => row.id);
+    await db.transaction(async (tx) => {
+      await tx.delete(runningTimers).where(inArray(runningTimers.taskId, ids));
+      await tx
+        .delete(workLinks)
+        .where(
+          or(
+            and(
+              eq(workLinks.sourceType, "task"),
+              inArray(workLinks.sourceId, ids),
+            ),
+            and(
+              eq(workLinks.targetType, "task"),
+              inArray(workLinks.targetId, ids),
+            ),
+          ),
+        );
+      await tx.delete(tasks).where(inArray(tasks.id, ids));
+    });
+
+    total += ids.length;
+    if (ids.length < PURGE_BATCH_SIZE) break;
+  }
+
+  return total;
 }

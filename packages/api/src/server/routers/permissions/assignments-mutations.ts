@@ -1,19 +1,23 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq } from "@kyren/db/drizzle";
-import { roleAssignments, teams } from "@kyren/db/schema";
+import { members, roleAssignments, teamMembers, teams } from "@kyren/db/schema";
 import { z } from "zod";
 
 import { assertHoldsAll } from "../../access";
 import { invalidatePermissionCache } from "../../permissions";
 import { assertAnyPermission, protectedProcedure } from "../../trpc";
+import { assertMayModifyUser, assertTeamLeadBounds } from "./guards";
+import { describeAssignment, loadRole, resolveScope } from "./helpers";
 import {
-  assertMayModifyUser,
-  assertTeamLeadBounds,
-  describeAssignment,
-  loadRole,
-  resolveScope,
-} from "./helpers";
-import { assignKeys, conflict, notFound, scopeSchema, uuid } from "./types";
+  assignKeys,
+  baseRank,
+  conflict,
+  forbidden,
+  notFound,
+  rankOf,
+  scopeSchema,
+  uuid,
+} from "./types";
 
 export const assignmentMutationProcedures = {
   assign: protectedProcedure
@@ -193,6 +197,32 @@ export const assignmentMutationProcedures = {
 
       if (assignment.principalType === "user") {
         await assertMayModifyUser(ctx, assignment.principalId);
+      } else {
+        const caller = await ctx.permissions.snapshot();
+        if (rankOf(caller.baseRole) < baseRank.owner) {
+          const teamRows = await ctx.db
+            .select({ role: members.role, userId: members.userId })
+            .from(teamMembers)
+            .innerJoin(members, eq(members.id, teamMembers.memberId))
+            .where(
+              and(
+                eq(teamMembers.organizationId, ctx.activeOrganization.id),
+                eq(teamMembers.teamId, assignment.principalId),
+              ),
+            );
+
+          if (
+            teamRows.some(
+              (row) =>
+                row.userId !== ctx.user.id &&
+                rankOf(row.role) >= baseRank.admin,
+            )
+          ) {
+            throw forbidden(
+              "Only an owner can remove a role from a team that includes an admin or owner.",
+            );
+          }
+        }
       }
 
       await assertHoldsAll(ctx.permissions, role.permissions, resource);

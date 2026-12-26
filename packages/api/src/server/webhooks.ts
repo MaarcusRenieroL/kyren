@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-import { and, asc, eq, lte, sql } from "@kyren/db/drizzle";
+import { and, asc, eq, inArray, lte, sql } from "@kyren/db/drizzle";
 import type { db as Database } from "@kyren/db";
 import {
   webhookDeliveries,
@@ -9,6 +9,7 @@ import {
 } from "@kyren/db/schema";
 
 import { postSafely } from "./chat-unfurl";
+import { runWithConcurrency } from "./resilience";
 
 type Handle = Pick<typeof Database, "select" | "insert"> &
   Partial<Pick<typeof Database, "transaction">>;
@@ -126,39 +127,52 @@ export async function deliverDueWebhooks(
   let delivered = 0;
   let failed = 0;
 
-  for (const { id } of due) {
-    const attemptNow = options.now ?? new Date();
-    const [claimed] = await db
-      .update(webhookDeliveries)
-      .set({ nextAttemptAt: new Date(attemptNow.getTime() + 5 * 60_000) })
-      .where(
-        and(
-          eq(webhookDeliveries.id, id),
-          eq(webhookDeliveries.status, "pending"),
-          lte(webhookDeliveries.nextAttemptAt, attemptNow),
+  if (due.length === 0) {
+    return { delivered, failed };
+  }
+
+  const attemptNow = options.now ?? new Date();
+  const leaseUntil = new Date(attemptNow.getTime() + 5 * 60_000);
+  const claimed = await db
+    .update(webhookDeliveries)
+    .set({ nextAttemptAt: leaseUntil })
+    .where(
+      and(
+        inArray(
+          webhookDeliveries.id,
+          due.map((row) => row.id),
         ),
-      )
-      .returning();
+        eq(webhookDeliveries.status, "pending"),
+        lte(webhookDeliveries.nextAttemptAt, attemptNow),
+      ),
+    )
+    .returning();
 
-    if (!claimed) continue;
+  if (claimed.length === 0) {
+    return { delivered, failed };
+  }
 
-    const [endpoint] = await db
-      .select()
-      .from(webhookEndpoints)
-      .where(eq(webhookEndpoints.id, claimed.endpointId))
-      .limit(1);
+  const endpointIds = [...new Set(claimed.map((c) => c.endpointId))];
+  const endpointRows = await db
+    .select()
+    .from(webhookEndpoints)
+    .where(inArray(webhookEndpoints.id, endpointIds));
+  const endpointsById = new Map(endpointRows.map((ep) => [ep.id, ep]));
+
+  await runWithConcurrency(claimed, 5, async (item) => {
+    const endpoint = endpointsById.get(item.endpointId);
 
     if (!endpoint || !endpoint.enabled) {
       await db
         .update(webhookDeliveries)
         .set({ status: "failed", lastError: "Endpoint removed or turned off." })
-        .where(eq(webhookDeliveries.id, id));
-      continue;
+        .where(eq(webhookDeliveries.id, item.id));
+      return;
     }
 
-    const body = JSON.stringify(claimed.payload);
+    const body = JSON.stringify(item.payload);
     const timestamp = Math.floor(attemptNow.getTime() / 1000);
-    const attempts = claimed.attempts + 1;
+    const attempts = item.attempts + 1;
     let status: number | null = null;
     let error: string | null = null;
 
@@ -166,8 +180,8 @@ export async function deliverDueWebhooks(
       status = await send(endpoint.url, body, {
         "content-type": "application/json",
         "user-agent": "Kyren-Webhooks/1.0",
-        "x-kyren-event": claimed.event,
-        "x-kyren-delivery": claimed.id,
+        "x-kyren-event": item.event,
+        "x-kyren-delivery": item.id,
         "x-kyren-signature": `t=${timestamp},${signWebhook(endpoint.secret, timestamp, body)}`,
       });
     } catch (caught) {
@@ -184,9 +198,9 @@ export async function deliverDueWebhooks(
           lastError: null,
           deliveredAt: new Date(),
         })
-        .where(eq(webhookDeliveries.id, id));
+        .where(eq(webhookDeliveries.id, item.id));
       delivered += 1;
-      continue;
+      return;
     }
 
     const exhausted = attempts >= maxAttempts;
@@ -202,9 +216,9 @@ export async function deliverDueWebhooks(
           attemptNow.getTime() + (backoffMinutes[attempts - 1] ?? 360) * 60_000,
         ),
       })
-      .where(eq(webhookDeliveries.id, id));
+      .where(eq(webhookDeliveries.id, item.id));
     failed += 1;
-  }
+  });
 
   return { delivered, failed };
 }

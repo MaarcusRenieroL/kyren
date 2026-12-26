@@ -80,23 +80,31 @@ export const organizationRouter = router({
         });
       }
 
-      await db
-        .update(organizations)
-        .set({ requireTwoFactor: input.required })
-        .where(eq(organizations.id, activeOrganization.id));
-      forgetTwoFactorPolicy(activeOrganization.id);
+      await db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({ requireTwoFactor: organizations.requireTwoFactor })
+          .from(organizations)
+          .where(eq(organizations.id, activeOrganization.id))
+          .limit(1);
 
-      await ctx.audit.record(db, {
-        action: "org.updated",
-        target: { id: activeOrganization.id, label: activeOrganization.name },
-        changes: [
-          {
-            field: "requireTwoFactor",
-            from: String(!input.required),
-            to: String(input.required),
-          },
-        ],
+        await tx
+          .update(organizations)
+          .set({ requireTwoFactor: input.required })
+          .where(eq(organizations.id, activeOrganization.id));
+
+        await ctx.audit.record(tx, {
+          action: "org.updated",
+          target: { id: activeOrganization.id, label: activeOrganization.name },
+          changes: [
+            {
+              field: "requireTwoFactor",
+              from: String(before?.requireTwoFactor ?? !input.required),
+              to: String(input.required),
+            },
+          ],
+        });
       });
+      forgetTwoFactorPolicy(activeOrganization.id);
 
       return { required: input.required };
     }),
@@ -112,21 +120,29 @@ export const organizationRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { db, activeOrganization } = ctx;
 
-      await db
-        .update(organizations)
-        .set({ aiEnabled: input.enabled })
-        .where(eq(organizations.id, activeOrganization.id));
+      await db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({ aiEnabled: organizations.aiEnabled })
+          .from(organizations)
+          .where(eq(organizations.id, activeOrganization.id))
+          .limit(1);
 
-      await ctx.audit.record(db, {
-        action: "org.updated",
-        target: { id: activeOrganization.id, label: activeOrganization.name },
-        changes: [
-          {
-            field: "aiEnabled",
-            from: String(!input.enabled),
-            to: String(input.enabled),
-          },
-        ],
+        await tx
+          .update(organizations)
+          .set({ aiEnabled: input.enabled })
+          .where(eq(organizations.id, activeOrganization.id));
+
+        await ctx.audit.record(tx, {
+          action: "org.updated",
+          target: { id: activeOrganization.id, label: activeOrganization.name },
+          changes: [
+            {
+              field: "aiEnabled",
+              from: String(before?.aiEnabled ?? !input.enabled),
+              to: String(input.enabled),
+            },
+          ],
+        });
       });
 
       return { enabled: input.enabled };

@@ -21,12 +21,6 @@ import { loadProjectById } from "../../resources";
 import { type OrganizationContext } from "../../trpc";
 import { notFound, scopeSchema } from "./types";
 
-export {
-  assertMayModifyUser,
-  assertOwnerForAdminRole,
-  assertTeamLeadBounds,
-} from "./guards";
-
 /** Rejects unknown keys, owner-only keys and keys the scope cannot hold. */
 export function validatePermissionKeys(
   scope: z.infer<typeof scopeSchema>,
@@ -79,7 +73,10 @@ export async function loadRole(ctx: OrganizationContext, id: string) {
   return role;
 }
 
-export async function assignmentCount(ctx: OrganizationContext, roleId: string) {
+export async function assignmentCount(
+  ctx: OrganizationContext,
+  roleId: string,
+) {
   const [row] = await ctx.db
     .select({ count: count() })
     .from(roleAssignments)

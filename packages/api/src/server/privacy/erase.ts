@@ -6,13 +6,22 @@ import {
   chatMessages,
   docComments,
   docs,
+  employeeBankDetails,
   employees,
+  favorites,
+  hrChecklists,
+  keyResultCheckIns,
   leaveRequests,
   meetingAttendees,
   members,
+  notificationPreferences,
+  notificationReads,
+  payslips,
+  runningTimers,
   sessions,
   taskComments,
   taskTimeLogs,
+  taskViews,
   tasks,
   ticketMessages,
   tickets,
@@ -107,6 +116,14 @@ export async function eraseMember(
         .set({ body: REMOVED })
         .where(eq(taskComments.authorMemberId, memberId));
       await tx
+        .update(taskTimeLogs)
+        .set({ note: REMOVED })
+        .where(eq(taskTimeLogs.memberId, memberId));
+      await tx
+        .update(keyResultCheckIns)
+        .set({ note: REMOVED })
+        .where(eq(keyResultCheckIns.memberId, memberId));
+      await tx
         .update(docComments)
         .set({ body: REMOVED })
         .where(eq(docComments.authorMemberId, memberId));
@@ -146,10 +163,76 @@ export async function eraseMember(
         .update(leaveRequests)
         .set({ note: null })
         .where(eq(leaveRequests.employeeId, employee.id));
+      await tx
+        .delete(hrChecklists)
+        .where(
+          and(
+            eq(hrChecklists.employeeId, employee.id),
+            eq(hrChecklists.organizationId, organizationId),
+          ),
+        );
+      await tx
+        .delete(employeeBankDetails)
+        .where(
+          and(
+            eq(employeeBankDetails.employeeId, employee.id),
+            eq(employeeBankDetails.organizationId, organizationId),
+          ),
+        );
+      await tx
+        .update(payslips)
+        .set({ employeeName: "Former employee" })
+        .where(
+          and(
+            eq(payslips.employeeId, employee.id),
+            eq(payslips.organizationId, organizationId),
+          ),
+        );
     }
 
     // Roles, overrides, teams and API keys given in this organization go
     // too, or they would come back if the person were invited again.
+    await tx
+      .delete(runningTimers)
+      .where(
+        and(
+          eq(runningTimers.organizationId, organizationId),
+          eq(runningTimers.userId, row.userId),
+        ),
+      );
+    await tx
+      .delete(taskViews)
+      .where(
+        and(
+          eq(taskViews.organizationId, organizationId),
+          eq(taskViews.ownerUserId, row.userId),
+        ),
+      );
+    await tx
+      .delete(favorites)
+      .where(
+        and(
+          eq(favorites.organizationId, organizationId),
+          eq(favorites.userId, row.userId),
+        ),
+      );
+    await tx
+      .delete(notificationPreferences)
+      .where(
+        and(
+          eq(notificationPreferences.organizationId, organizationId),
+          eq(notificationPreferences.userId, row.userId),
+        ),
+      );
+    await tx
+      .delete(notificationReads)
+      .where(
+        and(
+          eq(notificationReads.organizationId, organizationId),
+          eq(notificationReads.userId, row.userId),
+        ),
+      );
+
     await removeMemberAccess(
       tx as unknown as Parameters<typeof removeMemberAccess>[0],
       organizationId,

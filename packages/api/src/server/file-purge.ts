@@ -14,6 +14,7 @@ import {
   chatEmojis,
   chatMessages,
   files,
+  legalHolds,
   mailAttachments,
 } from "@kyren/db/schema";
 
@@ -69,11 +70,35 @@ export async function purgeDeletedFiles(
 
   for (const file of due) {
     try {
-      await db.transaction(async (tx) => {
-        await tx.delete(files).where(eq(files.id, file.id));
-        await options.removeFiles!([file.key]);
+      const didRemove = await db.transaction(async (tx) => {
+        const [locked] = await tx
+          .select({ id: files.id, key: files.storageKey })
+          .from(files)
+          .where(
+            and(
+              eq(files.id, file.id),
+              isNotNull(files.deletedAt),
+              lt(files.deletedAt, cutoff),
+              sql`not exists (select 1 from ${legalHolds} where ${legalHolds.organizationId} = ${files.organizationId})`,
+              sql`not exists (select 1 from ${chatEmojis} where ${chatEmojis.fileId} = ${files.id})`,
+              sql`not exists (
+                select 1 from ${chatAttachments}
+                join ${chatMessages} on ${chatMessages.id} = ${chatAttachments.messageId}
+                where ${chatAttachments.fileId} = ${files.id} and ${chatMessages.deletedAt} is null
+              )`,
+              sql`not exists (select 1 from ${mailAttachments} where ${mailAttachments.fileId} = ${files.id})`,
+            ),
+          )
+          .limit(1)
+          .for("update", { skipLocked: true });
+
+        if (!locked) return false;
+
+        await tx.delete(files).where(eq(files.id, locked.id));
+        await options.removeFiles!([locked.key]);
+        return true;
       });
-      removed += 1;
+      if (didRemove) removed += 1;
     } catch (error) {
       await reportError("purge-deleted-files", error);
     }

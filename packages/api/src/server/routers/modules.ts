@@ -3,7 +3,7 @@ import { organizationModules } from "@kyren/db/schema";
 import { canDisable, canEnable, getModule, listModules } from "@kyren/modules";
 import { z } from "zod";
 
-import { loadEnabledModules } from "../modules";
+import { invalidateEnabledModulesCache, loadEnabledModules } from "../modules";
 import { permissionProcedure, router } from "../trpc";
 
 const setEnabledSchema = z.object({
@@ -109,6 +109,8 @@ export const modulesRouter = router({
           target: { id: manifest.id, label: manifest.name },
         });
       });
+
+      await invalidateEnabledModulesCache(activeOrganization.id);
 
       return { moduleId: manifest.id, enabled: input.enabled };
     }),

@@ -46,6 +46,40 @@ async function limitInvitationEmail(ctx: OrganizationContext, email: string) {
   });
 }
 
+/** A seat ceiling set by a platform operator counts members and open invitations. */
+async function assertSeatLimit(
+  db: OrganizationContext["db"],
+  organizationId: string,
+  includeNewInvite: boolean,
+) {
+  const { members: seats } = await organizationLimits(db, organizationId);
+
+  if (!seats) return;
+
+  const [joined] = await db
+    .select({ value: count() })
+    .from(members)
+    .where(eq(members.organizationId, organizationId));
+  const [waiting] = await db
+    .select({ value: count() })
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.organizationId, organizationId),
+        eq(invitations.status, "pending"),
+      ),
+    );
+
+  const total = (joined?.value ?? 0) + (waiting?.value ?? 0);
+
+  if (includeNewInvite ? total >= seats : total > seats) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: `Your plan allows ${seats} members. Contact support to add more.`,
+    });
+  }
+}
+
 export const invitationRouter = router({
   list: permissionProcedure("invitations.view").query(async ({ ctx }) => {
     return ctx.db
@@ -78,35 +112,7 @@ export const invitationRouter = router({
 
       await assertMayGrantRole(ctx, input.role);
       await limitInvitationEmail(ctx, input.email);
-
-      // A seat ceiling set by a platform operator counts members and open invitations.
-      const { members: seats } = await organizationLimits(
-        db,
-        activeOrganization.id,
-      );
-
-      if (seats) {
-        const [joined] = await db
-          .select({ value: count() })
-          .from(members)
-          .where(eq(members.organizationId, activeOrganization.id));
-        const [waiting] = await db
-          .select({ value: count() })
-          .from(invitations)
-          .where(
-            and(
-              eq(invitations.organizationId, activeOrganization.id),
-              eq(invitations.status, "pending"),
-            ),
-          );
-
-        if ((joined?.value ?? 0) + (waiting?.value ?? 0) >= seats) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: `Your plan allows ${seats} members. Contact support to add more.`,
-          });
-        }
-      }
+      await assertSeatLimit(db, activeOrganization.id, true);
 
       const invitation = await callAuth(() =>
         auth.api.createInvitation({
@@ -162,10 +168,18 @@ export const invitationRouter = router({
         });
       }
 
+      if (invitation.expiresAt && invitation.expiresAt.getTime() < Date.now()) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "This invitation has expired. Send a new one instead.",
+        });
+      }
+
       await limitInvitationEmail(ctx, invitation.email);
 
       // Resending hands out the role again, so the same rule as inviting.
       await assertMayGrantRole(ctx, invitation.role);
+      await assertSeatLimit(db, activeOrganization.id, false);
 
       const resent = await callAuth(() =>
         auth.api.createInvitation({

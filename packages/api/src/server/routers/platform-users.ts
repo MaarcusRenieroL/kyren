@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { auth } from "@kyren/auth";
-import { eq, ilike, or } from "@kyren/db/drizzle";
+import { eq, ilike, inArray, or, sql } from "@kyren/db/drizzle";
 import {
   members,
   organizations,
@@ -53,11 +53,13 @@ export const platformUsersRouter = router({
         )
         .orderBy(users.email)
         .limit(20);
-      const result = [];
+      if (found.length === 0) return [];
 
-      for (const user of found) {
-        const memberships = await ctx.db
+      const userIds = found.map((user) => user.id);
+      const [allMemberships, sessionCounts] = await Promise.all([
+        ctx.db
           .select({
+            userId: members.userId,
             organizationId: organizations.id,
             organizationName: organizations.name,
             role: members.role,
@@ -67,16 +69,46 @@ export const platformUsersRouter = router({
             organizations,
             eq(organizations.id, members.organizationId),
           )
-          .where(eq(members.userId, user.id));
-        const live = await ctx.db
-          .select({ id: sessions.id })
+          .where(inArray(members.userId, userIds)),
+        ctx.db
+          .select({
+            userId: sessions.userId,
+            count: sql<number>`count(*)::int`,
+          })
           .from(sessions)
-          .where(eq(sessions.userId, user.id));
+          .where(inArray(sessions.userId, userIds))
+          .groupBy(sessions.userId),
+      ]);
 
-        result.push({ ...user, memberships, sessions: live.length });
+      const membershipsByUser = new Map<
+        string,
+        Array<{
+          organizationId: string;
+          organizationName: string;
+          role: string;
+        }>
+      >();
+
+      for (const row of allMemberships) {
+        const list = membershipsByUser.get(row.userId) ?? [];
+
+        list.push({
+          organizationId: row.organizationId,
+          organizationName: row.organizationName,
+          role: row.role,
+        });
+        membershipsByUser.set(row.userId, list);
       }
 
-      return result;
+      const sessionsByUser = new Map(
+        sessionCounts.map((row) => [row.userId, row.count]),
+      );
+
+      return found.map((user) => ({
+        ...user,
+        memberships: membershipsByUser.get(user.id) ?? [],
+        sessions: sessionsByUser.get(user.id) ?? 0,
+      }));
     }),
 
   /** Ends every session of the user, wherever they are signed in. */

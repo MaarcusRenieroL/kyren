@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, asc, eq } from "@kyren/db/drizzle";
+import { and, asc, eq, sql } from "@kyren/db/drizzle";
 import { ipAllowlist, organizations } from "@kyren/db/schema";
 import { z } from "zod";
 
@@ -29,7 +29,8 @@ export const ipAccessRouter = router({
       })
       .from(ipAllowlist)
       .where(eq(ipAllowlist.organizationId, organizationId))
-      .orderBy(asc(ipAllowlist.createdAt));
+      .orderBy(asc(ipAllowlist.createdAt))
+      .limit(500);
     const [org] = await ctx.db
       .select({ enabled: organizations.ipAllowlistEnabled })
       .from(organizations)
@@ -57,35 +58,67 @@ export const ipAccessRouter = router({
         label: z.string().trim().max(80).default(""),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      ctx.db.transaction(async (tx) => {
-        const [row] = await tx
+    .mutation(async ({ ctx, input }) => {
+      const organizationId = ctx.activeOrganization.id;
+      const row = await ctx.db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select({ id: ipAllowlist.id })
+          .from(ipAllowlist)
+          .where(
+            and(
+              eq(ipAllowlist.organizationId, organizationId),
+              eq(ipAllowlist.cidr, input.cidr),
+            ),
+          )
+          .limit(1);
+
+        if (existing) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "That address or range is already in the allowlist.",
+          });
+        }
+
+        const [inserted] = await tx
           .insert(ipAllowlist)
           .values({
-            organizationId: ctx.activeOrganization.id,
+            organizationId,
             cidr: input.cidr,
             label: input.label,
           })
           .returning();
 
+        if (!inserted) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not save allowlist entry.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "ipaccess.changed",
           target: {
-            id: ctx.activeOrganization.id,
+            id: organizationId,
             label: `added ${input.cidr}`,
           },
         });
-        forgetIpPolicy(ctx.activeOrganization.id);
 
-        return row!;
-      }),
-    ),
+        return inserted;
+      });
+
+      forgetIpPolicy(organizationId);
+      return row;
+    }),
 
   remove: procedure(["ipaccess.changed"])
     .input(z.object({ id: z.string().uuid() }))
-    .mutation(({ ctx, input }) =>
-      ctx.db.transaction(async (tx) => {
-        const organizationId = ctx.activeOrganization.id;
+    .mutation(async ({ ctx, input }) => {
+      const organizationId = ctx.activeOrganization.id;
+      await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 43))`,
+        );
+
         const entries = await tx
           .select()
           .from(ipAllowlist)
@@ -120,18 +153,21 @@ export const ipAccessRouter = router({
           action: "ipaccess.changed",
           target: { id: organizationId, label: `removed ${target.cidr}` },
         });
-        forgetIpPolicy(organizationId);
+      });
 
-        return { ok: true };
-      }),
-    ),
+      forgetIpPolicy(organizationId);
+      return { ok: true };
+    }),
 
   /** Switches the allow-list on or off. Turning it on needs the caller's own address in it. */
   setEnabled: procedure(["ipaccess.changed"])
     .input(z.object({ enabled: z.boolean() }))
-    .mutation(({ ctx, input }) =>
-      ctx.db.transaction(async (tx) => {
-        const organizationId = ctx.activeOrganization.id;
+    .mutation(async ({ ctx, input }) => {
+      const organizationId = ctx.activeOrganization.id;
+      await ctx.db.transaction(async (tx) => {
+        await tx.execute(
+          sql`select pg_advisory_xact_lock(hashtextextended(${organizationId}, 43))`,
+        );
 
         if (input.enabled) {
           const entries = await tx
@@ -156,9 +192,9 @@ export const ipAccessRouter = router({
             label: input.enabled ? "switched on" : "switched off",
           },
         });
-        forgetIpPolicy(organizationId);
+      });
 
-        return { enabled: input.enabled };
-      }),
-    ),
+      forgetIpPolicy(organizationId);
+      return { enabled: input.enabled };
+    }),
 });

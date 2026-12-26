@@ -19,7 +19,7 @@ const procedure = (audit?: string[]) =>
     audit,
   });
 
-/** Only an owner may erase an owner; an admin's power stops there. */
+/** Only an owner may erase an owner or an admin. */
 async function assertMayEraseMember(
   ctx: OrganizationContext,
   memberId: string,
@@ -35,7 +35,8 @@ async function assertMayEraseMember(
     )
     .limit(1);
 
-  if (!target?.role.split(",").includes("owner")) return;
+  const targetRoles = (target?.role ?? "").split(",").map((r) => r.trim());
+  if (!targetRoles.includes("owner") && !targetRoles.includes("admin")) return;
 
   const [self] = await ctx.db
     .select({ role: members.role })
@@ -48,10 +49,11 @@ async function assertMayEraseMember(
     )
     .limit(1);
 
-  if (!self?.role.split(",").includes("owner")) {
+  const selfRoles = (self?.role ?? "").split(",").map((r) => r.trim());
+  if (!selfRoles.includes("owner")) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Only an owner can erase another owner.",
+      message: "Only an owner can erase an owner or admin.",
     });
   }
 }

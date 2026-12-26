@@ -1,3 +1,6 @@
+import { db } from "@kyren/db";
+import { and, eq } from "@kyren/db/drizzle";
+import { permissionOverrides, roleAssignments } from "@kyren/db/schema";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { World } from "./helpers";
@@ -107,5 +110,84 @@ describe("admins can't act on each other; the owner can", () => {
     await expect(
       remover.member.remove({ memberId: other.member.id }),
     ).resolves.toBeDefined();
+  });
+
+  it("an admin can't erase another admin via privacy.erase, and can't strip an admin from a team", async () => {
+    const { owner, adminA, adminB, member } = await adminsOrg("Peer erase");
+    const orgId = adminB.member.organizationId;
+
+    await expect(
+      adminA.privacy.erase({
+        memberId: adminB.member.id,
+        redactContent: false,
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const team = await owner.team.create({
+      name: "Core ops",
+      description: "",
+      color: "slate",
+      memberIds: [adminB.member.id, member.member.id],
+    });
+    const teamScopeRole = await owner.permissions.roles.create({
+      name: "Ops viewer",
+      scope: "organization",
+      permissions: ["projects.view"],
+    });
+
+    await owner.permissions.assignments.assign({
+      roleId: teamScopeRole.id,
+      principalType: "team",
+      principalId: team.id,
+      scopeType: "organization",
+      scopeId: orgId,
+    });
+
+    await expect(
+      adminA.team.updateMembers({
+        teamId: team.id,
+        memberIds: [member.member.id],
+      }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    await expect(
+      owner.team.updateMembers({
+        teamId: team.id,
+        memberIds: [member.member.id],
+      }),
+    ).resolves.toBeDefined();
+
+    // Assign a team-scoped override and verify team.delete cleans up assignments and overrides.
+    await owner.permissions.overrides.set({
+      userId: member.user.id,
+      permission: "teams.update",
+      effect: "allow",
+      scopeType: "team",
+      scopeId: team.id,
+    });
+
+    await owner.team.delete({ id: team.id });
+
+    const leftoverAssignments = await db
+      .select({ id: roleAssignments.id })
+      .from(roleAssignments)
+      .where(
+        and(
+          eq(roleAssignments.organizationId, orgId),
+          eq(roleAssignments.scopeId, team.id),
+        ),
+      );
+    const leftoverOverrides = await db
+      .select({ id: permissionOverrides.id })
+      .from(permissionOverrides)
+      .where(
+        and(
+          eq(permissionOverrides.organizationId, orgId),
+          eq(permissionOverrides.scopeId, team.id),
+        ),
+      );
+
+    expect(leftoverAssignments).toEqual([]);
+    expect(leftoverOverrides).toEqual([]);
   });
 });

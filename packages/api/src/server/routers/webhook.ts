@@ -30,7 +30,8 @@ export const webhookRouter = router({
       })
       .from(webhookEndpoints)
       .where(eq(webhookEndpoints.organizationId, ctx.activeOrganization.id))
-      .orderBy(desc(webhookEndpoints.createdAt));
+      .orderBy(desc(webhookEndpoints.createdAt))
+      .limit(500);
   }),
 
   /** The signing secret comes back once, here, and is never listed. */
@@ -87,12 +88,19 @@ export const webhookRouter = router({
           })
           .returning({ id: webhookEndpoints.id });
 
+        if (!created) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not create webhook endpoint.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "webhook.created",
-          target: { id: created!.id, label: url.host },
+          target: { id: created.id, label: url.host },
         });
 
-        return created!.id;
+        return created.id;
       });
 
       return { id, secret };

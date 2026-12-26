@@ -80,21 +80,25 @@ export const adminRouter = router({
         ),
       ]);
 
-    const [storage] = await ctx.db
-      .select({
-        bytes: sql<number>`coalesce(sum(${files.size}), 0)::bigint`.mapWith(
-          Number,
+    const [[storage], canSeeAudit, visibleCondition] = await Promise.all([
+      ctx.db
+        .select({
+          bytes: sql<number>`coalesce(sum(${files.size}), 0)::bigint`.mapWith(
+            Number,
+          ),
+          files: count(),
+        })
+        .from(files)
+        .where(
+          and(
+            eq(files.organizationId, organizationId),
+            isNull(files.deletedAt),
+          ),
         ),
-        files: count(),
-      })
-      .from(files)
-      .where(
-        and(eq(files.organizationId, organizationId), isNull(files.deletedAt)),
-      );
-
-    const [canSeeAudit, visibleCondition] = await Promise.all([
       ctx.permissions.can("audit_logs.view"),
-      visibleActivityCondition(ctx.permissions, await ctx.enabledModules()),
+      ctx
+        .enabledModules()
+        .then((enabled) => visibleActivityCondition(ctx.permissions, enabled)),
     ]);
 
     const recent = await ctx.db
@@ -167,6 +171,7 @@ export const adminRouter = router({
 
     const perUploader = await ctx.db
       .select({
+        userId: users.id,
         name: users.name,
         bytes: sql<number>`coalesce(sum(${files.size}), 0)::bigint`.mapWith(
           Number,
@@ -180,7 +185,7 @@ export const adminRouter = router({
         and(eq(files.organizationId, organizationId), isNull(files.deletedAt)),
       )
       .groupBy(users.id, users.name)
-      .orderBy(desc(sql`sum(${files.size})`))
+      .orderBy(desc(sql`coalesce(sum(${files.size}), 0)`))
       .limit(10);
 
     const [taskRow] = await ctx.db
@@ -200,6 +205,7 @@ export const adminRouter = router({
       tasks: taskRow?.value ?? 0,
       docs: docRow?.value ?? 0,
       uploaders: perUploader.map((row) => ({
+        userId: row.userId ?? "former",
         name: row.name ?? "Former member",
         bytes: row.bytes,
         files: row.files,
@@ -224,14 +230,16 @@ export const adminRouter = router({
           })
           .from(members)
           .innerJoin(users, eq(users.id, members.userId))
-          .where(eq(members.organizationId, organizationId)),
+          .where(eq(members.organizationId, organizationId))
+          .limit(500),
         ctx.db
           .select({
             id: roles.id,
             permissions: roles.permissions,
           })
           .from(roles)
-          .where(eq(roles.organizationId, organizationId)),
+          .where(eq(roles.organizationId, organizationId))
+          .limit(500),
         ctx.db
           .select({
             roleId: roleAssignments.roleId,
@@ -239,7 +247,8 @@ export const adminRouter = router({
             principalId: roleAssignments.principalId,
           })
           .from(roleAssignments)
-          .where(eq(roleAssignments.organizationId, organizationId)),
+          .where(eq(roleAssignments.organizationId, organizationId))
+          .limit(500),
         ctx.db
           .select({
             memberId: teamMembers.memberId,
@@ -247,7 +256,13 @@ export const adminRouter = router({
           })
           .from(teamMembers)
           .innerJoin(teams, eq(teams.id, teamMembers.teamId))
-          .where(eq(teams.organizationId, organizationId)),
+          .where(
+            and(
+              eq(teams.organizationId, organizationId),
+              isNull(teams.archivedAt),
+            ),
+          )
+          .limit(500),
         ctx.db
           .select({
             userId: permissionOverrides.userId,
@@ -255,14 +270,18 @@ export const adminRouter = router({
             effect: permissionOverrides.effect,
           })
           .from(permissionOverrides)
-          .where(eq(permissionOverrides.organizationId, organizationId)),
+          .where(eq(permissionOverrides.organizationId, organizationId))
+          .limit(500),
       ]);
 
-    const adminRoleIds = new Set(
-      orgRoles
-        .filter((r) => r.permissions.some((p) => p.startsWith("admin.")))
-        .map((r) => r.id),
-    );
+    const adminRolePermsById = new Map<string, string[]>();
+    for (const r of orgRoles) {
+      const adminPerms = r.permissions.filter((p) => p.startsWith("admin."));
+      if (adminPerms.length > 0) {
+        adminRolePermsById.set(r.id, adminPerms);
+      }
+    }
+
     const teamsByMember = new Map<string, Set<string>>();
     for (const tm of memberships) {
       let set = teamsByMember.get(tm.memberId);
@@ -271,6 +290,40 @@ export const adminRouter = router({
         teamsByMember.set(tm.memberId, set);
       }
       set.add(tm.teamId);
+    }
+
+    const userAdminRoleIds = new Map<string, Set<string>>();
+    const teamAdminRoleIds = new Map<string, Set<string>>();
+    for (const a of assignments) {
+      if (!adminRolePermsById.has(a.roleId)) continue;
+      const target =
+        a.principalType === "user"
+          ? userAdminRoleIds
+          : a.principalType === "team"
+            ? teamAdminRoleIds
+            : null;
+      if (!target) continue;
+      let set = target.get(a.principalId);
+      if (!set) {
+        set = new Set();
+        target.set(a.principalId, set);
+      }
+      set.add(a.roleId);
+    }
+
+    const userOverrides = new Map<
+      string,
+      { allows: Set<string>; denies: Set<string> }
+    >();
+    for (const o of overrides) {
+      if (!o.permission.startsWith("admin.")) continue;
+      let entry = userOverrides.get(o.userId);
+      if (!entry) {
+        entry = { allows: new Set(), denies: new Set() };
+        userOverrides.set(o.userId, entry);
+      }
+      if (o.effect === "allow") entry.allows.add(o.permission);
+      else if (o.effect === "deny") entry.denies.add(o.permission);
     }
 
     const privileged = allMembers.filter((m) => {
@@ -282,70 +335,88 @@ export const adminRouter = router({
         return true;
       }
 
-      const memberTeams = teamsByMember.get(m.id);
-      const hasAdminAssignment = assignments.some(
-        (a) =>
-          adminRoleIds.has(a.roleId) &&
-          ((a.principalType === "user" && a.principalId === m.userId) ||
-            (a.principalType === "team" &&
-              Boolean(memberTeams?.has(a.principalId)))),
-      );
-      if (hasAdminAssignment) return true;
+      const ov = userOverrides.get(m.userId);
+      if (ov) {
+        for (const perm of ov.allows) {
+          if (!ov.denies.has(perm)) return true;
+        }
+      }
 
-      return overrides.some(
-        (o) =>
-          o.userId === m.userId &&
-          o.effect === "allow" &&
-          o.permission.startsWith("admin."),
-      );
+      const checkRole = (roleId: string) => {
+        const perms = adminRolePermsById.get(roleId);
+        if (!perms) return false;
+        return perms.some((perm) => !ov?.denies.has(perm));
+      };
+
+      const directRoles = userAdminRoleIds.get(m.userId);
+      if (directRoles) {
+        for (const roleId of directRoles) {
+          if (checkRole(roleId)) return true;
+        }
+      }
+
+      const memberTeams = teamsByMember.get(m.id);
+      if (memberTeams) {
+        for (const teamId of memberTeams) {
+          const teamRoles = teamAdminRoleIds.get(teamId);
+          if (teamRoles) {
+            for (const roleId of teamRoles) {
+              if (checkRole(roleId)) return true;
+            }
+          }
+        }
+      }
+
+      return false;
     });
 
-    const stale = await ctx.db
-      .select({
-        id: invitations.id,
-        email: invitations.email,
-        role: invitations.role,
-        createdAt: invitations.createdAt,
-      })
-      .from(invitations)
-      .where(
-        and(
-          eq(invitations.organizationId, organizationId),
-          eq(invitations.status, "pending"),
-          lt(invitations.createdAt, new Date(Date.now() - 7 * day)),
-        ),
-      )
-      .orderBy(invitations.createdAt);
-
-    const [failed] = await ctx.db
-      .select({ value: count() })
-      .from(activityEvents)
-      .where(
-        and(
-          eq(activityEvents.organizationId, organizationId),
-          eq(activityEvents.action, "auth.sign_in_failed"),
-          gt(activityEvents.createdAt, new Date(Date.now() - 7 * day)),
-        ),
-      );
-
-    const [policy] = await ctx.db
-      .select({
-        required: organizations.requireTwoFactor,
-        aiEnabled: organizations.aiEnabled,
-      })
-      .from(organizations)
-      .where(eq(organizations.id, ctx.activeOrganization.id));
-    const [coverage] = await ctx.db
-      .select({
-        total: count(),
-        withTwoFactor:
-          sql<number>`count(*) filter (where ${users.twoFactorEnabled})`.mapWith(
-            Number,
+    const [stale, [failed], [policy], [coverage]] = await Promise.all([
+      ctx.db
+        .select({
+          id: invitations.id,
+          email: invitations.email,
+          role: invitations.role,
+          createdAt: invitations.createdAt,
+        })
+        .from(invitations)
+        .where(
+          and(
+            eq(invitations.organizationId, organizationId),
+            eq(invitations.status, "pending"),
+            lt(invitations.createdAt, new Date(Date.now() - 7 * day)),
           ),
-      })
-      .from(members)
-      .innerJoin(users, eq(users.id, members.userId))
-      .where(eq(members.organizationId, ctx.activeOrganization.id));
+        )
+        .orderBy(invitations.createdAt)
+        .limit(500),
+      ctx.db
+        .select({ value: count() })
+        .from(activityEvents)
+        .where(
+          and(
+            eq(activityEvents.organizationId, organizationId),
+            eq(activityEvents.action, "auth.sign_in_failed"),
+            gt(activityEvents.createdAt, new Date(Date.now() - 7 * day)),
+          ),
+        ),
+      ctx.db
+        .select({
+          required: organizations.requireTwoFactor,
+          aiEnabled: organizations.aiEnabled,
+        })
+        .from(organizations)
+        .where(eq(organizations.id, organizationId)),
+      ctx.db
+        .select({
+          total: count(),
+          withTwoFactor:
+            sql<number>`count(*) filter (where ${users.twoFactorEnabled})`.mapWith(
+              Number,
+            ),
+        })
+        .from(members)
+        .innerJoin(users, eq(users.id, members.userId))
+        .where(eq(members.organizationId, organizationId)),
+    ]);
 
     return {
       requireTwoFactor: policy?.required ?? false,

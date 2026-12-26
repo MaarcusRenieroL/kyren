@@ -2,6 +2,8 @@ import { eq } from "@kyren/db/drizzle";
 import type { db as Database } from "@kyren/db";
 import { ipAllowlist, organizations } from "@kyren/db/schema";
 
+import { cacheDel, cacheGet, cacheSet } from "./redis";
+
 /** An address as 4 or 16 bytes' worth of bits, or null when it is not an address. */
 function parseIp(raw: string): { bits: bigint; size: 32 | 128 } | null {
   let text = raw.trim().toLowerCase();
@@ -118,27 +120,46 @@ function setBounded<K, V extends { until: number }>(
   map.set(key, value);
 }
 
+function ipPolicyKey(organizationId: string) {
+  return `policy:ip:${organizationId}`;
+}
+
 async function policy(db: typeof Database, organizationId: string) {
   const now = Date.now();
   const hit = cache.get(organizationId);
 
   if (hit && hit.until > now) return hit;
 
-  const [org] = await db
-    .select({ enabled: organizations.ipAllowlistEnabled })
-    .from(organizations)
-    .where(eq(organizations.id, organizationId))
-    .limit(1);
-  const ranges = org?.enabled
-    ? (
-        await db
-          .select({ cidr: ipAllowlist.cidr })
-          .from(ipAllowlist)
-          .where(eq(ipAllowlist.organizationId, organizationId))
-      ).map((row) => row.cidr)
-    : [];
+  const remote = await cacheGet<{ enabled: boolean; ranges: string[] }>(
+    ipPolicyKey(organizationId),
+  );
+  let enabled: boolean;
+  let ranges: string[];
+
+  if (remote !== null) {
+    enabled = remote.enabled;
+    ranges = remote.ranges;
+  } else {
+    const [org] = await db
+      .select({ enabled: organizations.ipAllowlistEnabled })
+      .from(organizations)
+      .where(eq(organizations.id, organizationId))
+      .limit(1);
+
+    enabled = org?.enabled ?? false;
+    ranges = enabled
+      ? (
+          await db
+            .select({ cidr: ipAllowlist.cidr })
+            .from(ipAllowlist)
+            .where(eq(ipAllowlist.organizationId, organizationId))
+        ).map((row) => row.cidr)
+      : [];
+    await cacheSet(ipPolicyKey(organizationId), { enabled, ranges }, 30);
+  }
+
   const entry = {
-    enabled: org?.enabled ?? false,
+    enabled,
     ranges,
     until: now + ttlMs,
   };
@@ -167,4 +188,5 @@ export async function ipAllowed(
 
 export function forgetIpPolicy(organizationId: string) {
   cache.delete(organizationId);
+  void cacheDel(ipPolicyKey(organizationId));
 }

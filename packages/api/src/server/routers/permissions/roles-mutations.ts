@@ -9,8 +9,8 @@ import { buildChanges } from "@kyren/audit";
 import { assertHoldsAll } from "../../access";
 import { invalidatePermissionCache } from "../../permissions";
 import { permissionProcedure } from "../../trpc";
+import { assertOwnerForAdminRole } from "./guards";
 import {
-  assertOwnerForAdminRole,
   assignmentCount,
   loadRole,
   summarizeRole,

@@ -94,15 +94,25 @@ export const retentionRouter = router({
       const memberId = await currentMemberId(ctx);
 
       return ctx.db.transaction(async (tx) => {
-        if (input.on) {
-          const reason = input.reason?.trim() || "Legal hold";
+        const appliedReason = input.on
+          ? input.reason?.trim() || "Legal hold"
+          : null;
 
+        if (input.on) {
           await tx
             .insert(legalHolds)
-            .values({ organizationId, reason, setByMemberId: memberId })
+            .values({
+              organizationId,
+              reason: appliedReason!,
+              setByMemberId: memberId,
+            })
             .onConflictDoUpdate({
               target: legalHolds.organizationId,
-              set: { reason, setByMemberId: memberId, setAt: new Date() },
+              set: {
+                reason: appliedReason!,
+                setByMemberId: memberId,
+                setAt: new Date(),
+              },
             });
         } else {
           await tx
@@ -116,7 +126,7 @@ export const retentionRouter = router({
             id: organizationId,
             label: input.on ? "placed" : "lifted",
           },
-          metadata: { reason: input.reason ?? null },
+          metadata: { reason: appliedReason },
         });
 
         return { on: input.on };

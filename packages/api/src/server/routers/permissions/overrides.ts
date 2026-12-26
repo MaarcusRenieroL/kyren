@@ -12,11 +12,8 @@ import {
   protectedProcedure,
   router,
 } from "../../trpc";
-import {
-  assertMayModifyUser,
-  loadMemberOfOrganization,
-  resolveScope,
-} from "./helpers";
+import { assertMayModifyUser } from "./guards";
+import { loadMemberOfOrganization, resolveScope } from "./helpers";
 import { notFound, scopeSchema, uuid } from "./types";
 
 export const overridesRouter = router({

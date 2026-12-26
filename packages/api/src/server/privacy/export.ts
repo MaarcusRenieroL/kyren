@@ -1,25 +1,27 @@
 import { TRPCError } from "@trpc/server";
 import { and, eq, isNull, ne, or, sql } from "@kyren/db/drizzle";
 import {
-  accounts,
-  apiKeys,
   chatMessages,
-  docComments,
   docs,
   employees,
+  favorites,
+  keyResultCheckIns,
+  keyResults,
   leaveRequests,
   meetingAttendees,
   meetings,
   members,
-  sessions,
+  objectives,
+  runningTimers,
   taskComments,
+  taskRecurrences,
+  taskTemplates,
   taskTimeLogs,
+  taskViews,
   tasks,
   ticketMessages,
   tickets,
-  twoFactors,
   users,
-  verifications,
 } from "@kyren/db/schema";
 
 import type { db as database } from "@kyren/db";
@@ -69,6 +71,14 @@ export async function exportMemberData(
     docRows,
     employeeRows,
     meetingRows,
+    runningTimerRows,
+    taskViewRows,
+    taskRecurrenceRows,
+    taskTemplateRows,
+    objectiveRows,
+    keyResultRows,
+    checkInRows,
+    favoriteRows,
   ] = await Promise.all([
     db
       .select({
@@ -95,7 +105,6 @@ export async function exportMemberData(
         and(
           inOrg(taskComments.organizationId),
           eq(taskComments.authorMemberId, memberId),
-          isNull(taskComments.deletedAt),
         ),
       ),
     db
@@ -174,6 +183,111 @@ export async function exportMemberData(
           eq(meetingAttendees.userId, row.userId),
         ),
       ),
+    db
+      .select({
+        taskId: runningTimers.taskId,
+        startedAt: runningTimers.startedAt,
+      })
+      .from(runningTimers)
+      .where(
+        and(
+          inOrg(runningTimers.organizationId),
+          eq(runningTimers.userId, row.userId),
+        ),
+      ),
+    db
+      .select({
+        name: taskViews.name,
+        shared: taskViews.shared,
+        createdAt: taskViews.createdAt,
+      })
+      .from(taskViews)
+      .where(
+        and(
+          inOrg(taskViews.organizationId),
+          eq(taskViews.ownerUserId, row.userId),
+        ),
+      ),
+    db
+      .select({
+        name: taskRecurrences.name,
+        cadence: taskRecurrences.cadence,
+        createdAt: taskRecurrences.createdAt,
+      })
+      .from(taskRecurrences)
+      .where(
+        and(
+          inOrg(taskRecurrences.organizationId),
+          or(
+            eq(taskRecurrences.createdByMemberId, memberId),
+            eq(taskRecurrences.assignedToMemberId, memberId),
+          ),
+        ),
+      ),
+    db
+      .select({
+        name: taskTemplates.name,
+        priority: taskTemplates.priority,
+        createdAt: taskTemplates.createdAt,
+      })
+      .from(taskTemplates)
+      .where(
+        and(
+          inOrg(taskTemplates.organizationId),
+          eq(taskTemplates.createdByMemberId, memberId),
+        ),
+      ),
+    db
+      .select({
+        title: objectives.title,
+        status: objectives.status,
+        createdAt: objectives.createdAt,
+      })
+      .from(objectives)
+      .where(
+        and(
+          inOrg(objectives.organizationId),
+          eq(objectives.ownerMemberId, memberId),
+        ),
+      ),
+    db
+      .select({
+        title: keyResults.title,
+        kind: keyResults.kind,
+        createdAt: keyResults.createdAt,
+      })
+      .from(keyResults)
+      .where(
+        and(
+          inOrg(keyResults.organizationId),
+          eq(keyResults.ownerMemberId, memberId),
+        ),
+      ),
+    db
+      .select({
+        value: keyResultCheckIns.value,
+        confidence: keyResultCheckIns.confidence,
+        note: keyResultCheckIns.note,
+        at: keyResultCheckIns.createdAt,
+      })
+      .from(keyResultCheckIns)
+      .innerJoin(keyResults, eq(keyResults.id, keyResultCheckIns.keyResultId))
+      .where(
+        and(
+          inOrg(keyResults.organizationId),
+          eq(keyResultCheckIns.memberId, memberId),
+        ),
+      ),
+    db
+      .select({
+        targetType: favorites.targetType,
+        targetId: favorites.targetId,
+        createdAt: favorites.createdAt,
+      })
+      .from(favorites)
+      .where(
+        and(inOrg(favorites.organizationId), eq(favorites.userId, row.userId)),
+      ),
   ]);
 
   const employee = employeeRows[0] ?? null;
@@ -219,5 +333,13 @@ export async function exportMemberData(
     chatMessages: chatRows,
     docs: docRows,
     meetings: meetingRows,
+    runningTimers: runningTimerRows,
+    taskViews: taskViewRows,
+    taskRecurrences: taskRecurrenceRows,
+    taskTemplates: taskTemplateRows,
+    objectives: objectiveRows,
+    keyResults: keyResultRows,
+    keyResultCheckIns: checkInRows,
+    favorites: favoriteRows,
   };
 }

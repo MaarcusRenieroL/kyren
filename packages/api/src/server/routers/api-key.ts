@@ -15,7 +15,7 @@ const procedure = (permission: string, audit?: string[], fresh?: boolean) =>
 
 export const apiKeyRouter = router({
   list: procedure("admin.manage_api_keys").query(async ({ ctx }) => {
-    return ctx.db
+    const rows = await ctx.db
       .select({
         id: apiKeys.id,
         name: apiKeys.name,
@@ -26,14 +26,20 @@ export const apiKeyRouter = router({
         createdBy: users.name,
       })
       .from(apiKeys)
-      .innerJoin(users, eq(users.id, apiKeys.createdByUserId))
+      .leftJoin(users, eq(users.id, apiKeys.createdByUserId))
       .where(
         and(
           eq(apiKeys.organizationId, ctx.activeOrganization.id),
           isNull(apiKeys.revokedAt),
         ),
       )
-      .orderBy(desc(apiKeys.createdAt));
+      .orderBy(desc(apiKeys.createdAt))
+      .limit(500);
+
+    return rows.map((row) => ({
+      ...row,
+      createdBy: row.createdBy ?? "Former member",
+    }));
   }),
 
   /** Returns the key once. It cannot be read again. */
@@ -63,12 +69,19 @@ export const apiKeyRouter = router({
           })
           .returning({ id: apiKeys.id });
 
+        if (!created) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Could not create API key.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "apikey.created",
-          target: { id: created!.id, label: input.name },
+          target: { id: created.id, label: input.name },
         });
 
-        return created!.id;
+        return created.id;
       });
 
       return { id, key: generated.key };
