@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
-import { and, desc, eq, isNotNull, isNull } from "@kyren/db/drizzle";
-import { members, users, whiteboards } from "@kyren/db/schema";
+import { and, desc, eq, inArray, isNotNull, isNull } from "@kyren/db/drizzle";
+import { members, projects, tasks, users, whiteboards } from "@kyren/db/schema";
 import { z } from "zod";
 import { holdsOwn } from "../../access";
 import { currentMemberId } from "../../chat";
@@ -153,10 +153,63 @@ export const whiteboardReadProcedures = {
         });
       }
 
+      const taskKeys = [
+        ...new Set(
+          parsed.data
+            .filter(
+              (el): el is (typeof parsed.data)[number] & { taskKey: string } =>
+                el.type === "task" &&
+                typeof el.taskKey === "string" &&
+                el.taskKey.length > 0,
+            )
+            .map((el) => el.taskKey),
+        ),
+      ];
+      let visibleTaskKeys = new Set<string>();
+      if (taskKeys.length > 0) {
+        const enabled = await ctx.enabledModules();
+        const viewable = enabled.has("tasks")
+          ? await ctx.permissions.viewableProjectIds("tasks.view")
+          : [];
+        if (viewable.length > 0) {
+          const rows = await ctx.db
+            .select({ key: tasks.key })
+            .from(tasks)
+            .innerJoin(
+              projects,
+              and(eq(projects.id, tasks.projectId), isNull(projects.deletedAt)),
+            )
+            .where(
+              and(
+                eq(tasks.organizationId, ctx.activeOrganization.id),
+                inArray(tasks.key, taskKeys),
+                inArray(tasks.projectId, viewable),
+                isNull(tasks.deletedAt),
+              ),
+            );
+          visibleTaskKeys = new Set(rows.map((r) => r.key));
+        }
+      }
+
+      const elements = parsed.data.map((el) => {
+        if (
+          el.type !== "task" ||
+          (el.taskKey && visibleTaskKeys.has(el.taskKey))
+        ) {
+          return el;
+        }
+        return {
+          ...el,
+          taskKey: "PRIVATE",
+          taskTitle: "Private task",
+          taskStatus: "backlog" as const,
+        };
+      });
+
       return {
         id: board.id,
         title: board.title,
-        elements: parsed.data,
+        elements,
         updatedAt: board.updatedAt.toISOString(),
         canEdit: await ctx.permissions.can("whiteboards.edit"),
         /** The viewer's own name, for the comments they pin. */

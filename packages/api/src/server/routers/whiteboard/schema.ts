@@ -112,10 +112,10 @@ export const boardElements = z
     let text = 0;
 
     for (const element of elements) {
-      if (element.deleted) continue;
-      shapes += 1;
       points += element.points?.length ?? 0;
       text += (element.text?.length ?? 0) + (element.taskTitle?.length ?? 0);
+      if (element.deleted) continue;
+      shapes += 1;
     }
 
     if (shapes > MAX_LIVE || points > MAX_POINTS || text > MAX_TEXT) {

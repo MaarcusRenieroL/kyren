@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { and, eq } from "@kyren/db/drizzle";
+import { and, eq, isNull } from "@kyren/db/drizzle";
 import { docs, members, projects, teams, workLinks } from "@kyren/db/schema";
 
 import { createDocSchema } from "../../../types/zod-schema";
@@ -19,9 +19,19 @@ export const docCreateProcedures = {
     .mutation(async ({ ctx, input }) => {
       const { db, user, activeOrganization } = ctx;
       // Written for a task: the task must be one the caller can see.
-      const linkTask = input.linkTaskKey
-        ? await resolveTarget(ctx, { type: "task", key: input.linkTaskKey })
-        : null;
+      let linkTask = null;
+      if (input.linkTaskKey) {
+        if (!(await ctx.enabledModules()).has("tasks")) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "Tasks module is disabled for this organization.",
+          });
+        }
+        linkTask = await resolveTarget(ctx, {
+          type: "task",
+          key: input.linkTaskKey,
+        });
+      }
 
       return db.transaction(async (tx) => {
         const [member] = await tx
@@ -49,12 +59,14 @@ export const docCreateProcedures = {
             .select({
               id: projects.id,
               teamId: projects.teamId,
+              status: projects.status,
             })
             .from(projects)
             .where(
               and(
                 eq(projects.id, input.projectId),
                 eq(projects.organizationId, activeOrganization.id),
+                isNull(projects.deletedAt),
               ),
             )
             .limit(1);
@@ -63,6 +75,13 @@ export const docCreateProcedures = {
             throw new TRPCError({
               code: "NOT_FOUND",
               message: "Project not found",
+            });
+          }
+
+          if (project.status === "archived") {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "This project is archived. Restore it to make changes.",
             });
           }
 

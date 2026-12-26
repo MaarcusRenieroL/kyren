@@ -20,6 +20,22 @@ export const docVersionsProcedures = {
     .input(getDocByIdSchema)
     .query(async ({ ctx, input }) => {
       const { db, activeOrganization } = ctx;
+      const [doc] = await db
+        .select({ id: docs.id })
+        .from(docs)
+        .where(
+          and(
+            eq(docs.id, input.id),
+            eq(docs.organizationId, activeOrganization.id),
+            isNull(docs.deletedAt),
+          ),
+        )
+        .limit(1);
+
+      if (!doc) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Doc not found." });
+      }
+
       const versions = await db
         .select({
           id: docVersions.id,
@@ -59,11 +75,13 @@ export const docVersionsProcedures = {
       const [version] = await ctx.db
         .select({ id: docVersions.id, content: docVersions.content })
         .from(docVersions)
+        .innerJoin(docs, eq(docs.id, docVersions.docId))
         .where(
           and(
             eq(docVersions.id, input.versionId),
             eq(docVersions.docId, input.id),
             eq(docVersions.organizationId, ctx.activeOrganization.id),
+            isNull(docs.deletedAt),
           ),
         )
         .limit(1);
@@ -116,6 +134,7 @@ export const docVersionsProcedures = {
           .update(docs)
           .set({
             content,
+            contentJson: null,
             updatedAt: new Date(),
           })
           .where(

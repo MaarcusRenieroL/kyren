@@ -30,12 +30,13 @@ import {
 } from "./schema";
 
 async function manageable(
+  tx: Pick<OrganizationContext["db"], "select">,
   ctx: OrganizationContext,
   id: string,
   { trashed = false }: { trashed?: boolean } = {},
 ) {
   const memberId = await currentMemberId(ctx);
-  const [board] = await ctx.db
+  const [board] = await tx
     .select({
       id: whiteboards.id,
       title: whiteboards.title,
@@ -51,7 +52,8 @@ async function manageable(
           : isNull(whiteboards.deletedAt),
       ),
     )
-    .limit(1);
+    .limit(1)
+    .for("update");
 
   if (!board) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Board not found." });
@@ -189,22 +191,38 @@ export const whiteboardMutationsProcedures = {
   )
     .input(z.object({ id: uuid, title }))
     .mutation(async ({ ctx, input }) => {
-      const board = await manageable(ctx, input.id);
-
-      await ctx.db.transaction(async (tx) => {
-        await tx
+      const boardId = await ctx.db.transaction(async (tx) => {
+        const board = await manageable(tx, ctx, input.id);
+        const [updated] = await tx
           .update(whiteboards)
           // The title is not part of the drawing's version, so renaming
           // never makes someone's open editor think the board changed.
           .set({ title: input.title })
-          .where(eq(whiteboards.id, board.id));
+          .where(
+            and(
+              eq(whiteboards.id, board.id),
+              eq(whiteboards.organizationId, ctx.activeOrganization.id),
+              isNull(whiteboards.deletedAt),
+            ),
+          )
+          .returning({ id: whiteboards.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Board not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "whiteboard.renamed",
-          target: { id: board.id, label: input.title },
+          target: { id: updated.id, label: input.title },
         });
+
+        return updated.id;
       });
 
-      return { id: board.id };
+      return { id: boardId };
     }),
 
   remove: procedure(
@@ -214,23 +232,39 @@ export const whiteboardMutationsProcedures = {
   )
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const board = await manageable(ctx, input.id);
-
-      await ctx.db.transaction(async (tx) => {
+      const boardId = await ctx.db.transaction(async (tx) => {
+        const board = await manageable(tx, ctx, input.id);
         // Into the trash: it can be restored from there.
-        await tx
+        const [updated] = await tx
           .update(whiteboards)
           .set({ deletedAt: new Date() })
-          .where(eq(whiteboards.id, board.id));
+          .where(
+            and(
+              eq(whiteboards.id, board.id),
+              eq(whiteboards.organizationId, ctx.activeOrganization.id),
+              isNull(whiteboards.deletedAt),
+            ),
+          )
+          .returning({ id: whiteboards.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Board not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "whiteboard.deleted",
-          target: { id: board.id, label: board.title },
+          target: { id: updated.id, label: board.title },
         });
+
+        return updated.id;
       });
 
-      clearBoardPresence(board.id);
+      clearBoardPresence(boardId);
 
-      return { id: board.id };
+      return { id: boardId };
     }),
 
   /** Boards in the trash that the caller could have deleted. */
@@ -276,19 +310,35 @@ export const whiteboardMutationsProcedures = {
   )
     .input(z.object({ id: uuid }))
     .mutation(async ({ ctx, input }) => {
-      const board = await manageable(ctx, input.id, { trashed: true });
-
-      await ctx.db.transaction(async (tx) => {
-        await tx
+      const boardId = await ctx.db.transaction(async (tx) => {
+        const board = await manageable(tx, ctx, input.id, { trashed: true });
+        const [updated] = await tx
           .update(whiteboards)
           .set({ deletedAt: null })
-          .where(eq(whiteboards.id, board.id));
+          .where(
+            and(
+              eq(whiteboards.id, board.id),
+              eq(whiteboards.organizationId, ctx.activeOrganization.id),
+              isNotNull(whiteboards.deletedAt),
+            ),
+          )
+          .returning({ id: whiteboards.id });
+
+        if (!updated) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Board not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "whiteboard.restored",
-          target: { id: board.id, label: board.title },
+          target: { id: updated.id, label: board.title },
         });
+
+        return updated.id;
       });
 
-      return { id: board.id };
+      return { id: boardId };
     }),
 };

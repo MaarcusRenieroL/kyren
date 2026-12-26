@@ -10,6 +10,7 @@ import {
   searchDocsSchema,
 } from "../../../types/zod-schema";
 import { visibleDocsCondition } from "../../access";
+import { likePattern } from "../../like";
 import { docById, docBySlug } from "../../resources";
 import { listProcedure, permissionProcedure } from "../../trpc";
 import { getDocForActiveOrganization, plainContent, shareOf } from "./helpers";
@@ -25,10 +26,14 @@ export const docQueriesProcedures = {
       ];
 
       // The trash is for people who can restore from it.
-      if (
-        !input.includeDeleted ||
-        !(await ctx.permissions.can("docs.restore"))
-      ) {
+      if (input.includeDeleted) {
+        conditions.push(
+          or(
+            isNull(docs.deletedAt),
+            await visibleDocsCondition(ctx.permissions, "docs.restore"),
+          )!,
+        );
+      } else {
         conditions.push(isNull(docs.deletedAt));
       }
 
@@ -65,7 +70,8 @@ export const docQueriesProcedures = {
         .leftJoin(projects, eq(projects.id, docs.projectId))
         .leftJoin(teams, eq(teams.id, docs.teamId))
         .where(and(...conditions))
-        .orderBy(desc(docs.updatedAt));
+        .orderBy(desc(docs.updatedAt))
+        .limit(500);
 
       return docsList;
     }),
@@ -81,10 +87,14 @@ export const docQueriesProcedures = {
       ];
 
       // The trash is for people who can restore from it.
-      if (
-        !input.includeDeleted ||
-        !(await ctx.permissions.can("docs.restore"))
-      ) {
+      if (input.includeDeleted) {
+        conditions.push(
+          or(
+            isNull(docs.deletedAt),
+            await visibleDocsCondition(ctx.permissions, "docs.restore"),
+          )!,
+        );
+      } else {
         conditions.push(isNull(docs.deletedAt));
       }
 
@@ -97,7 +107,7 @@ export const docQueriesProcedures = {
       }
 
       if (query) {
-        const pattern = `%${query}%`;
+        const pattern = likePattern(query);
 
         conditions.push(
           or(

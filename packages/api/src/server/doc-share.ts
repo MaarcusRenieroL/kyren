@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import type { db as Database } from "@kyren/db";
 import { and, eq, isNull } from "@kyren/db/drizzle";
-import { docs, organizations } from "@kyren/db/schema";
+import { docs, organizations, projects } from "@kyren/db/schema";
 import { markdownToHtml, sanitizeDocHtml } from "@kyren/utils";
 
 import { loadEnabledModules } from "./modules";
@@ -30,9 +30,13 @@ export async function sharedDoc(db: typeof Database, token: string) {
       updatedAt: docs.updatedAt,
       organizationId: docs.organizationId,
       organization: organizations.name,
+      projectId: docs.projectId,
+      projectStatus: projects.status,
+      projectDeletedAt: projects.deletedAt,
     })
     .from(docs)
     .innerJoin(organizations, eq(organizations.id, docs.organizationId))
+    .leftJoin(projects, eq(projects.id, docs.projectId))
     .where(
       and(
         eq(docs.shareToken, token),
@@ -43,6 +47,14 @@ export async function sharedDoc(db: typeof Database, token: string) {
     .limit(1);
 
   if (!row) return null;
+  if (
+    row.projectId !== null &&
+    (row.projectDeletedAt !== null ||
+      row.projectStatus === "archived" ||
+      row.projectStatus === null)
+  ) {
+    return null;
+  }
   if ((await organizationStatus(db, row.organizationId)).suspended) return null;
   if (!(await loadEnabledModules(db, row.organizationId)).has("docs")) {
     return null;

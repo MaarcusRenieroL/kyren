@@ -115,7 +115,7 @@ export const filesLibraryProcedures = {
       if (!readable.includes(input.channelId)) return [];
 
       const rows = await ctx.db
-        .select({
+        .selectDistinct({
           id: files.id,
           name: files.name,
           mimeType: files.mimeType,
@@ -178,9 +178,13 @@ export const filesLibraryProcedures = {
     )
     .query(async ({ ctx, input }) => {
       const memberId = await currentMemberId(ctx);
-      const readable = await readableChannels(ctx, memberId);
+      const enabled = await ctx.enabledModules();
+      const canViewChat =
+        enabled.has("chat") && (await ctx.permissions.can("chat.view"));
+      const readable = canViewChat ? await readableChannels(ctx, memberId) : [];
       const canDeleteAny = await ctx.permissions.can("files.delete_any");
       const canDeleteOwn = await holdsOwn(ctx, "files.delete_own");
+      const canUpload = await ctx.permissions.can("files.upload");
       const escaped = input.search?.replace(/[\\%_]/g, "\\$&");
       const uploader = input.uploader?.replace(/[\\%_]/g, "\\$&");
       const sortColumns = {
@@ -204,6 +208,7 @@ export const filesLibraryProcedures = {
           createdAt: files.createdAt,
           uploadedByMemberId: files.uploadedByMemberId,
           folderId: files.folderId,
+          source: files.source,
           uploader: users.name,
         })
         .from(files)
@@ -215,12 +220,16 @@ export const filesLibraryProcedures = {
             isNull(files.deletedAt),
             // Mail attachments live with their messages, not in Files.
             ne(files.source, "mail"),
-            // Library uploads, the caller's own, and chat files from
-            // conversations they read; a private conversation's files, and
-            // chat uploads never sent, stay private.
+            // Library uploads, the caller's own unsent chat uploads (when Chat is viewable),
+            // and chat files from conversations they read.
             or(
-              eq(files.uploadedByMemberId, memberId),
               eq(files.source, "library"),
+              canViewChat
+                ? and(
+                    eq(files.uploadedByMemberId, memberId),
+                    sql`not exists (select 1 from ${chatAttachments} join ${chatMessages} on ${chatMessages.id} = ${chatAttachments.messageId} where ${chatAttachments.fileId} = ${files.id} and ${chatMessages.deletedAt} is null)`,
+                  )
+                : sql`false`,
               readable.length
                 ? exists(
                     ctx.db
@@ -267,10 +276,10 @@ export const filesLibraryProcedures = {
               ? ilike(files.mimeType, "image/%")
               : undefined,
             input.kind === "document"
-              ? sql`(${files.mimeType} like 'text/%' or (${files.mimeType} like 'application/%' and ${files.mimeType} <> 'application/octet-stream'))`
+              ? sql`(lower(${files.mimeType}) like 'text/%' or (lower(${files.mimeType}) like 'application/%' and lower(${files.mimeType}) <> 'application/octet-stream'))`
               : undefined,
             input.kind === "other"
-              ? sql`(${files.mimeType} not like 'image/%' and ${files.mimeType} not like 'text/%' and (${files.mimeType} not like 'application/%' or ${files.mimeType} = 'application/octet-stream'))`
+              ? sql`(lower(${files.mimeType}) not like 'image/%' and lower(${files.mimeType}) not like 'text/%' and (lower(${files.mimeType}) not like 'application/%' or lower(${files.mimeType}) = 'application/octet-stream'))`
               : undefined,
           ),
         )
@@ -281,19 +290,28 @@ export const filesLibraryProcedures = {
         .limit(input.limit ?? 300)
         .offset(input.offset ?? 0);
 
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        mimeType: row.mimeType,
-        size: row.size,
-        width: row.width,
-        height: row.height,
-        createdAt: row.createdAt,
-        uploadedBy: row.uploader ?? null,
-        folderId: row.folderId,
-        url: `/api/files/${row.id}`,
-        canManage:
-          canDeleteAny || (canDeleteOwn && row.uploadedByMemberId === memberId),
-      }));
+      return rows.map((row) => {
+        const canManage =
+          canDeleteAny || (canDeleteOwn && row.uploadedByMemberId === memberId);
+
+        return {
+          id: row.id,
+          name: row.name,
+          mimeType: row.mimeType,
+          size: row.size,
+          width: row.width,
+          height: row.height,
+          createdAt: row.createdAt,
+          uploadedBy: row.uploader ?? null,
+          folderId: row.folderId,
+          source: row.source as "library" | "chat",
+          url: `/api/files/${row.id}`,
+          canManage,
+          canMove:
+            row.source === "library" &&
+            (canDeleteAny ||
+              (canUpload && row.uploadedByMemberId === memberId)),
+        };
+      });
     }),
 };

@@ -31,7 +31,11 @@ export const filesAnyProcedure = (permissions: string[], audit?: string[]) =>
   moduleProcedure("files")
     .meta({ permissions, ...(audit ? { audit } : {}) })
     .use(async ({ ctx, next }) => {
-      await assertAnyPermission(ctx as OrganizationContext, permissions);
+      const orgCtx = ctx as OrganizationContext;
+      const resource = permissions.some((p) => p.endsWith("_own"))
+        ? { ownerUserId: orgCtx.user.id }
+        : undefined;
+      await assertAnyPermission(orgCtx, permissions, resource);
 
       return next({ ctx });
     });
@@ -126,15 +130,21 @@ export async function canReadFile(ctx: OrganizationContext, fileId: string) {
     .limit(1);
 
   if (!file) return null;
-  if (file.uploadedByMemberId === memberId) return file;
 
   const enabled = await ctx.enabledModules();
 
-  // A mail attachment opens for whoever can read a message carrying it.
+  // A mail attachment opens for whoever can read a message carrying it
+  // (or its uploader) while Mail is enabled and readable.
   if (file.source === "mail") {
-    if (!enabled.has("mail") || !(await ctx.permissions.can("mail.view"))) {
+    const canViewMail = await ctx.permissions.can("mail.view");
+    const canSendMail = canViewMail || (await ctx.permissions.can("mail.send"));
+
+    if (!enabled.has("mail") || !canSendMail) {
       return null;
     }
+
+    if (file.uploadedByMemberId === memberId) return file;
+    if (!canViewMail) return null;
 
     const carriers = await ctx.db
       .select({ messageId: mailAttachments.messageId })
@@ -148,7 +158,15 @@ export async function canReadFile(ctx: OrganizationContext, fileId: string) {
     return null;
   }
 
+  if (file.source === "library") {
+    return enabled.has("files") && (await ctx.permissions.can("files.view"))
+      ? file
+      : null;
+  }
+
   if (enabled.has("chat") && (await ctx.permissions.can("chat.view"))) {
+    if (file.uploadedByMemberId === memberId) return file;
+
     const [emoji] = await ctx.db
       .select({ id: chatEmojis.id })
       .from(chatEmojis)
@@ -161,31 +179,43 @@ export async function canReadFile(ctx: OrganizationContext, fileId: string) {
       .limit(1);
 
     if (emoji) return file;
+
+    const uses = await ctx.db
+      .select({
+        channelId: chatMessages.channelId,
+        deletedAt: chatMessages.deletedAt,
+      })
+      .from(chatAttachments)
+      .innerJoin(chatMessages, eq(chatMessages.id, chatAttachments.messageId))
+      .where(eq(chatAttachments.fileId, fileId));
+
+    // A chat upload that was never sent stays with its uploader.
+    if (!uses.length) {
+      return file.uploadedByMemberId === memberId ? file : null;
+    }
+
+    const readable = new Set(await readableChannels(ctx, memberId));
+
+    return uses.some((use) => !use.deletedAt && readable.has(use.channelId))
+      ? file
+      : null;
   }
 
-  const uses = await ctx.db
-    .select({
-      channelId: chatMessages.channelId,
-      deletedAt: chatMessages.deletedAt,
-    })
-    .from(chatAttachments)
-    .innerJoin(chatMessages, eq(chatMessages.id, chatAttachments.messageId))
-    .where(eq(chatAttachments.fileId, fileId));
-
+  // Allow an uploader who holds chat.files.upload (without chat.view) to read their own unsent upload.
   if (
-    file.source === "library" &&
-    enabled.has("files") &&
-    (await ctx.permissions.can("files.view"))
+    file.source === "chat" &&
+    file.uploadedByMemberId === memberId &&
+    enabled.has("chat") &&
+    (await ctx.permissions.can("chat.files.upload"))
   ) {
-    return file;
+    const uses = await ctx.db
+      .select({ id: chatAttachments.id })
+      .from(chatAttachments)
+      .where(eq(chatAttachments.fileId, fileId))
+      .limit(1);
+
+    if (!uses.length) return file;
   }
 
-  // A chat upload that was never sent stays with its uploader.
-  if (!uses.length) return null;
-
-  const readable = new Set(await readableChannels(ctx, memberId));
-
-  return uses.some((use) => !use.deletedAt && readable.has(use.channelId))
-    ? file
-    : null;
+  return null;
 }

@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { and, eq, isNull, sql } from "@kyren/db/drizzle";
 import {
   chatAttachments,
+  chatEmojis,
   chatMessages,
   fileFolders,
   files,
@@ -90,10 +91,19 @@ export const filesFoldersProcedures = {
 
       await ctx.db
         .transaction(async (tx) => {
-          await tx
+          const updated = await tx
             .update(fileFolders)
             .set({ name: input.name })
-            .where(eq(fileFolders.id, folder.id));
+            .where(eq(fileFolders.id, folder.id))
+            .returning({ id: fileFolders.id });
+
+          if (!updated.length) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "Folder not found.",
+            });
+          }
+
           await ctx.audit.record(tx, {
             action: "files.folder_renamed",
             target: { id: folder.id, label: input.name },
@@ -116,7 +126,18 @@ export const filesFoldersProcedures = {
 
       await ctx.db.transaction(async (tx) => {
         // The files' foreign key moves them to the top (ON DELETE SET NULL).
-        await tx.delete(fileFolders).where(eq(fileFolders.id, folder.id));
+        const deleted = await tx
+          .delete(fileFolders)
+          .where(eq(fileFolders.id, folder.id))
+          .returning({ id: fileFolders.id });
+
+        if (!deleted.length) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "Folder not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "files.folder_deleted",
           target: { id: folder.id, label: folder.name },
@@ -128,7 +149,7 @@ export const filesFoldersProcedures = {
 
   /** Moves a file the caller may manage into a folder, or out (null). */
   moveFile: filesAnyProcedure(
-    ["files.delete_own", "files.delete_any"],
+    ["files.upload", "files.delete_any"],
     ["files.file_moved"],
   )
     .input(z.object({ id: uuid, folderId: uuid.nullable() }))
@@ -149,10 +170,19 @@ export const filesFoldersProcedures = {
           ? await lockedFolder(tx, ctx.activeOrganization.id, input.folderId)
           : null;
 
-        await tx
+        const updated = await tx
           .update(files)
           .set({ folderId: folder?.id ?? null })
-          .where(eq(files.id, file.id));
+          .where(and(eq(files.id, file.id), isNull(files.deletedAt)))
+          .returning({ id: files.id });
+
+        if (!updated.length) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "File not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "files.file_moved",
           target: { id: file.id, label: file.name },
@@ -173,10 +203,19 @@ export const filesFoldersProcedures = {
       const file = await manageableFile(ctx, input.id);
 
       await ctx.db.transaction(async (tx) => {
-        await tx
+        const updated = await tx
           .update(files)
           .set({ name: input.name })
-          .where(eq(files.id, file.id));
+          .where(and(eq(files.id, file.id), isNull(files.deletedAt)))
+          .returning({ id: files.id });
+
+        if (!updated.length) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "File not found.",
+          });
+        }
+
         await ctx.audit.record(tx, {
           action: "files.file_renamed",
           target: { id: file.id, label: input.name },
@@ -246,6 +285,20 @@ export const filesFoldersProcedures = {
             code: "CONFLICT",
             message:
               "This file is attached to mail and cannot be deleted here.",
+          });
+        }
+
+        const emojiRefs = await tx
+          .select({ id: chatEmojis.id })
+          .from(chatEmojis)
+          .where(eq(chatEmojis.fileId, file.id))
+          .for("update");
+
+        if (emojiRefs.length) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message:
+              "This file is used as a custom emoji. Remove the emoji in Chat first.",
           });
         }
 

@@ -142,7 +142,7 @@ export const docCommentsProcedures = {
     .input(resolveDocCommentSchema)
     .mutation(async ({ ctx, input }) => {
       return ctx.db.transaction(async (tx) => {
-        const { doc, parentId } = await openComment(tx, ctx, input.id);
+        const { doc, parentId } = await openComment(tx, ctx, input.id, true);
 
         if (parentId) {
           throw new TRPCError({
@@ -155,7 +155,11 @@ export const docCommentsProcedures = {
           .update(docComments)
           .set({ resolvedAt: new Date(), updatedAt: new Date() })
           .where(
-            and(eq(docComments.id, input.id), isNull(docComments.resolvedAt)),
+            and(
+              eq(docComments.id, input.id),
+              isNull(docComments.deletedAt),
+              isNull(docComments.resolvedAt),
+            ),
           )
           .returning();
 
