@@ -7,6 +7,7 @@ import {
 } from "@kyren/ui/shadcn/collapsible";
 import { Label } from "@kyren/ui/shadcn/label";
 import { useCallback, useEffect, useState } from "react";
+import { ClockIcon } from "lucide-react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { toastError, toastSuccess } from "@kyren/ui/index";
@@ -14,6 +15,11 @@ import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
 
 import { priorityLabels } from "./labels";
+import {
+  EmbeddedCardHeader,
+  PriorityBadge,
+  SetupCardTrigger,
+} from "./ticket-visuals";
 
 const priorities = ["urgent", "high", "normal", "low"] as const;
 
@@ -48,17 +54,21 @@ const toMinutes = (
 };
 
 /** For people who manage tickets: how fast each priority must be answered and resolved. */
-export function SlaTargets() {
+export function SlaTargets({ embedded = false }: { embedded?: boolean } = {}) {
   const trpc = useTrpcClient();
+  const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [rows, setRows] = useState<Record<string, Row>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const policies = await trpc.tickets.slaPolicy.query();
 
-      setRows(
-        Object.fromEntries(
+      setRows((current) => ({
+        ...Object.fromEntries(
           policies.map((policy) => [
             policy.priority,
             {
@@ -67,17 +77,20 @@ export function SlaTargets() {
             },
           ]),
         ),
-      );
+        ...current,
+      }));
+      setLoaded(true);
     } catch {
-      // Targets are optional; the queue works without them.
+      setLoadFailed(true);
     }
   }, [trpc]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (embedded && !loaded) void load();
+  }, [embedded, loaded, load]);
 
   async function save(priority: (typeof priorities)[number]) {
+    if (busy === priority) return;
     const row = rows[priority] ?? { response: "", resolution: "" };
     const firstResponse = toMinutes(row.response);
     if (!firstResponse.ok) {
@@ -99,7 +112,14 @@ export function SlaTargets() {
         resolutionMinutes: resolution.value,
       });
       toastSuccess(`${priorityLabels[priority]} targets saved`);
-      await load();
+      // Update only this priority so unsaved edits in other rows stay intact.
+      setRows((current) => ({
+        ...current,
+        [priority]: {
+          response: toHours(firstResponse.value),
+          resolution: toHours(resolution.value),
+        },
+      }));
     } catch (error) {
       toastError(error, "Could not save the targets.");
     } finally {
@@ -118,23 +138,30 @@ export function SlaTargets() {
       },
     }));
 
-  return (
-    <Collapsible
-      role="group"
-      className="rounded-xl border border-hairline px-4 py-3"
-    >
-      <CollapsibleTrigger className="w-full text-left before:mr-2 before:inline-block before:content-['▸'] data-[state=open]:before:rotate-90 cursor-pointer text-sm font-medium text-ink">
-        Response targets
-      </CollapsibleTrigger>
-      <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-        <p className="mt-2 text-sm text-ink-2">
-          Hours from when a ticket arrives. Leave a box empty for no target.
-        </p>
-        <ul className="mt-3 flex flex-col gap-2">
+  const body = (
+    <>
+      <p className="text-sm text-ink-2">
+        Hours from when a ticket arrives. Leave a box empty for no target.
+      </p>
+      {loadFailed ? (
+        <div
+          role="alert"
+          className="mt-3 flex items-center gap-2 text-sm text-danger-text"
+        >
+          <span>Could not load response targets.</span>
+          <Button size="sm" variant="outline" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      ) : (
+        <ul className="mt-4 divide-y divide-hairline overflow-hidden rounded-xl border border-hairline">
           {priorities.map((priority) => (
-            <li key={priority} className="flex flex-wrap items-end gap-2">
-              <span className="w-20 pb-2 text-sm text-ink">
-                {priorityLabels[priority]}
+            <li
+              key={priority}
+              className="flex flex-wrap items-end gap-3 px-4 py-3 transition-colors hover:bg-sunken/40"
+            >
+              <span className="w-24 pb-1.5">
+                <PriorityBadge priority={priority} />
               </span>
               <Label className="flex flex-col items-stretch gap-1 text-xs text-ink-3">
                 First answer
@@ -177,6 +204,45 @@ export function SlaTargets() {
             </li>
           ))}
         </ul>
+      )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section className="rounded-xl border border-hairline bg-surface p-6">
+        <EmbeddedCardHeader
+          icon={ClockIcon}
+          title="Response targets"
+          description="Set first-reply and resolution hour goals per urgency level"
+        />
+        <div className="mt-4">{body}</div>
+      </section>
+    );
+  }
+
+  return (
+    <Collapsible
+      role="group"
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next && !loaded) void load();
+      }}
+      className="rounded-xl border border-hairline bg-surface p-4"
+    >
+      <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-3 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <SetupCardTrigger
+          icon={ClockIcon}
+          title="Response targets"
+          description="Set first-reply and resolution hour goals per urgency level"
+        />
+      </CollapsibleTrigger>
+      <CollapsibleContent
+        forceMount
+        className="mt-4 border-t border-hairline pt-4 data-[state=closed]:hidden"
+      >
+        {body}
       </CollapsibleContent>
     </Collapsible>
   );

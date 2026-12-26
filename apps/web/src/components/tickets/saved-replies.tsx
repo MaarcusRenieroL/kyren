@@ -79,7 +79,11 @@ export function SavedReplyPicker({
         if (reply) onInsert(fillReply(reply.body, { customer, agent, ticket }));
       }}
     >
-      <SelectTrigger aria-label="Insert a saved reply" size="sm" className="w-52">
+      <SelectTrigger
+        aria-label="Insert a saved reply"
+        size="sm"
+        className="w-52"
+      >
         <SelectValue placeholder="Insert a saved reply…" />
       </SelectTrigger>
       <SelectContent>
@@ -97,7 +101,9 @@ type SavedReply = { id: string; title: string; body: string };
 const blank = { id: undefined as string | undefined, title: "", body: "" };
 
 /** For inbox managers: write, edit and remove the saved replies. */
-export function SavedRepliesPanel({ embedded = false }: { embedded?: boolean } = {}) {
+export function SavedRepliesPanel({
+  embedded = false,
+}: { embedded?: boolean } = {}) {
   const trpc = useTrpcClient();
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);

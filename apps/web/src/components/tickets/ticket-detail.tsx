@@ -26,11 +26,7 @@ import { useAsyncData } from "~/src/lib/use-async-data";
 import { isMissing, messageOf } from "./labels";
 import { apiPath } from "~/src/lib/paths";
 
-import {
-  InitialsAvatar,
-  PriorityBadge,
-  StatusBadge,
-} from "./ticket-visuals";
+import { InitialsAvatar, PriorityBadge, StatusBadge } from "./ticket-visuals";
 import { dateFormat, type People, type Ticket } from "./detail/types";
 import { TicketAiSummary } from "./detail/ticket-ai-summary";
 import { TicketMessages } from "./detail/ticket-messages";
@@ -184,11 +180,7 @@ export function TicketDetail({ id }: { id: string }) {
         </h1>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-hairline/70 pt-3 text-xs text-ink-2">
-          <InitialsAvatar
-            name={ticket.requesterName}
-            size="sm"
-            tone="accent"
-          />
+          <InitialsAvatar name={ticket.requesterName} size="sm" tone="accent" />
           <span className="font-medium text-ink">{ticket.requesterName}</span>
           {ticket.requesterEmail ? (
             <span className="text-ink-3">· {ticket.requesterEmail}</span>

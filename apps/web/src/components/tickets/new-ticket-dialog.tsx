@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/shadcn/button";
@@ -15,7 +15,13 @@ import {
 import { Input } from "@kyren/ui/shadcn/input";
 import { Label } from "@kyren/ui/shadcn/label";
 import { Textarea } from "@kyren/ui/shadcn/textarea";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
 
 import { messageOf, priorityLabels } from "./labels";
 
@@ -29,13 +35,21 @@ export function NewTicketDialog({ open, onClose, onCreated }: Props) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
-        {open ? <Form onCreated={onCreated} onClose={onClose} /> : null}
+        <Form open={open} onCreated={onCreated} onClose={onClose} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
+function Form({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (id: string) => void;
+}) {
   const trpc = useTrpcClient();
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
@@ -47,8 +61,22 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (open) {
+      setSubject("");
+      setDescription("");
+      setRequesterName("");
+      setRequesterEmail("");
+      setPriority("normal");
+      setCategory("");
+      setError(null);
+      setBusy(false);
+    }
+  }, [open]);
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError(null);
 
@@ -70,7 +98,7 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>New ticket</DialogTitle>
         <DialogDescription>
@@ -82,7 +110,6 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
         <Label htmlFor="tk-subject">Subject</Label>
         <Input
           id="tk-subject"
-          required
           maxLength={200}
           autoFocus
           value={subject}
@@ -90,12 +117,11 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="tk-name">Requester</Label>
           <Input
             id="tk-name"
-            required
             maxLength={120}
             value={requesterName}
             onChange={(e) => setRequesterName(e.target.value)}
@@ -113,26 +139,35 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="tk-priority">Priority</Label>
-          <NativeSelect
-            id="tk-priority"
+          <Select
+            aria-label="Priority"
             value={priority}
-            onChange={(e) => setPriority(e.target.value)}
+            onValueChange={(value) => setPriority(value)}
           >
-            {Object.entries(priorityLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
+            <SelectTrigger
+              id="tk-priority"
+              aria-label="Priority"
+              className="w-full"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(priorityLabels).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="tk-category">Category (optional)</Label>
           <Input
             id="tk-category"
-            maxLength={60}
+            maxLength={80}
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           />
@@ -157,7 +192,7 @@ function Form({ onClose, onCreated }: Pick<Props, "onClose" | "onCreated">) {
       ) : null}
 
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>

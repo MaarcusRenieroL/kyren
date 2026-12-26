@@ -4,7 +4,13 @@ import { Label } from "@kyren/ui/shadcn/label";
 import { Checkbox } from "@kyren/ui/shadcn/checkbox";
 import { Button } from "@kyren/ui/shadcn/button";
 import { Input } from "@kyren/ui/shadcn/input";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
 
 import { typeWords, type DraftField, type FieldType } from "./intake-types";
 
@@ -32,19 +38,26 @@ export function IntakeFieldRow({
         value={field.label}
         onChange={(e) => onUpdate(index, { label: e.target.value })}
       />
-      <NativeSelect
+      <Select
         aria-label={`Question ${index + 1} type`}
-        size="sm"
-        className="w-32"
         value={field.type}
-        onChange={(e) => onUpdate(index, { type: e.target.value as FieldType })}
+        onValueChange={(value) => onUpdate(index, { type: value as FieldType })}
       >
-        {Object.entries(typeWords).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </NativeSelect>
+        <SelectTrigger
+          aria-label={`Question ${index + 1} type`}
+          size="sm"
+          className="w-32"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(typeWords).map(([value, label]) => (
+            <SelectItem key={value} value={value}>
+              {label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       {field.type === "choice" ? (
         <Input
           aria-label={`Question ${index + 1} choices`}

@@ -30,6 +30,7 @@ export function SuggestedArticles({
 
   useEffect(() => {
     let current = true;
+    setReading(null);
 
     trpc.kb.suggest
       .query({ query: subject })

@@ -21,18 +21,25 @@ export default async function HelpCentre({
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-12">
-      <h1 className="text-2xl font-semibold text-ink">
-        {organization} help centre
-      </h1>
+      <div className="mb-6">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-ink-3">
+          Knowledge base
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+          {organization} help centre
+        </h1>
+      </div>
       {articles.length === 0 ? (
-        <p className="mt-6 text-sm text-ink-2">No articles yet.</p>
+        <div className="rounded-xl border border-hairline bg-surface p-6 text-sm text-ink-2">
+          No articles yet.
+        </div>
       ) : (
-        <ul className="mt-6 divide-y divide-hairline rounded-xl border border-hairline">
+        <ul className="divide-y divide-hairline overflow-hidden rounded-xl border border-hairline bg-surface">
           {articles.map((article) => (
             <li key={article.slug}>
               <Link
                 href={`/help/${org}/${article.slug}`}
-                className="block px-4 py-3 text-sm text-ink hover:bg-sunken"
+                className="block px-5 py-3.5 text-sm font-medium text-ink transition-colors hover:bg-sunken/60"
               >
                 {article.title}
               </Link>
