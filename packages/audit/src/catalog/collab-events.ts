@@ -120,4 +120,13 @@ export const collabEvents: readonly AuditEventDefinition[] = [
     "restored the whiteboard {target} from the trash",
     "A deleted whiteboard was brought back.",
   ),
+  event(
+    "mail.inbox_changed",
+    "External mail settings changed",
+    "mail",
+    "organization",
+    true,
+    "changed the external mail inbox settings",
+    "Inbound external email settings were updated or the webhook address was rotated.",
+  ),
 ];

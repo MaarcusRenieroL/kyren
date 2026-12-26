@@ -259,6 +259,31 @@ describe("describeEvent", () => {
       ),
     ).toBe("Priya created a task");
   });
+
+  it("strips HTML tags from rich-text field updates", () => {
+    const sentence = describeEvent(
+      {
+        ...base,
+        action: "task.updated",
+        targetLabel: "KYR-12",
+        metadata: {
+          changes: [
+            {
+              field: "description",
+              from: "<p>Old <strong>text</strong></p>",
+              to: "<p>New <em>markdown</em></p><ul><li>Item 1</li></ul>",
+            },
+          ],
+        },
+      },
+      "Priya",
+    );
+
+    expect(sentence).toBe("Priya updated KYR-12: description updated");
+    expect(sentence).not.toContain("<p>");
+    expect(sentence).not.toContain("<strong>");
+    expect(sentence).not.toContain("<li>");
+  });
 });
 
 describe("actorName", () => {

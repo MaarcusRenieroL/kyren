@@ -9,6 +9,28 @@ const statusLabels: Record<string, string> = {
   done: "Done",
 };
 
+const RICH_TEXT_FIELDS = new Set(["description", "body", "content", "notes"]);
+const HAS_HTML_RE = /<\/?[a-z][\s\S]*>/i;
+
+function cleanRichText(value: string): string {
+  const plain = HAS_HTML_RE.test(value)
+    ? value
+        .replace(/<br\s*\/?>/gi, " ")
+        .replace(/<\/(p|div|li|h[1-6]|blockquote|pre)>/gi, " ")
+        .replace(/<[^>]+>/g, "")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/&lt;/gi, "<")
+        .replace(/&gt;/gi, ">")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;|&#x27;/gi, "'")
+    : value;
+
+  const normalized = plain.replace(/\s+/g, " ").trim();
+  if (!normalized) return "none";
+  return normalized.length > 100 ? `${normalized.slice(0, 99)}…` : normalized;
+}
+
 export function actorName(
   actor: { name: string | null; email?: string | null } | null,
   actorUserId: string | null,
@@ -26,7 +48,15 @@ function readable(field: string, value: string | null) {
     return "none";
   }
 
-  return field === "status" ? (statusLabels[value] ?? value) : value;
+  if (field === "status") {
+    return statusLabels[value] ?? value;
+  }
+
+  if (RICH_TEXT_FIELDS.has(field) || HAS_HTML_RE.test(value)) {
+    return cleanRichText(value);
+  }
+
+  return value;
 }
 
 export function getChanges(event: AuditEventLike): AuditChange[] {
@@ -38,10 +68,20 @@ export function getChanges(event: AuditEventLike): AuditChange[] {
 /** "title from A to B, priority from low to high" */
 export function describeChanges(changes: AuditChange[]) {
   return changes
-    .map(
-      (change) =>
-        `${change.field} from ${readable(change.field, change.from)} to ${readable(change.field, change.to)}`,
-    )
+    .map((change) => {
+      const isRich =
+        RICH_TEXT_FIELDS.has(change.field) ||
+        HAS_HTML_RE.test(change.from ?? "") ||
+        HAS_HTML_RE.test(change.to ?? "");
+
+      if (isRich) {
+        return change.to
+          ? `${change.field} updated`
+          : `${change.field} cleared`;
+      }
+
+      return `${change.field} from ${readable(change.field, change.from)} to ${readable(change.field, change.to)}`;
+    })
     .join(", ");
 }
 

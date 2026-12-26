@@ -41,6 +41,7 @@ export type AuditModule =
   | "files"
   | "calendar"
   | "whiteboards"
+  | "mail"
   | "tickets"
   | "hr"
   | "payroll"
