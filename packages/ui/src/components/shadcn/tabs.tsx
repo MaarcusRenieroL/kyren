@@ -2,22 +2,57 @@
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Tabs as TabsPrimitive } from "radix-ui";
+import {
+  Tab as AriaTab,
+  TabList as AriaTabList,
+  TabPanel as AriaTabPanel,
+  Tabs as AriaTabs,
+  type Key,
+  type TabListProps,
+  type TabPanelProps,
+  type TabProps,
+  type TabsProps as AriaTabsProps,
+} from "react-aria-components";
 
 import { cn } from "@kyren/ui/lib/utils";
 import { useActiveBox } from "@kyren/ui/lib/use-active-box";
 
+export interface TabsProps extends Omit<
+  AriaTabsProps,
+  "selectedKey" | "defaultSelectedKey" | "onSelectionChange"
+> {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  selectedKey?: Key;
+  defaultSelectedKey?: Key;
+  onSelectionChange?: (key: Key) => void;
+}
+
 function Tabs({
   className,
   orientation = "horizontal",
+  value,
+  defaultValue,
+  onValueChange,
+  selectedKey,
+  defaultSelectedKey,
+  onSelectionChange,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.Root>) {
+}: TabsProps) {
   return (
-    <TabsPrimitive.Root
+    <AriaTabs
       data-slot="tabs"
       data-orientation={orientation}
+      orientation={orientation}
+      selectedKey={selectedKey ?? value}
+      defaultSelectedKey={defaultSelectedKey ?? defaultValue}
+      onSelectionChange={(key) => {
+        onSelectionChange?.(key);
+        onValueChange?.(String(key));
+      }}
       className={cn(
-        "group/tabs flex gap-2 data-horizontal:flex-col",
+        "group/tabs flex gap-2 data-[orientation=horizontal]:flex-col",
         className,
       )}
       {...props}
@@ -26,13 +61,13 @@ function Tabs({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list relative inline-flex w-fit items-center justify-center text-ink-2 group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col",
+  "group/tabs-list relative inline-flex w-fit items-center justify-center text-ink-2 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col",
   {
     variants: {
       variant: {
         default:
-          "gap-0.5 rounded-full bg-sunken p-1 group-data-horizontal/tabs:h-[calc(var(--control-h)+4px)]",
-        line: "gap-1 rounded-none border-b border-hairline bg-transparent group-data-horizontal/tabs:h-[calc(var(--control-h)+6px)]",
+          "gap-0.5 rounded-lg bg-sunken p-1 group-data-[orientation=horizontal]/tabs:h-[calc(var(--control-h)+4px)]",
+        line: "gap-1 rounded-none border-b border-hairline bg-transparent group-data-[orientation=horizontal]/tabs:h-[calc(var(--control-h)+6px)]",
       },
     },
     defaultVariants: {
@@ -46,13 +81,13 @@ function TabsList({
   variant = "default",
   children,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.List> &
-  VariantProps<typeof tabsListVariants>) {
+}: Omit<TabListProps<object>, "children"> &
+  VariantProps<typeof tabsListVariants> & { children?: React.ReactNode }) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const box = useActiveBox(ref, '[data-state="active"]');
+  const box = useActiveBox(ref, '[aria-selected="true"]');
 
   return (
-    <TabsPrimitive.List
+    <AriaTabList
       ref={ref}
       data-slot="tabs-list"
       data-variant={variant}
@@ -67,7 +102,7 @@ function TabsList({
             "pointer-events-none absolute left-0 top-0 transition-[transform,width,height] duration-[var(--duration-base)] ease-[var(--ease-out)]",
             variant === "line"
               ? "h-0.5 rounded-full bg-primary"
-              : "rounded-full bg-surface shadow-sm ring-1 ring-hairline/70",
+              : "rounded-md bg-surface shadow-sm ring-1 ring-hairline/70",
           )}
           style={{
             width: box.width,
@@ -79,19 +114,31 @@ function TabsList({
         />
       ) : null}
       {children}
-    </TabsPrimitive.List>
+    </AriaTabList>
   );
+}
+
+export interface TabsTriggerProps extends Omit<TabProps, "id"> {
+  value?: string;
+  id?: Key;
+  disabled?: boolean;
 }
 
 function TabsTrigger({
   className,
+  value,
+  id,
+  disabled,
+  isDisabled,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
+}: TabsTriggerProps) {
   return (
-    <TabsPrimitive.Trigger
+    <AriaTab
+      id={id ?? value}
+      isDisabled={isDisabled ?? disabled}
       data-slot="tabs-trigger"
       className={cn(
-        "relative z-[1] inline-flex h-full flex-1 items-center justify-center gap-1.5 rounded-full border border-transparent px-2.5 text-sm font-medium whitespace-nowrap text-ink-2 transition-colors duration-[var(--duration-fast)] group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-ink focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-ink [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative z-[1] inline-flex h-full flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm font-medium whitespace-nowrap text-ink-2 outline-none transition-colors duration-[var(--duration-fast)] group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-disabled:pointer-events-none data-disabled:opacity-50 data-selected:text-ink [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -99,14 +146,17 @@ function TabsTrigger({
   );
 }
 
-function TabsContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Content>) {
+export interface TabsContentProps extends Omit<TabPanelProps, "id"> {
+  value?: string;
+  id?: Key;
+}
+
+function TabsContent({ className, value, id, ...props }: TabsContentProps) {
   return (
-    <TabsPrimitive.Content
+    <AriaTabPanel
+      id={id ?? value}
       data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none", className)}
+      className={cn("flex-1 outline-none", className)}
       {...props}
     />
   );

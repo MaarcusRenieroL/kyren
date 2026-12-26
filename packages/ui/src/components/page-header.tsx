@@ -34,7 +34,7 @@ export function PageHeader({
             below the text instead of squeezing it into a thin column. */}
         <div className="min-w-0 flex-[1_1_18rem] space-y-1.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <h1 className="font-display text-(length:--title-size) leading-[1.1] tracking-tight text-balance text-ink">
+            <h1 className="font-display font-bold text-(length:--title-size) leading-[1.08] tracking-[-0.03em] text-balance text-ink">
               {title}
             </h1>
             {meta}

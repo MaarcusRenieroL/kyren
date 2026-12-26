@@ -1,12 +1,18 @@
+"use client";
+
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
+import {
+  Button as AriaButton,
+  type ButtonProps as AriaButtonProps,
+} from "react-aria-components";
 
+import { Slot } from "@kyren/ui/lib/slot";
 import { cn } from "@kyren/ui/lib/utils";
 import { Spinner } from "../spinner";
 
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-canvas active:not-aria-[haspopup]:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-[var(--duration-fast)] outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-canvas active:not-aria-[haspopup]:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-danger [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -49,6 +55,10 @@ function Button({
   asChild = false,
   loading = false,
   disabled,
+  role,
+  tabIndex,
+  "aria-checked": ariaChecked,
+  ref,
   children,
   ...props
 }: React.ComponentProps<"button"> &
@@ -57,27 +67,70 @@ function Button({
     /** Shows a spinner and keeps the button's width. */
     loading?: boolean;
   }) {
-  const Comp = asChild ? Slot.Root : "button";
+  const classes = cn(
+    variant === "custom"
+      ? "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed"
+      : buttonVariants({ variant, size }),
+    className,
+  );
+
+  const handleAriaRef = React.useCallback(
+    (node: HTMLButtonElement | null) => {
+      if (node) {
+        if (role) {
+          node.setAttribute("role", role);
+        }
+        if (ariaChecked !== undefined) {
+          node.setAttribute("aria-checked", String(ariaChecked));
+        }
+      }
+      if (typeof ref === "function") {
+        ref(node);
+      } else if (ref && typeof ref === "object") {
+        (ref as React.MutableRefObject<HTMLButtonElement | null>).current =
+          node;
+      }
+    },
+    [ariaChecked, ref, role],
+  );
+
+  if (asChild) {
+    return (
+      <Slot
+        ref={ref as React.Ref<HTMLElement>}
+        role={role}
+        tabIndex={tabIndex}
+        aria-checked={ariaChecked}
+        data-slot="button"
+        data-variant={variant}
+        data-size={size}
+        data-loading={loading || undefined}
+        aria-busy={loading || undefined}
+        className={classes}
+        {...(props as React.HTMLAttributes<HTMLElement>)}
+      >
+        {children}
+      </Slot>
+    );
+  }
 
   return (
-    <Comp
+    <AriaButton
+      ref={handleAriaRef}
       data-slot="button"
       data-variant={variant}
       data-size={size}
       data-loading={loading || undefined}
       aria-busy={loading || undefined}
-      disabled={asChild ? undefined : disabled || loading}
-      className={cn(
-        variant === "custom"
-          ? "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed"
-          : buttonVariants({ variant, size }),
-        className,
-      )}
-      {...props}
+      excludeFromTabOrder={tabIndex === -1}
+      isDisabled={disabled || loading}
+      className={classes}
+      {...(props as Omit<
+        AriaButtonProps,
+        "className" | "children" | "isDisabled"
+      >)}
     >
-      {asChild ? (
-        children
-      ) : loading ? (
+      {loading ? (
         <>
           <span className="invisible inline-flex items-center gap-1.5">
             {children}
@@ -89,7 +142,7 @@ function Button({
       ) : (
         children
       )}
-    </Comp>
+    </AriaButton>
   );
 }
 

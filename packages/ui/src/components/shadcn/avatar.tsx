@@ -1,38 +1,79 @@
 "use client";
 
 import * as React from "react";
-import { Avatar as AvatarPrimitive } from "radix-ui";
 
 import { cn } from "@kyren/ui/lib/utils";
 import { toneClass } from "@kyren/ui/lib/tone";
+
+type ImageStatus = "idle" | "loading" | "loaded" | "error";
+
+const AvatarContext = React.createContext<{
+  status: ImageStatus;
+  setStatus: React.Dispatch<React.SetStateAction<ImageStatus>>;
+} | null>(null);
 
 function Avatar({
   className,
   size = "default",
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root> & {
+}: React.ComponentProps<"span"> & {
   size?: "default" | "sm" | "lg";
 }) {
+  const [status, setStatus] = React.useState<ImageStatus>("idle");
+
   return (
-    <AvatarPrimitive.Root
-      data-slot="avatar"
-      data-size={size}
-      className={cn(
-        "group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-hairline data-[size=lg]:size-10 data-[size=sm]:size-6 ",
-        className,
-      )}
-      {...props}
-    />
+    <AvatarContext.Provider value={{ status, setStatus }}>
+      <span
+        data-slot="avatar"
+        data-size={size}
+        className={cn(
+          "group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-hairline data-[size=lg]:size-10 data-[size=sm]:size-6 ",
+          className,
+        )}
+        {...props}
+      />
+    </AvatarContext.Provider>
   );
 }
 
 function AvatarImage({
   className,
+  src,
+  onLoad,
+  onError,
+  alt = "",
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+}: React.ComponentProps<"img">) {
+  const ctx = React.useContext(AvatarContext);
+  const setStatus = ctx?.setStatus;
+
+  React.useEffect(() => {
+    if (!setStatus) return;
+    if (!src) {
+      setStatus("error");
+      return;
+    }
+    setStatus("loading");
+  }, [setStatus, src]);
+
+  if (!src || ctx?.status === "error") {
+    return null;
+  }
+
   return (
-    <AvatarPrimitive.Image
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
       data-slot="avatar-image"
+      src={src}
+      alt={alt}
+      onLoad={(e) => {
+        setStatus?.("loaded");
+        onLoad?.(e);
+      }}
+      onError={(e) => {
+        setStatus?.("error");
+        onError?.(e);
+      }}
       className={cn(
         "aspect-square size-full rounded-full object-cover",
         className,
@@ -46,12 +87,18 @@ function AvatarFallback({
   className,
   seed,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback> & {
+}: React.ComponentProps<"span"> & {
   /** A user id or name: gives the avatar a stable tonal color. */
   seed?: string | null;
 }) {
+  const ctx = React.useContext(AvatarContext);
+
+  if (ctx?.status === "loaded") {
+    return null;
+  }
+
   return (
-    <AvatarPrimitive.Fallback
+    <span
       data-slot="avatar-fallback"
       className={cn(
         "flex size-full items-center justify-center rounded-full bg-sunken text-xs font-medium text-ink-2 group-data-[size=sm]/avatar:text-[0.625rem]",

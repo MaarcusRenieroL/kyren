@@ -1,42 +1,114 @@
 "use client";
 
 import * as React from "react";
-import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
+import {
+  Button as AriaButton,
+  Dialog as AriaDialog,
+  Heading,
+  Modal,
+  ModalOverlay,
+  Pressable,
+} from "react-aria-components";
 
 import { buttonVariants } from "@kyren/ui/components/shadcn/button";
 import { cn } from "@kyren/ui/lib/utils";
 
+type AlertDialogContextValue = {
+  isOpen: boolean;
+  setIsOpen: (open: boolean) => void;
+};
+
+const AlertDialogContext = React.createContext<AlertDialogContextValue | null>(
+  null,
+);
+
 function AlertDialog({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  children,
+}: {
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children?: React.ReactNode;
+}) {
+  const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
+  const isOpen = open !== undefined ? open : internalOpen;
+
+  const setIsOpen = React.useCallback(
+    (next: boolean) => {
+      if (open === undefined) {
+        setInternalOpen(next);
+      }
+      onOpenChange?.(next);
+    },
+    [onOpenChange, open],
+  );
+
+  return (
+    <AlertDialogContext.Provider value={{ isOpen, setIsOpen }}>
+      {children}
+    </AlertDialogContext.Provider>
+  );
 }
 
 function AlertDialogTrigger({
+  asChild = false,
+  children,
+  onClick,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Trigger>) {
+}: React.ComponentProps<"button"> & { asChild?: boolean }) {
+  const ctx = React.useContext(AlertDialogContext);
+
+  if (asChild && React.isValidElement(children)) {
+    const child = children as React.ReactElement<{
+      onClick?: (e: React.MouseEvent<HTMLElement>) => void;
+    }>;
+    return (
+      <Pressable onPress={() => ctx?.setIsOpen(true)}>
+        {
+          React.cloneElement(child, {
+            onClick: (e: React.MouseEvent<HTMLElement>) => {
+              child.props.onClick?.(e);
+              if (!e.defaultPrevented) {
+                ctx?.setIsOpen(true);
+              }
+            },
+          }) as React.ReactElement<React.DOMAttributes<HTMLElement>, string>
+        }
+      </Pressable>
+    );
+  }
+
   return (
-    <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
+    <AriaButton
+      data-slot="alert-dialog-trigger"
+      onPress={() => ctx?.setIsOpen(true)}
+      onClick={onClick as React.ComponentProps<typeof AriaButton>["onClick"]}
+      {...(props as Omit<
+        React.ComponentProps<typeof AriaButton>,
+        "children" | "onPress" | "onClick"
+      >)}
+    >
+      {children}
+    </AriaButton>
   );
 }
 
-function AlertDialogPortal({
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Portal>) {
-  return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
-  );
+function AlertDialogPortal({ children }: { children?: React.ReactNode }) {
+  return <>{children}</>;
 }
 
 function AlertDialogOverlay({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Overlay>) {
+}: React.ComponentProps<"div">) {
   return (
-    <AlertDialogPrimitive.Overlay
+    <div
       data-slot="alert-dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-background/80 backdrop-blur-sm data-closed:animate-out data-closed:fade-out-0 data-open:animate-in data-open:fade-in-0",
+        "fixed inset-0 z-50 bg-background/80 backdrop-blur-sm",
         className,
       )}
       {...props}
@@ -46,20 +118,36 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
+}: React.ComponentProps<"div">) {
+  const ctx = React.useContext(AlertDialogContext);
+
   return (
-    <AlertDialogPortal>
-      <AlertDialogOverlay />
-      <AlertDialogPrimitive.Content
-        data-slot="alert-dialog-content"
-        className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-hairline bg-popover p-5 text-popover-foreground shadow-xl duration-200 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95",
-          className,
-        )}
-        {...props}
-      />
-    </AlertDialogPortal>
+    <ModalOverlay
+      data-slot="alert-dialog-overlay"
+      isOpen={ctx?.isOpen ?? false}
+      onOpenChange={(open) => ctx?.setIsOpen(open)}
+      isDismissable={false}
+      className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm entering:animate-in entering:fade-in-0 exiting:animate-out exiting:fade-out-0"
+    >
+      <Modal className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 outline-none entering:animate-in entering:fade-in-0 entering:zoom-in-95 exiting:animate-out exiting:fade-out-0 exiting:zoom-out-95">
+        <AriaDialog
+          role="alertdialog"
+          data-slot="alert-dialog-content"
+          className={cn(
+            "grid w-full gap-4 rounded-xl border border-hairline bg-popover p-5 text-popover-foreground shadow-xl outline-none",
+            className,
+          )}
+          {...(props as Omit<
+            React.ComponentProps<typeof AriaDialog>,
+            "className" | "children" | "role"
+          >)}
+        >
+          {children}
+        </AriaDialog>
+      </Modal>
+    </ModalOverlay>
   );
 }
 
@@ -92,12 +180,10 @@ function AlertDialogFooter({
   );
 }
 
-function AlertDialogTitle({
-  className,
-  ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Title>) {
+function AlertDialogTitle({ className, ...props }: React.ComponentProps<"h2">) {
   return (
-    <AlertDialogPrimitive.Title
+    <Heading
+      slot="title"
       data-slot="alert-dialog-title"
       className={cn("text-lg font-semibold", className)}
       {...props}
@@ -108,9 +194,9 @@ function AlertDialogTitle({
 function AlertDialogDescription({
   className,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Description>) {
+}: React.ComponentProps<"p">) {
   return (
-    <AlertDialogPrimitive.Description
+    <p
       data-slot="alert-dialog-description"
       className={cn("text-sm text-muted-foreground", className)}
       {...props}
@@ -120,26 +206,54 @@ function AlertDialogDescription({
 
 function AlertDialogAction({
   className,
+  onClick,
+  disabled,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
+}: React.ComponentProps<"button">) {
+  const ctx = React.useContext(AlertDialogContext);
+
   return (
-    <AlertDialogPrimitive.Action
+    <AriaButton
       data-slot="alert-dialog-action"
+      isDisabled={disabled}
+      onClick={(e) => {
+        onClick?.(e as unknown as React.MouseEvent<HTMLButtonElement>);
+        if (!e.defaultPrevented) {
+          ctx?.setIsOpen(false);
+        }
+      }}
       className={cn(buttonVariants(), className)}
-      {...props}
+      {...(props as Omit<
+        React.ComponentProps<typeof AriaButton>,
+        "className" | "onClick" | "isDisabled"
+      >)}
     />
   );
 }
 
 function AlertDialogCancel({
   className,
+  onClick,
+  disabled,
   ...props
-}: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
+}: React.ComponentProps<"button">) {
+  const ctx = React.useContext(AlertDialogContext);
+
   return (
-    <AlertDialogPrimitive.Cancel
+    <AriaButton
       data-slot="alert-dialog-cancel"
+      isDisabled={disabled}
+      onClick={(e) => {
+        onClick?.(e as unknown as React.MouseEvent<HTMLButtonElement>);
+        if (!e.defaultPrevented) {
+          ctx?.setIsOpen(false);
+        }
+      }}
       className={cn(buttonVariants({ variant: "outline" }), className)}
-      {...props}
+      {...(props as Omit<
+        React.ComponentProps<typeof AriaButton>,
+        "className" | "onClick" | "isDisabled"
+      >)}
     />
   );
 }

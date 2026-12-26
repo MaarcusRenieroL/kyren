@@ -2,8 +2,6 @@
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Slot } from "radix-ui";
-
 import { useIsMobile } from "@kyren/ui/hooks/use-mobile";
 import { cn } from "@kyren/ui/lib/utils";
 import { Button } from "@kyren/ui/components/shadcn/button";
@@ -148,5 +146,12 @@ function SidebarProvider({
   );
 }
 
-
-export { useSidebar, SidebarProvider, SIDEBAR_WIDTH, SIDEBAR_WIDTH_MOBILE, SIDEBAR_WIDTH_ICON, SIDEBAR_COOKIE_NAME, SIDEBAR_COOKIE_MAX_AGE };
+export {
+  useSidebar,
+  SidebarProvider,
+  SIDEBAR_WIDTH,
+  SIDEBAR_WIDTH_MOBILE,
+  SIDEBAR_WIDTH_ICON,
+  SIDEBAR_COOKIE_NAME,
+  SIDEBAR_COOKIE_MAX_AGE,
+};

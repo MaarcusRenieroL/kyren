@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Slot } from "radix-ui";
+import { Slot } from "@kyren/ui/lib/slot";
 import { cn } from "../../../lib/utils";
 
 function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
@@ -20,7 +20,7 @@ function SidebarGroupLabel({
   asChild = false,
   ...props
 }: React.ComponentProps<"div"> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : "div";
+  const Comp = asChild ? Slot : "div";
 
   return (
     <Comp
@@ -40,7 +40,7 @@ function SidebarGroupAction({
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : "button";
+  const Comp = asChild ? Slot : "button";
 
   return (
     <Comp
@@ -68,7 +68,6 @@ function SidebarGroupContent({
     />
   );
 }
-
 
 export {
   SidebarGroup,

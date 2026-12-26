@@ -13,8 +13,17 @@ export const NativeSelect = React.forwardRef<
   HTMLSelectElement,
   NativeSelectProps
 >(({ className, size = "default", children, ...props }, ref) => {
+  const hasExplicitWidth = className
+    ?.split(/\s+/)
+    .some((token) => /^w-/.test(token));
+
   return (
-    <div className="relative inline-flex w-full items-center">
+    <div
+      className={cn(
+        "relative inline-flex items-center",
+        hasExplicitWidth ? "w-auto shrink-0" : "w-full",
+      )}
+    >
       <select
         ref={ref}
         data-slot="native-select"

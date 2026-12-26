@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Progress as ProgressPrimitive } from "radix-ui";
+import { ProgressBar } from "react-aria-components";
 
 import { cn } from "@kyren/ui/lib/utils";
 
@@ -13,23 +13,33 @@ function Progress({
   className,
   value,
   tone = "done",
+  "aria-label": ariaLabel,
   ...props
-}: React.ComponentProps<typeof ProgressPrimitive.Root> & {
+}: React.ComponentProps<"div"> & {
+  value?: number | null;
+  max?: number;
   tone?: "done" | "accent";
 }) {
-  const complete = (value ?? 0) >= 100;
+  const safeValue = value ?? 0;
+  const complete = safeValue >= 100;
 
   return (
-    <ProgressPrimitive.Root
+    <ProgressBar
       data-slot="progress"
-      value={value}
+      value={safeValue}
+      aria-label={
+        ariaLabel ?? (props["aria-labelledby"] ? undefined : "Progress")
+      }
       className={cn(
         "relative h-1.5 w-full overflow-hidden rounded-full bg-pressed",
         className,
       )}
-      {...props}
+      {...(props as Omit<
+        React.ComponentProps<typeof ProgressBar>,
+        "className" | "value" | "children"
+      >)}
     >
-      <ProgressPrimitive.Indicator
+      <div
         data-slot="progress-indicator"
         data-complete={complete || undefined}
         className={cn(
@@ -38,9 +48,9 @@ function Progress({
             ? "bg-status-done shadow-[0_0_10px_var(--done-glow)] data-complete:shadow-[0_0_16px_var(--done-glow)]"
             : "bg-primary",
         )}
-        style={{ transform: `translateX(-${100 - (value ?? 0)}%)` }}
+        style={{ transform: `translateX(-${100 - safeValue}%)` }}
       />
-    </ProgressPrimitive.Root>
+    </ProgressBar>
   );
 }
 
