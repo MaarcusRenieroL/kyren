@@ -19,7 +19,7 @@ import {
   assertSeatAvailable,
   ownsTooManyOrganizations,
 } from "./organization-limits";
-import { ensureSystemRoles } from "./seed";
+import { ensureEmployeeForMember, ensureSystemRoles } from "./seed";
 import { disabledCodePaths, disabledOrganizationPaths } from "./disabled-paths";
 import { sendForgotPasswordEmail } from "./lib/email";
 import { validateProductionEnv } from "./lib/env";
@@ -232,9 +232,16 @@ export const auth = betterAuth({
             excludeInvitationId: invitation.id,
           });
         },
-        // Every organization starts with its system roles in place.
-        afterCreateOrganization: async ({ organization }) => {
+        // Every organization starts with its system roles in place, and the
+        // creator gets a linked HR directory record.
+        afterCreateOrganization: async ({ organization, member, user }) => {
           await ensureSystemRoles(db, organization.id);
+          await ensureEmployeeForMember(db, {
+            organizationId: organization.id,
+            memberId: member.id,
+            name: user.name,
+            email: user.email,
+          });
           // Payroll handles salaries and bank details: a new organization
           // turns it on deliberately (Settings → Modules), it isn't on by
           // default. Organizations created before keep their setting.
@@ -246,6 +253,22 @@ export const auth = betterAuth({
               enabled: false,
             })
             .onConflictDoNothing();
+        },
+        afterAddMember: async ({ organization, member, user }) => {
+          await ensureEmployeeForMember(db, {
+            organizationId: organization.id,
+            memberId: member.id,
+            name: user.name,
+            email: user.email,
+          });
+        },
+        afterAcceptInvitation: async ({ organization, member, user }) => {
+          await ensureEmployeeForMember(db, {
+            organizationId: organization.id,
+            memberId: member.id,
+            name: user.name,
+            email: user.email,
+          });
         },
         // Whatever access a member had in the organization goes with them.
         afterRemoveMember: async ({ member, organization }) => {
@@ -263,11 +286,16 @@ export const auth = betterAuth({
   ],
 });
 
-export { ensureSystemRoles, removeMemberAccess } from "./seed";
+export {
+  ensureEmployeeForMember,
+  ensureSystemRoles,
+  removeMemberAccess,
+} from "./seed";
 export { disabledOrganizationPaths };
 export { isNewDevice } from "./lib/new-device";
 export {
   sendChatMentionEmail,
   sendMeetingEmail,
+  sendOrgMailEmail,
   sendTicketReplyEmail,
 } from "./lib/email";

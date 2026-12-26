@@ -2,10 +2,16 @@ import { db as defaultDb } from "@kyren/db";
 import { and, eq, inArray, isNull, sql } from "@kyren/db/drizzle";
 import {
   apiKeys,
+  employees,
+  favorites,
+  notificationPreferences,
+  notificationReads,
   permissionOverrides,
   roleAssignments,
   roles,
+  runningTimers,
   sessions,
+  taskViews,
   teamMembers,
   members,
 } from "@kyren/db/schema";
@@ -112,62 +118,138 @@ export async function removeMemberAccess(
   organizationId: string,
   userId: string,
 ) {
-  const ownMembers = await database
-    .select({ id: members.id })
-    .from(members)
-    .where(
-      and(
-        eq(members.organizationId, organizationId),
-        eq(members.userId, userId),
-      ),
-    );
+  await database.transaction(async (tx) => {
+    const ownMembers = await tx
+      .select({ id: members.id })
+      .from(members)
+      .where(
+        and(
+          eq(members.organizationId, organizationId),
+          eq(members.userId, userId),
+        ),
+      );
+
+    await tx
+      .delete(roleAssignments)
+      .where(
+        and(
+          eq(roleAssignments.organizationId, organizationId),
+          eq(roleAssignments.principalType, "user"),
+          eq(roleAssignments.principalId, userId),
+        ),
+      );
+    await tx
+      .delete(permissionOverrides)
+      .where(
+        and(
+          eq(permissionOverrides.organizationId, organizationId),
+          eq(permissionOverrides.userId, userId),
+        ),
+      );
+
+    if (ownMembers.length) {
+      await tx.delete(teamMembers).where(
+        inArray(
+          teamMembers.memberId,
+          ownMembers.map((member) => member.id),
+        ),
+      );
+    }
+
+    // Keys they made for this organization stop working with them.
+    await tx
+      .update(apiKeys)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(apiKeys.organizationId, organizationId),
+          eq(apiKeys.createdByUserId, userId),
+          isNull(apiKeys.revokedAt),
+        ),
+      );
+
+    await tx
+      .delete(runningTimers)
+      .where(
+        and(
+          eq(runningTimers.organizationId, organizationId),
+          eq(runningTimers.userId, userId),
+        ),
+      );
+    await tx
+      .delete(taskViews)
+      .where(
+        and(
+          eq(taskViews.organizationId, organizationId),
+          eq(taskViews.ownerUserId, userId),
+        ),
+      );
+    await tx
+      .delete(favorites)
+      .where(
+        and(
+          eq(favorites.organizationId, organizationId),
+          eq(favorites.userId, userId),
+        ),
+      );
+    await tx
+      .delete(notificationPreferences)
+      .where(
+        and(
+          eq(notificationPreferences.organizationId, organizationId),
+          eq(notificationPreferences.userId, userId),
+        ),
+      );
+    await tx
+      .delete(notificationReads)
+      .where(
+        and(
+          eq(notificationReads.organizationId, organizationId),
+          eq(notificationReads.userId, userId),
+        ),
+      );
+
+    await tx
+      .update(sessions)
+      .set({ activeOrganizationId: null })
+      .where(
+        and(
+          eq(sessions.userId, userId),
+          eq(sessions.activeOrganizationId, organizationId),
+        ),
+      );
+  });
+}
+
+/**
+ * Ensures an HR directory employee record exists for a workspace member.
+ * Safe to call concurrently or repeatedly: the unique index on
+ * `(organizationId, memberId)` turns a duplicate insert into a no-op.
+ */
+export async function ensureEmployeeForMember(
+  database: Database,
+  input: {
+    organizationId: string;
+    memberId: string;
+    name: string;
+    email: string | null | undefined;
+  },
+) {
+  const email = input.email?.trim() || null;
+  const name = input.name.trim() || email || "Team member";
 
   await database
-    .delete(roleAssignments)
-    .where(
-      and(
-        eq(roleAssignments.organizationId, organizationId),
-        eq(roleAssignments.principalType, "user"),
-        eq(roleAssignments.principalId, userId),
-      ),
-    );
-  await database
-    .delete(permissionOverrides)
-    .where(
-      and(
-        eq(permissionOverrides.organizationId, organizationId),
-        eq(permissionOverrides.userId, userId),
-      ),
-    );
-
-  if (ownMembers.length) {
-    await database.delete(teamMembers).where(
-      inArray(
-        teamMembers.memberId,
-        ownMembers.map((member) => member.id),
-      ),
-    );
-  }
-
-  // Keys they made for this organization stop working with them.
-  await database
-    .update(apiKeys)
-    .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(apiKeys.organizationId, organizationId),
-        eq(apiKeys.createdByUserId, userId),
-        isNull(apiKeys.revokedAt),
-      ),
-    );
-
-  await database
-    .update(sessions)
-    .set({ activeOrganizationId: null })
-    .where(
-      and(
-        eq(sessions.userId, userId),
-        eq(sessions.activeOrganizationId, organizationId),
-      ),
-    );
+    .insert(employees)
+    .values({
+      organizationId: input.organizationId,
+      memberId: input.memberId,
+      name,
+      email,
+      jobTitle: "",
+      status: "active",
+      startDate: new Date().toISOString().slice(0, 10),
+    })
+    .onConflictDoNothing({
+      target: [employees.organizationId, employees.memberId],
+    });
 }

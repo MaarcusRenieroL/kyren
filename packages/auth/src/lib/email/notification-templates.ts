@@ -133,10 +133,21 @@ export async function sendTicketReplyEmail(mail: {
   path: string;
   autoSubmitted?: "auto-replied" | "auto-generated";
 }) {
+  let subject = mail.subject;
+  if (subject.length > 200) {
+    const match = /\s\[SUP-\d{1,9}\]$/.exec(subject);
+    if (match) {
+      const tag = match[0];
+      subject = `${subject.slice(0, Math.max(0, 200 - tag.length))}${tag}`;
+    } else {
+      subject = subject.slice(0, 200);
+    }
+  }
+
   await send({
     from: authEnv.EMAIL_FROM,
     to: mail.to,
-    subject: mail.subject.slice(0, 200),
+    subject,
     // RFC 3834: autoresponders must not answer automatic mail.
     ...(mail.autoSubmitted
       ? { headers: { "Auto-Submitted": mail.autoSubmitted } }
@@ -156,5 +167,55 @@ export async function sendTicketReplyEmail(mail: {
         </table>
       </div>
     `,
+  });
+}
+
+function renderSafeEmailHtml(text: string): string {
+  const escaped = escapeHtml(text);
+  const formatted = escaped
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*\n]+)\*/g, "<em>$1</em>")
+    .replace(
+      /`([^`\n]+)`/g,
+      '<code style="background:#1f2937;padding:2px 4px;border-radius:4px">$1</code>',
+    )
+    .replace(
+      /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+      '<a href="$2" style="color:#93c5fd">$1</a>',
+    )
+    .replace(/\n/g, "<br />");
+
+  return `<div style="background:#0a0a0a;padding:32px 20px;color:#e5e7eb;font-family:Inter,Arial,sans-serif"><table style="max-width:600px;margin:auto;background:#111827;padding:32px;border-radius:16px;"><tr><td style="font-size:14px;line-height:1.6">${formatted}</td></tr></table></div>`;
+}
+
+/** Outbound email sent from Kyren Mail to external recipients. */
+export async function sendOrgMailEmail(mail: {
+  to: string[];
+  cc?: string[];
+  bcc?: string[];
+  replyTo?: string;
+  senderName: string;
+  subject: string;
+  body: string;
+  messageIdHeader?: string;
+  inReplyTo?: string;
+}) {
+  const headers: Record<string, string> = {};
+  if (mail.messageIdHeader) headers["Message-ID"] = mail.messageIdHeader;
+  if (mail.inReplyTo) {
+    headers["In-Reply-To"] = mail.inReplyTo;
+    headers["References"] = mail.inReplyTo;
+  }
+
+  await send({
+    from: authEnv.EMAIL_FROM,
+    to: mail.to,
+    ...(mail.cc?.length ? { cc: mail.cc } : {}),
+    ...(mail.bcc?.length ? { bcc: mail.bcc } : {}),
+    ...(mail.replyTo ? { replyTo: mail.replyTo } : {}),
+    ...(Object.keys(headers).length ? { headers } : {}),
+    subject: (mail.subject || "(no subject)").slice(0, 300),
+    text: mail.body,
+    html: renderSafeEmailHtml(mail.body),
   });
 }

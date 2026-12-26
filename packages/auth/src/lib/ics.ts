@@ -65,10 +65,11 @@ function stamp(date: Date) {
 
 function text(value: string) {
   return value
+    .replace(/\0/g, "")
     .replace(/\\/g, "\\\\")
     .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
-    .replace(/\r?\n/g, "\\n");
+    .replace(/\r\n|\r|\n/g, "\\n");
 }
 
 /** Lines longer than 75 characters continue on the next line after a space. */
