@@ -70,4 +70,4 @@ COPY --from=build --chown=app:app /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=app:app /repo/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=app:app /repo/apps/web/public ./apps/web/public
 USER app
-CMD node apps/web/server.js
+CMD ["node", "apps/web/server.js"]

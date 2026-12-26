@@ -35,6 +35,6 @@ if [ "${1:-}" = "--restore" ]; then
 fi
 
 echo "== starting $previous"
-ZENTRO_VERSION="$previous" $compose $profile up -d --no-build web cron
+KYREN_VERSION="$previous" $compose $profile up -d --no-build web cron
 echo "$previous" >deploy/.version
 echo "== rolled back to $previous"
