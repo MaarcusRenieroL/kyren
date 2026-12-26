@@ -1,8 +1,4 @@
-import { parseCsv } from "@kyren/audit";
-
-export const MAX_IMPORT_PEOPLE = 200;
-
-export type PersonRow = {
+export type ImportedPersonRow = {
   name: string;
   email: string | null;
   jobTitle: string;
@@ -11,110 +7,173 @@ export type PersonRow = {
   startDate: string | null;
 };
 
-export type ParsedPeople = {
-  rows: PersonRow[];
-  warnings: string[];
+export type ParsedPeopleCsv = {
+  rows: ImportedPersonRow[];
   error: string | null;
+  warnings: string[];
+  totalWarnings: number;
 };
 
-const columnNames: Record<string, keyof PersonRow> = {
-  name: "name",
-  "full name": "name",
-  email: "email",
-  "email address": "email",
-  "job title": "jobTitle",
-  title: "jobTitle",
-  role: "jobTitle",
-  department: "department",
-  team: "department",
-  location: "location",
-  office: "location",
-  "start date": "startDate",
-  start: "startDate",
-  joined: "startDate",
-};
+export const SAMPLE_PEOPLE_CSV = [
+  "name,email,job_title,department,location,start_date",
+  "Ada Lovelace,ada@example.com,Staff Engineer,Engineering,London,2024-01-15",
+  "Grace Hopper,grace@example.com,Engineering Manager,Engineering,New York,2023-06-01",
+].join("\n");
 
-const looksLikeEmail = (value: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const MAX_ROWS = 200;
+const MAX_WARNINGS = 20;
 
-function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [y, m, d] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(y!, m! - 1, d!));
+function parseCsvLines(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
 
-  return (
-    date.getUTCFullYear() === y &&
-    date.getUTCMonth() === m! - 1 &&
-    date.getUTCDate() === d
-  );
-}
-
-/** Turns CSV text into people rows, with the first line as the header. */
-export function parsePeopleCsv(text: string): ParsedPeople {
-  const table = parseCsv(text);
-  const header = table[0]?.map(
-    (cell) => columnNames[cell.trim().toLowerCase()] ?? "",
-  );
-
-  if (!header || !header.includes("name")) {
-    return {
-      rows: [],
-      warnings: [],
-      error: 'The first row needs a "Name" column.',
-    };
-  }
-
-  const body = table.slice(1);
-
-  if (!body.length) {
-    return { rows: [], warnings: [], error: "The file has no people." };
-  }
-
-  if (body.length > MAX_IMPORT_PEOPLE) {
-    return {
-      rows: [],
-      warnings: [],
-      error: `Import up to ${MAX_IMPORT_PEOPLE} people at a time. This file has ${body.length}.`,
-    };
-  }
-
-  const rows: PersonRow[] = [];
-  const warnings: string[] = [];
-
-  body.forEach((cells, index) => {
-    const line = index + 2;
-    const get = (column: string) =>
-      (cells[header.indexOf(column as keyof PersonRow)] ?? "").trim();
-    const name = get("name");
-
-    if (!name) {
-      warnings.push(`Line ${line}: no name, skipped.`);
-      return;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
     }
 
-    const email = get("email");
-    const start = get("startDate");
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field.trim());
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i += 1;
+      row.push(field.trim());
+      if (row.some((cell) => cell !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
 
-    if (email && !looksLikeEmail(email))
-      warnings.push(`Line ${line}: email “${email}” was ignored.`);
-    if (start && !isValidIsoDate(start))
-      warnings.push(
-        `Line ${line}: start date “${start}” was ignored (use YYYY-MM-DD).`,
-      );
+  row.push(field.trim());
+  if (row.some((cell) => cell !== "")) rows.push(row);
+  return rows;
+}
+
+function normalizeHeader(header: string): string {
+  return header.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function looksLikeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+export function parsePeopleCsv(text: string): ParsedPeopleCsv {
+  const matrix = parseCsvLines(text);
+  if (matrix.length === 0) {
+    return {
+      rows: [],
+      error: "There are no people in that CSV.",
+      warnings: [],
+      totalWarnings: 0,
+    };
+  }
+
+  const headers = matrix[0]!.map(normalizeHeader);
+  const col = (names: string[]) => headers.findIndex((h) => names.includes(h));
+
+  const nameIdx = col(["name", "fullname", "employeename"]);
+  if (nameIdx === -1) {
+    return {
+      rows: [],
+      error: 'Missing a "Name" column.',
+      warnings: [],
+      totalWarnings: 0,
+    };
+  }
+
+  if (matrix.length < 2) {
+    return {
+      rows: [],
+      error: "There are no people in that CSV.",
+      warnings: [],
+      totalWarnings: 0,
+    };
+  }
+
+  const emailIdx = col(["email", "emailaddress", "workemail"]);
+  const titleIdx = col(["jobtitle", "title", "role"]);
+  const deptIdx = col(["department", "team", "dept"]);
+  const locIdx = col(["location", "office", "city"]);
+  const startIdx = col(["startdate", "start", "joined", "hiredate"]);
+
+  const warnings: string[] = [];
+  let totalWarnings = 0;
+  const pushWarning = (msg: string) => {
+    totalWarnings += 1;
+    if (warnings.length < MAX_WARNINGS) warnings.push(msg);
+  };
+
+  const rows: ImportedPersonRow[] = [];
+  for (let i = 1; i < matrix.length; i += 1) {
+    if (rows.length >= MAX_ROWS) {
+      pushWarning(`Only the first ${MAX_ROWS} people are imported at once.`);
+      break;
+    }
+
+    const cells = matrix[i]!;
+    const name = (cells[nameIdx] ?? "").trim().slice(0, 120);
+    if (!name) {
+      pushWarning(`Line ${i + 1}: no name, skipped.`);
+      continue;
+    }
+
+    const rawEmail =
+      emailIdx >= 0 ? (cells[emailIdx] ?? "").trim().slice(0, 254) : "";
+    let email: string | null = null;
+    if (rawEmail) {
+      if (looksLikeEmail(rawEmail)) {
+        email = rawEmail;
+      } else {
+        pushWarning(`Line ${i + 1}: ignored invalid email "${rawEmail}".`);
+      }
+    }
+
+    const rawStart = startIdx >= 0 ? (cells[startIdx] ?? "").trim() : "";
+    let startDate: string | null = null;
+    if (rawStart) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(rawStart)) {
+        startDate = rawStart;
+      } else {
+        pushWarning(`Line ${i + 1}: ignored invalid start date "${rawStart}".`);
+      }
+    }
 
     rows.push({
-      name: name.slice(0, 120),
-      email: looksLikeEmail(email) ? email.slice(0, 200) : null,
-      jobTitle: get("jobTitle").slice(0, 120),
-      department: get("department").slice(0, 80) || null,
-      location: get("location").slice(0, 80) || null,
-      startDate: isValidIsoDate(start) ? start : null,
+      name,
+      email,
+      jobTitle:
+        titleIdx >= 0 ? (cells[titleIdx] ?? "").trim().slice(0, 120) : "",
+      department:
+        deptIdx >= 0
+          ? (cells[deptIdx] ?? "").trim().slice(0, 120) || null
+          : null,
+      location:
+        locIdx >= 0 ? (cells[locIdx] ?? "").trim().slice(0, 120) || null : null,
+      startDate,
     });
-  });
+  }
 
   return {
     rows,
+    error: rows.length === 0 ? "There are no people in that CSV." : null,
     warnings,
-    error: rows.length ? null : "No row had a name.",
+    totalWarnings,
   };
 }

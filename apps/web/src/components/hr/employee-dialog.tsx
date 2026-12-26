@@ -1,10 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 
 import { useTrpcClient } from "@kyren/api/react";
 import type { AppRouter } from "@kyren/api/server";
 import type { inferRouterOutputs } from "@trpc/server";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@kyren/ui/shadcn/alert-dialog";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
   Dialog,
@@ -16,310 +26,504 @@ import {
 } from "@kyren/ui/shadcn/dialog";
 import { Input } from "@kyren/ui/shadcn/input";
 import { Label } from "@kyren/ui/shadcn/label";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
+import { toastError, toastSuccess } from "@kyren/ui/index";
 
 import { messageOf } from "../tickets/labels";
 
-export type Person =
-  inferRouterOutputs<AppRouter>["hr"]["directory"]["people"][number];
-type Linkable = inferRouterOutputs<AppRouter>["hr"]["unlinkedMembers"];
+type Directory = inferRouterOutputs<AppRouter>["hr"]["directory"];
+type Person = Directory["people"][number];
+type UnlinkedMember =
+  inferRouterOutputs<AppRouter>["hr"]["unlinkedMembers"][number];
 
-export const employeeStatusLabels: Record<string, string> = {
-  active: "Active",
-  on_leave: "On leave",
-  leaving: "Leaving",
-  former: "Former",
-};
+const NONE_VALUE = "__none__";
 
-type Props = {
-  /** `null` is closed, `"new"` adds someone, a person edits them. */
-  target: Person | "new" | null;
-  people: Person[];
-  onClose: () => void;
-  onSaved: () => void;
-};
+const STATUS_OPTIONS = [
+  { value: "active", label: "Active" },
+  { value: "on_leave", label: "On leave" },
+  { value: "leaving", label: "Leaving" },
+  { value: "former", label: "Former" },
+] as const;
 
-export function EmployeeDialog({ target, people, onClose, onSaved }: Props) {
+const ACCRUAL_OPTIONS = [
+  { value: "upfront", label: "All on 1 January" },
+  { value: "monthly", label: "A twelfth each month" },
+] as const;
+
+function isValidHalfDayIncrement(raw: string): boolean {
+  const value = Number(raw);
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        {target ? (
-          <Form
-            key={target === "new" ? "new" : target.id}
-            person={target === "new" ? null : target}
-            people={people}
-            onClose={onClose}
-            onSaved={onSaved}
-          />
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 365 &&
+    Math.round(value * 2) === value * 2
   );
 }
 
-function Form({
+export function EmployeeDialog({
+  open,
   person,
   people,
   onClose,
   onSaved,
 }: {
+  open: boolean;
   person: Person | null;
   people: Person[];
   onClose: () => void;
   onSaved: () => void;
 }) {
   const trpc = useTrpcClient();
-  const [name, setName] = useState(person?.name ?? "");
-  const [email, setEmail] = useState(person?.email ?? "");
-  const [jobTitle, setJobTitle] = useState(person?.jobTitle ?? "");
-  const [department, setDepartment] = useState(person?.department ?? "");
-  const [location, setLocation] = useState(person?.location ?? "");
-  const [status, setStatus] = useState(person?.status ?? "active");
-  const [startDate, setStartDate] = useState(person?.startDate ?? "");
-  const [endDate, setEndDate] = useState(person?.endDate ?? "");
-  const [allowance, setAllowance] = useState(
-    person?.annualLeaveDays == null ? "" : String(person.annualLeaveDays),
-  );
-  const [accrual, setAccrual] = useState<"upfront" | "monthly">(
-    person?.annualLeaveAccrual === "monthly" ? "monthly" : "upfront",
-  );
-  const [carryOver, setCarryOver] = useState(
-    person?.annualLeaveCarryOverDays == null
-      ? ""
-      : String(person.annualLeaveCarryOverDays),
-  );
-  const [managerId, setManagerId] = useState(person?.managerId ?? "");
-  const [memberId, setMemberId] = useState(person?.memberId ?? "");
-  const [linkable, setLinkable] = useState<Linkable>([]);
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [jobTitle, setJobTitle] = useState("");
+  const [department, setDepartment] = useState("");
+  const [location, setLocation] = useState("");
+  const [status, setStatus] = useState<
+    "active" | "on_leave" | "leaving" | "former"
+  >("active");
+  const [managerId, setManagerId] = useState("");
+  const [memberId, setMemberId] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [annualLeaveDays, setAnnualLeaveDays] = useState("20");
+  const [carryOverDays, setCarryOverDays] = useState("0");
+  const [accrual, setAccrual] = useState<"upfront" | "monthly">("upfront");
+
+  const [members, setMembers] = useState<UnlinkedMember[]>([]);
+  const [membersError, setMembersError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
 
   useEffect(() => {
-    void trpc.hr.unlinkedMembers.query().then(setLinkable, () => undefined);
-  }, [trpc]);
-
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
-
-    const parsedAllowance =
-      allowance.trim() === "" ? null : Number(allowance.trim());
-
-    if (
-      parsedAllowance !== null &&
-      (!Number.isFinite(parsedAllowance) ||
-        parsedAllowance < 0 ||
-        parsedAllowance > 365)
-    ) {
-      setError("Annual leave days must be between 0 and 365.");
+    if (!open) {
+      setConfirmRemoveOpen(false);
       return;
     }
 
-    const parsedCarryOver =
-      carryOver.trim() === "" ? null : Number(carryOver.trim());
+    setName(person?.name ?? "");
+    setEmail(person?.email ?? "");
+    setJobTitle(person?.jobTitle ?? "");
+    setDepartment(person?.department ?? "");
+    setLocation(person?.location ?? "");
+    setStatus(
+      (person?.status as "active" | "on_leave" | "leaving" | "former") ??
+        "active",
+    );
+    setManagerId(person?.managerId ?? "");
+    setMemberId(person?.memberId ?? "");
+    setStartDate(person?.startDate ?? "");
+    setEndDate(person?.endDate ?? "");
+    setAnnualLeaveDays(String(person?.annualLeaveDays ?? 20));
+    setCarryOverDays(String(person?.annualLeaveCarryOverDays ?? 0));
+    setAccrual(
+      (person?.annualLeaveAccrual as "upfront" | "monthly") ?? "upfront",
+    );
+    setError(null);
+    setMembersError(null);
+  }, [open, person]);
 
-    if (
-      parsedCarryOver !== null &&
-      (!Number.isFinite(parsedCarryOver) ||
-        parsedCarryOver < 0 ||
-        parsedCarryOver > 365)
-    ) {
-      setError("Carry-over days must be between 0 and 365.");
+  useEffect(() => {
+    if (!open) {
+      setMembers([]);
+      return;
+    }
+    let cancelled = false;
+    void trpc.hr.unlinkedMembers
+      .query()
+      .then((list) => {
+        if (!cancelled) setMembers(list);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setMembers([]);
+          setMembersError("Couldn't load unlinked workspace accounts.");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, trpc]);
+
+  const managerChoices = people.filter(
+    (candidate) => candidate.id !== person?.id && candidate.status !== "former",
+  );
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("A name is required.");
+      return;
+    }
+    if (startDate && endDate && endDate < startDate) {
+      setError("End date can't be before start date.");
+      return;
+    }
+    if (!isValidHalfDayIncrement(annualLeaveDays)) {
+      setError("Annual leave must be between 0 and 365 in 0.5-day steps.");
+      return;
+    }
+    if (!isValidHalfDayIncrement(carryOverDays)) {
+      setError(
+        "Carried over leave must be between 0 and 365 in 0.5-day steps.",
+      );
       return;
     }
 
     setBusy(true);
+    setError(null);
 
-    const data = {
-      name,
+    const payload = {
+      name: trimmedName,
       email: email.trim() || null,
-      jobTitle,
+      jobTitle: jobTitle.trim(),
       department: department.trim() || null,
       location: location.trim() || null,
-      status: status as "active",
-      startDate: startDate || null,
-      endDate: endDate || null,
+      status,
       managerId: managerId || null,
       memberId: memberId || null,
-      annualLeaveDays: parsedAllowance,
+      startDate: startDate || null,
+      endDate: endDate || null,
+      annualLeaveDays: Number(annualLeaveDays),
+      annualLeaveCarryOverDays: Number(carryOverDays),
       annualLeaveAccrual: accrual,
-      annualLeaveCarryOverDays: parsedCarryOver,
     };
 
     try {
-      if (person) await trpc.hr.update.mutate({ id: person.id, data });
-      else await trpc.hr.create.mutate(data);
+      if (person) {
+        await trpc.hr.update.mutate({ id: person.id, data: payload });
+        toastSuccess("Person updated.");
+      } else {
+        await trpc.hr.create.mutate(payload);
+        toastSuccess("Person added.");
+      }
       onSaved();
-    } catch (err) {
-      setError(messageOf(err) ?? "Could not save.");
+    } catch (caught) {
+      setError(messageOf(caught) ?? "Couldn't save person.");
+    } finally {
       setBusy(false);
     }
   }
 
-  async function remove() {
-    if (
-      !person ||
-      !window.confirm(`Remove ${person.name}? Their time off goes too.`)
-    )
-      return;
-
+  async function handleRemove() {
+    if (!person || busy) return;
     setBusy(true);
     setError(null);
     try {
       await trpc.hr.remove.mutate({ id: person.id });
+      toastSuccess("Person removed.");
+      setConfirmRemoveOpen(false);
       onSaved();
-    } catch (err) {
-      setError(messageOf(err) ?? "Could not remove.");
+    } catch (caught) {
+      const msg = messageOf(caught) ?? "Couldn't remove person.";
+      setError(msg);
+      toastError(msg);
+      setConfirmRemoveOpen(false);
+    } finally {
       setBusy(false);
     }
   }
 
-  const field = (
-    id: string,
-    label: string,
-    value: string,
-    set: (value: string) => void,
-    type = "text",
-    extra?: Pick<
-      React.ComponentProps<typeof Input>,
-      "min" | "max" | "step" | "inputMode"
-    >,
-  ) => (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => set(e.target.value)}
-        {...extra}
-      />
-    </div>
-  );
-
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>{person ? "Edit person" : "Add person"}</DialogTitle>
-        <DialogDescription>
-          Employee records are visible to everyone who can open the directory.
-        </DialogDescription>
-      </DialogHeader>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && !busy) onClose();
+        }}
+      >
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{person ? "Edit person" : "Add person"}</DialogTitle>
+            <DialogDescription>
+              Directory profile, reporting line, and annual leave entitlement.
+            </DialogDescription>
+          </DialogHeader>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {field("emp-name", "Name", name, setName)}
-        {field("emp-email", "Email", email, setEmail, "email")}
-        {field("emp-title", "Job title", jobTitle, setJobTitle)}
-        {field("emp-dept", "Department", department, setDepartment)}
-        {field("emp-loc", "Location", location, setLocation)}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="emp-status">Status</Label>
-          <NativeSelect
-            id="emp-status"
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
+          <form
+            noValidate
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4"
           >
-            {Object.entries(employeeStatusLabels).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        {field("emp-start", "Start date", startDate, setStartDate, "date")}
-        {field("emp-end", "Last day", endDate, setEndDate, "date")}
-        {field(
-          "emp-allowance",
-          "Annual leave days a year (empty: no limit)",
-          allowance,
-          setAllowance,
-          "number",
-          { min: 0, max: 365, step: 0.5 },
-        )}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="emp-accrual">Annual leave is earned</Label>
-          <NativeSelect
-            id="emp-accrual"
-            value={accrual}
-            onChange={(e) =>
-              setAccrual(e.target.value as "upfront" | "monthly")
-            }
-          >
-            <option value="upfront">All at the start of the year</option>
-            <option value="monthly">A twelfth each month</option>
-          </NativeSelect>
-        </div>
-        {field(
-          "emp-carry-over",
-          "Unused days that carry into next year (empty: none)",
-          carryOver,
-          setCarryOver,
-          "number",
-          { min: 0, max: 365, step: 0.5 },
-        )}
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="emp-manager">Reports to</Label>
-          <NativeSelect
-            id="emp-manager"
-            value={managerId}
-            onChange={(e) => setManagerId(e.target.value)}
-          >
-            <option value="">No one</option>
-            {people
-              .filter((other) => other.id !== person?.id)
-              .map((other) => (
-                <option key={other.id} value={other.id}>
-                  {other.name}
-                </option>
-              ))}
-          </NativeSelect>
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="emp-member">Sign-in account</Label>
-          <NativeSelect
-            id="emp-member"
-            value={memberId}
-            onChange={(e) => setMemberId(e.target.value)}
-          >
-            <option value="">Not linked</option>
-            {person?.memberId &&
-            !linkable.some((m) => m.id === person.memberId) ? (
-              <option value={person.memberId}>Current account</option>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Label className="flex flex-col gap-1.5">
+                <span>Name</span>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  maxLength={120}
+                  required
+                />
+              </Label>
+
+              <Label className="flex flex-col gap-1.5">
+                <span>Email</span>
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  maxLength={254}
+                />
+              </Label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Label className="flex flex-col gap-1.5">
+                <span>Job title</span>
+                <Input
+                  value={jobTitle}
+                  onChange={(e) => setJobTitle(e.target.value)}
+                  maxLength={120}
+                />
+              </Label>
+
+              <Label className="flex flex-col gap-1.5">
+                <span>Department</span>
+                <Input
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  maxLength={120}
+                />
+              </Label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Label className="flex flex-col gap-1.5">
+                <span>Location</span>
+                <Input
+                  value={location}
+                  onChange={(e) => setLocation(e.target.value)}
+                  maxLength={120}
+                />
+              </Label>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-ink">Status</span>
+                <Select
+                  aria-label="Status"
+                  value={status}
+                  onValueChange={(value) =>
+                    setStatus(
+                      value as "active" | "on_leave" | "leaving" | "former",
+                    )
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-ink">Reports to</span>
+                <Select
+                  aria-label="Reports to"
+                  value={managerId || NONE_VALUE}
+                  onValueChange={(value) =>
+                    setManagerId(value === NONE_VALUE ? "" : value)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="No one" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE_VALUE}>No one</SelectItem>
+                    {managerChoices.map((choice) => (
+                      <SelectItem key={choice.id} value={choice.id}>
+                        {choice.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-ink">
+                  Sign-in account
+                </span>
+                <Select
+                  aria-label="Sign-in account"
+                  value={memberId || NONE_VALUE}
+                  onValueChange={(value) =>
+                    setMemberId(value === NONE_VALUE ? "" : value)
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Not linked" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NONE_VALUE}>Not linked</SelectItem>
+                    {person?.memberId &&
+                    !members.some((m) => m.id === person.memberId) ? (
+                      <SelectItem value={person.memberId}>
+                        Currently linked account
+                      </SelectItem>
+                    ) : null}
+                    {members.map((member) => (
+                      <SelectItem key={member.id} value={member.id}>
+                        {member.name} ({member.email})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {membersError ? (
+                  <p className="text-xs text-ink-muted">{membersError}</p>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Label className="flex flex-col gap-1.5">
+                <span>Start date</span>
+                <Input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                />
+              </Label>
+
+              <Label className="flex flex-col gap-1.5">
+                <span>End date</span>
+                <Input
+                  type="date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  onChange={(e) => setEndDate(e.target.value)}
+                />
+              </Label>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Label className="flex flex-col gap-1.5">
+                <span>Annual leave days</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={365}
+                  step="0.5"
+                  value={annualLeaveDays}
+                  onChange={(e) => setAnnualLeaveDays(e.target.value)}
+                />
+              </Label>
+
+              <Label className="flex flex-col gap-1.5">
+                <span>Unused days that carry into next year (empty: none)</span>
+                <Input
+                  type="number"
+                  min={0}
+                  max={365}
+                  step="0.5"
+                  value={carryOverDays}
+                  onChange={(e) => setCarryOverDays(e.target.value)}
+                />
+              </Label>
+
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-ink">
+                  Annual leave is earned
+                </span>
+                <Select
+                  aria-label="Annual leave is earned"
+                  value={accrual}
+                  onValueChange={(value) =>
+                    setAccrual(value as "upfront" | "monthly")
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACCRUAL_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {error ? (
+              <p role="alert" className="text-xs font-medium text-danger">
+                {error}
+              </p>
             ) : null}
-            {linkable.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name} ({member.email})
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-      </div>
 
-      {error ? (
-        <p role="alert" className="text-sm text-danger-text">
-          {error}
-        </p>
-      ) : null}
+            <DialogFooter className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              {person ? (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setConfirmRemoveOpen(true)}
+                  className="mr-auto"
+                >
+                  Remove
+                </Button>
+              ) : null}
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={onClose}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Saving..." : "Save"}
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      <DialogFooter>
-        {person ? (
-          <Button
-            type="button"
-            variant="ghost"
-            className="mr-auto"
-            disabled={busy}
-            onClick={() => void remove()}
-          >
-            Remove
-          </Button>
-        ) : null}
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Save
-        </Button>
-      </DialogFooter>
-    </form>
+      <AlertDialog open={confirmRemoveOpen} onOpenChange={setConfirmRemoveOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Remove {person?.name ?? "this person"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes their directory record and unlinks any direct
+              reports. Past leave history is preserved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={() => void handleRemove()}
+              className="bg-danger text-on-danger hover:bg-danger/90"
+            >
+              {busy ? "Removing..." : "Remove"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }

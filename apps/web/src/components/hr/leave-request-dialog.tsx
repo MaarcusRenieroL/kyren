@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+
 import { useTrpcClient } from "@kyren/api/react";
 import { Button } from "@kyren/ui/shadcn/button";
 import {
@@ -13,131 +14,192 @@ import {
 } from "@kyren/ui/shadcn/dialog";
 import { Input } from "@kyren/ui/shadcn/input";
 import { Label } from "@kyren/ui/shadcn/label";
-import { NativeSelect } from "@kyren/ui/shadcn/native-select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@kyren/ui/shadcn/select";
+import { Textarea } from "@kyren/ui/shadcn/textarea";
+import { toastSuccess } from "@kyren/ui/index";
 
 import { messageOf } from "../tickets/labels";
-import { typeLabels } from "./leave-helpers";
+import { countWorkingDays, LEAVE_TYPES } from "./leave-helpers";
 
-export function RequestDialog({
+export function LeaveRequestDialog({
   open,
   onClose,
-  onSent,
+  onCreated,
 }: {
   open: boolean;
   onClose: () => void;
-  onSent: () => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        {open ? <RequestForm onClose={onClose} onSent={onSent} /> : null}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function RequestForm({
-  onClose,
-  onSent,
-}: {
-  onClose: () => void;
-  onSent: () => void;
+  onCreated: () => void;
 }) {
   const trpc = useTrpcClient();
-  const [type, setType] = useState("annual");
+  const [type, setType] = useState<
+    "annual" | "sick" | "parental" | "unpaid" | "other"
+  >("annual");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  useEffect(() => {
+    if (!open) return;
+    setType("annual");
+    setStartDate("");
+    setEndDate("");
+    setNote("");
+    setError(null);
+  }, [open]);
 
-    if (!startDate || !endDate) return setError("Pick the first and last day.");
+  const workingDays = countWorkingDays(startDate, endDate);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+
+    if (!startDate || !endDate) {
+      setError("Pick a first and last day.");
+      return;
+    }
+    if (endDate < startDate) {
+      setError("The last day can't be before the first day.");
+      return;
+    }
+    if (workingDays === 0) {
+      setError("That range is only weekend days.");
+      return;
+    }
 
     setBusy(true);
     setError(null);
     try {
       await trpc.hr.leaveRequest.mutate({
-        type: type as "annual",
+        type,
         startDate,
         endDate,
         note: note.trim() || null,
       });
-      onSent();
-    } catch (err) {
-      setError(messageOf(err) ?? "Could not send the request.");
+      toastSuccess("Time off request sent.");
+      onCreated();
+    } catch (caught) {
+      setError(messageOf(caught) ?? "Couldn't send request.");
+    } finally {
       setBusy(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <DialogHeader>
-        <DialogTitle>Request time off</DialogTitle>
-        <DialogDescription>Weekends are not counted.</DialogDescription>
-      </DialogHeader>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="lv-type">Type</Label>
-        <NativeSelect
-          id="lv-type"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Request time off</DialogTitle>
+          <DialogDescription>
+            Weekends are excluded automatically from your working-day total.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          className="flex flex-col gap-4"
         >
-          {Object.entries(typeLabels).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </NativeSelect>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="lv-start">First day</Label>
-          <Input
-            id="lv-start"
-            type="date"
-            value={startDate}
-            onChange={(e) => {
-              setStartDate(e.target.value);
-              if (!endDate || endDate < e.target.value)
-                setEndDate(e.target.value);
-            }}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="lv-end">Last day</Label>
-          <Input
-            id="lv-end"
-            type="date"
-            min={startDate || undefined}
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-        </div>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="lv-note">Note (optional)</Label>
-        <Input
-          id="lv-note"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </div>
-      {error ? (
-        <p role="alert" className="text-sm text-danger-text">
-          {error}
-        </p>
-      ) : null}
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          Send request
-        </Button>
-      </DialogFooter>
-    </form>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-medium text-ink">Type</span>
+            <Select
+              aria-label="Type"
+              value={type}
+              onValueChange={(value) =>
+                setType(
+                  value as "annual" | "sick" | "parental" | "unpaid" | "other",
+                )
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LEAVE_TYPES.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Label className="flex flex-col gap-1.5">
+              <span>First day</span>
+              <Input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+              />
+            </Label>
+
+            <Label className="flex flex-col gap-1.5">
+              <span>Last day</span>
+              <Input
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+              />
+            </Label>
+          </div>
+
+          {startDate && endDate && endDate >= startDate ? (
+            <div className="rounded-lg bg-sunken px-3 py-2 text-xs text-ink-muted">
+              {workingDays} working {workingDays === 1 ? "day" : "days"}
+            </div>
+          ) : null}
+
+          <Label className="flex flex-col gap-1.5">
+            <div className="flex items-center justify-between">
+              <span>Note (optional)</span>
+              <span className="text-xs font-normal text-ink-muted">
+                {note.length}/500
+              </span>
+            </div>
+            <Textarea
+              rows={3}
+              maxLength={500}
+              placeholder="Optional handover or context..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </Label>
+
+          {error ? (
+            <p role="alert" className="text-xs font-medium text-danger">
+              {error}
+            </p>
+          ) : null}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={busy}>
+              {busy ? "Sending..." : "Send request"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

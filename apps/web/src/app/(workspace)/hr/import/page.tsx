@@ -1,9 +1,13 @@
-import type { Metadata } from "next";
-
+import { AuthorizationBoundary } from "~/src/components/workspace/authorization/authorization-boundary";
+import { getModuleAccess } from "~/src/lib/dashboard-context";
 import { ImportPeople } from "~/src/components/hr/import-people";
 
-export const metadata: Metadata = { title: "Import people" };
+export default async function ImportPeoplePage() {
+  const allowed = await getModuleAccess("hr.manage");
 
-export default function ImportPeoplePage() {
-  return <ImportPeople />;
+  return (
+    <AuthorizationBoundary isAllowed={allowed} permission="hr.manage">
+      <ImportPeople />
+    </AuthorizationBoundary>
+  );
 }
